@@ -1,0 +1,62 @@
+[
+  {
+    "url": "assets/s01.png",
+    "source": "F1 p30",
+    "crop1240x1754": [
+      257,
+      116,
+      900,
+      485
+    ],
+    "rotation": 180,
+    "sha256": "a603ff2e7f37270f74dfb638da35261114103c4d1ba4a4bf5a30775150d5f1ab"
+  },
+  {
+    "url": "assets/s02.png",
+    "source": "F3 p1",
+    "crop1240x1754": [
+      389,
+      300,
+      950,
+      686
+    ],
+    "rotation": 0,
+    "sha256": "847293c39f1181648f3738c44edf67e70da6139c14321e4fc6ff7ec5c5bb8fab"
+  },
+  {
+    "url": "assets/s03.png",
+    "source": "F3 p1",
+    "crop1240x1754": [
+      425,
+      700,
+      966,
+      1092
+    ],
+    "rotation": 0,
+    "sha256": "1734c7123e420a51584b0118f3451b89399b66afe5c6733242b9746a79a7d5e5"
+  },
+  {
+    "url": "assets/s04.png",
+    "source": "F3 p1",
+    "crop1240x1754": [
+      268,
+      1101,
+      975,
+      1168
+    ],
+    "rotation": 0,
+    "sha256": "8029869bdb62140d71c74376e4a0617fcb9de870e4d2e7836507e57f6a75ea39"
+  },
+  {
+    "url": "assets/s05.png",
+    "source": "F3 p1",
+    "crop1240x1754": [
+      268,
+      1176,
+      975,
+      1283
+    ],
+    "rotation": 0,
+    "sha256": "5db5c154a21dc43af14e1a3367d70c03fa31d7316b408c4316623f6c4978f7d7"
+  }
+]

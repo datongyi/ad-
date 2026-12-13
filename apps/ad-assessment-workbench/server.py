@@ -1,0 +1,260 @@
+"""Local teaching deployment. Run python server.py; see 服务说明.md."""
+from __future__ import annotations
+import argparse, base64, hashlib, json, math, mimetypes, os, re, secrets, sqlite3, subprocess, uuid
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+import shared_dataset as shared
+
+ROOT = Path(__file__).resolve().parent
+KINDS = ('SCD','MoCA-B','CDR','ADAS')
+STATES = ('draft','completed','signed')
+WEB = {'index.html','style.css','app.js','exchange.js','clinical.js','offline.js','media.js','patient.html','sw.js','ux_enhancements.js','ux_enhancements.css'}
+def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
+def pack(o): return json.dumps(o, ensure_ascii=False, sort_keys=True, separators=(',',':'),allow_nan=False)
+def digest(o): return hashlib.sha256(pack(o).encode()).hexdigest()
+def uid(): return str(uuid.uuid4())
+def require(ok, message):
+    if not ok: raise ValueError(message)
+def string(v): return isinstance(v,str) and bool(v.strip())
+def siteof(x):
+    s=x.get('site');require(s in ('A','B'),'请选择 A 院或 B 院');return s
+def projectof(x):
+    p=x.get('project','course');require(p=='course','仅支持 course 课程项目');return p
+def db(path):
+    c=sqlite3.connect(path,timeout=15);c.row_factory=sqlite3.Row
+    return c
+def init(path):
+    Path(path).parent.mkdir(parents=True,exist_ok=True)
+    with closing(db(path)) as c:
+        c.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS assessments(site TEXT,id TEXT,patient TEXT,visit TEXT,kind TEXT,at TEXT,status TEXT DEFAULT 'draft',score REAL,consent INTEGER DEFAULT 0,PRIMARY KEY(site,id));
+        CREATE INDEX IF NOT EXISTS idx_time ON assessments(site,at DESC,id DESC);
+        CREATE INDEX IF NOT EXISTS idx_patient ON assessments(site,patient,at DESC,id DESC);
+        CREATE INDEX IF NOT EXISTS idx_kind ON assessments(site,kind,at DESC,id DESC);
+        CREATE INDEX IF NOT EXISTS idx_score ON assessments(site,kind,score,at DESC,id DESC);
+        CREATE INDEX IF NOT EXISTS idx_status ON assessments(site,status,at DESC,id DESC);
+        CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY,site TEXT,id TEXT,assessment TEXT,k TEXT,body TEXT,hash TEXT,state TEXT,canonical TEXT,UNIQUE(site,id));
+        CREATE INDEX IF NOT EXISTS idx_pull ON events(site,seq);
+        CREATE TABLE IF NOT EXISTS heads(site TEXT,assessment TEXT,k TEXT,id TEXT,v TEXT,PRIMARY KEY(site,assessment,k));
+        CREATE TABLE IF NOT EXISTS conflicts(id TEXT PRIMARY KEY,site TEXT,assessment TEXT,k TEXT,candidate TEXT,closed TEXT,reviewer TEXT,reason TEXT);
+        CREATE TABLE IF NOT EXISTS signatures(site TEXT,assessment TEXT,event TEXT,hash TEXT,snapshot TEXT,PRIMARY KEY(site,event));
+        CREATE TABLE IF NOT EXISTS rejected(site TEXT,id TEXT,hash TEXT,body TEXT,reason TEXT,PRIMARY KEY(site,id,hash));
+        CREATE TABLE IF NOT EXISTS aliases(site TEXT,project TEXT,typ TEXT,local TEXT,alias TEXT UNIQUE,PRIMARY KEY(site,project,typ,local));
+        CREATE TABLE IF NOT EXISTS withdrawn(site TEXT,project TEXT,assessment TEXT,PRIMARY KEY(site,project,assessment));
+        CREATE TABLE IF NOT EXISTS exports(seq INTEGER PRIMARY KEY,site TEXT,project TEXT);
+        CREATE TABLE IF NOT EXISTS packages(id TEXT PRIMARY KEY,site TEXT,project TEXT,seq INTEGER,hash TEXT);
+        CREATE TABLE IF NOT EXISTS research(site TEXT,project TEXT,id TEXT,patient TEXT,kind TEXT,status TEXT,score REAL,seq INTEGER,withdrawn INTEGER,PRIMARY KEY(site,project,id));
+        """)
+def gethead(c,s,a,k):
+    return c.execute('select * from heads where site=? and assessment=? and k=?',(s,a,k)).fetchone()
+def validate(e,s):
+    require(isinstance(e,dict) and all(string(e.get(k)) for k in ('id','assessment','visit','patient','key','device','time')),'无效事件或缺少标识')
+    require(e.get('site')==s and e.get('kind') in KINDS,'院区或量表类型不匹配')
+    require('value' in e and 'base' in e and (e['base'] is None or string(e['base'])),'缺少作答或基线版本')
+    k,v=e['key'],e['value']
+    if k=='__score':require(v is None or type(v) in (int,float) and math.isfinite(v),'分数必须为有限数值或空值')
+    if k=='__status':require(v in STATES,'状态无效')
+    if k=='__researchConsent':require(isinstance(v,bool),'研究授权必须为布尔值')
+    require(datetime.fromisoformat(e['time'].replace('Z','+00:00')).tzinfo is not None,'事件时间必须带时区')
+def persist(c,e,state,canonical):
+    return c.execute('insert into events(site,id,assessment,k,body,hash,state,canonical) values(?,?,?,?,?,?,?,?)',(e['site'],e['id'],e['assessment'],e['key'],pack(e),digest(e),state,canonical)).lastrowid
+def apply(c,e):
+    s,a,k,v=e['site'],e['assessment'],e['key'],e['value']
+    c.execute('insert into heads values(?,?,?,?,?) on conflict(site,assessment,k) do update set id=excluded.id,v=excluded.v',(s,a,k,e['id'],pack(v)))
+    if k=='__status':
+        c.execute('update assessments set status=? where site=? and id=?',(v,s,a))
+        if v=='signed':
+            snapshot=[dict(r) for r in c.execute('select k,id,v from heads where site=? and assessment=? order by k',(s,a))]
+            c.execute('insert into signatures values(?,?,?,?,?)',(s,a,e['id'],digest(snapshot),pack(snapshot)))
+    if k=='__score':c.execute('update assessments set score=? where site=? and id=?',(v,s,a))
+    if k=='__researchConsent' or k=='@assessment' and isinstance(v,dict) and isinstance(v.get('assessment'),dict) and isinstance(v['assessment'].get('researchConsent'),bool):
+        consent=v if k=='__researchConsent' else v['assessment']['researchConsent']
+        old_consent=c.execute('select consent from assessments where site=? and id=?',(s,a)).fetchone()[0]
+        c.execute('update assessments set consent=? where site=? and id=?',(int(consent),s,a))
+        if not consent and (old_consent or k=='__researchConsent'):c.execute('insert or ignore into withdrawn values(?,?,?)',(s,'course',a))
+def sync(c,x):
+    s=siteof(x);es=x.get('events');require(isinstance(es,list) and len(es)<=1000,'每批最多 1000 条')
+    out={'acked':[],'conflicts':[],'rejected':[]}
+    for e in es:
+        validate(e,s);a,k=e['assessment'],e['key'];h=digest(e)
+        prior=c.execute('select * from events where site=? and id=?',(s,e['id'])).fetchone()
+        if prior and prior['hash']!=h:
+            reason='同一事件编号的内容不一致，已隔离'
+            c.execute('insert or ignore into rejected values(?,?,?,?,?)',(s,e['id'],h,pack(e),reason))
+            out['rejected'].append({'id':e['id'],'reason':reason});continue
+        if not prior:
+            c.execute('insert or ignore into assessments(site,id,patient,visit,kind,at) values(?,?,?,?,?,?)',(s,a,e['patient'],e['visit'],e['kind'],e['time']))
+            meta=c.execute('select * from assessments where site=? and id=?',(s,a)).fetchone()
+            require(all(e[f]==meta[f] for f in ('kind','patient','visit')),'同一评估的患者、访视或量表不一致')
+            head=gethead(c,s,a,k);hid=head['id'] if head else None;base=e['base']
+            if base:
+                alias=c.execute("select canonical from events where site=? and id=? and assessment=? and k=? and state='same'",(s,base,a,k)).fetchone()
+                if alias:base=alias[0]
+            state='apply' if hid==base and meta['status']!='signed' else 'same' if head and head['v']==pack(e['value']) else 'conflict'
+            if k=='__status' and e['value'] in ('signed','completed') and c.execute('select 1 from conflicts where site=? and assessment=? and closed is null',(s,a)).fetchone():state='conflict'
+            persist(c,e,state,hid if state=='same' else e['id'])
+            if state=='apply':apply(c,e)
+            elif state=='conflict':
+                c.execute('insert into conflicts(id,site,assessment,k,candidate) values(?,?,?,?,?)',(uid(),s,a,k,e['id']))
+        out['acked'].append(e['id'])
+        row=c.execute('select id from conflicts where site=? and candidate=? and closed is null',(s,e['id'])).fetchone()
+        if row:out['conflicts'].append({'id':row[0],'candidate':e['id'],'assessment':a,'key':k})
+    return out
+def conflicts(c,x):
+    s=siteof(x);rows=[]
+    for r in c.execute('select * from conflicts where site=? and closed is null order by rowid',(s,)):
+        h=gethead(c,s,r['assessment'],r['k']);body=json.loads(c.execute('select body from events where site=? and id=?',(s,r['candidate'])).fetchone()[0])
+        rows.append(dict(id=r['id'],assessment=r['assessment'],key=r['k'],head=h['id'] if h else None,candidate=r['candidate'],head_value=json.loads(h['v']) if h else None,candidate_value=body['value'],base=body['base'],candidate_device=body['device']))
+    return {'rows':rows}
+def resolve(c,x):
+    s=siteof(x);require(x.get('choice') in ('head','candidate') and string(x.get('reviewer')) and string(x.get('reason')),'请选择版本并填写复核人与原因')
+    row=c.execute('select * from conflicts where site=? and id=? and closed is null',(s,x.get('id'))).fetchone();require(row,'冲突不存在或已裁决')
+    e=json.loads(c.execute('select body from events where site=? and id=?',(s,row['candidate'])).fetchone()[0]);head=gethead(c,s,row['assessment'],row['k'])
+    old=head['id'] if head else None
+    require(x.get('expectedHead',old)==old,'当前版本已改变，请刷新后裁决')
+    e.update(id=uid(),base=old,device='review:'+x['reviewer'],time=now(),reviewer=x['reviewer'],reason=x['reason'],candidate=row['candidate'])
+    if x['choice']=='head':e['value']=json.loads(head['v']) if head else None
+    # Keeping a signed projection does not open a revision; accepting a change does.
+    preserve=x['choice']=='head' and not head
+    if e['key']=='__status' and e['value'] in ('signed','completed'):
+        require(not c.execute('select 1 from conflicts where site=? and assessment=? and closed is null and id<>?',(s,e['assessment'],row['id'])).fetchone(),'请先处理该评估的其他分歧')
+    if x['choice']=='candidate' and e['key']!='__status':
+        meta=c.execute('select status from assessments where site=? and id=?',(s,e['assessment'])).fetchone()
+        if meta[0] in ('signed','completed'):
+            oldstatus=gethead(c,s,e['assessment'],'__status');rev={**e,'id':uid(),'key':'__status','value':'draft','base':oldstatus['id'] if oldstatus else None}
+            persist(c,rev,'resolved',rev['id']);apply(c,rev)
+    seq=persist(c,e,'same' if preserve else 'resolved',old if preserve else e['id'])
+    if not preserve:apply(c,e)
+    c.execute('update conflicts set closed=?,reviewer=?,reason=? where id=?',(e['id'],x['reviewer'],x['reason'],row['id']))
+    return {**e,'status':'same' if preserve else 'resolved','cursor':seq}
+def pull(c,x):
+    s=siteof(x);cursor=int(x.get('cursor',0));r=list(c.execute('select seq,body,state from events where site=? and seq>? order by seq limit 201',(s,cursor)))
+    es=[{**json.loads(t[1]),'cursor':t[0],'status':t[2]} for t in r[:200]]
+    return {'events':es,'next':es[-1]['cursor'] if es else cursor,'more':len(r)>200}
+def query_sql(x):
+    s=siteof(x);w=['site=?'];p=[s]
+    for k in ('patient','kind','status'):
+        if x.get(k):w.append(k+'=?');p.append(x[k])
+    for k,op in [('min','>='),('max','<=')]:
+        if x.get(k) not in (None,''):w.append('score'+op+'?');p.append(float(x[k]))
+    if x.get('from'):w.append('at>=?');p.append(x['from'])
+    if x.get('to'):
+        v=x['to']; w.append('at<?' if len(v)==10 else 'at<=?');p.append((date.fromisoformat(v)+timedelta(days=1)).isoformat() if len(v)==10 else v)
+    if x.get('cursor'):
+        d,i=json.loads(base64.urlsafe_b64decode(x['cursor']));w.append('(at,id)<(?,?)');p.extend((d,i))
+    return 'select site,id,patient,visit,kind,at,status,score from assessments where '+' and '.join(w)+' order by at desc,id desc limit 51',p
+def query(c,x):
+    sql,p=query_sql(x);raw=list(c.execute(sql,p));rows=[dict(r) for r in raw[:50]]
+    return {'rows':rows,'next':base64.urlsafe_b64encode(pack([rows[-1]['at'],rows[-1]['id']]).encode()).decode() if len(raw)>50 else None}
+def alias(c,s,p,t,k):
+    r=c.execute('select alias from aliases where site=? and project=? and typ=? and local=?',(s,p,t,k)).fetchone()
+    if r:return r[0]
+    v=secrets.token_hex(16);c.execute('insert into aliases values(?,?,?,?,?)',(s,p,t,k,v));return v
+def crypt(directory,op,s,p,payload):
+    # Windows platform cryptography; private keys never cross the process boundary.
+    v=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',str(ROOT/'exchange_crypto.ps1'),str(directory),op,s,p],input=pack(payload).encode(),capture_output=True,timeout=60)
+    require(v.returncode==0,'交换包密钥、签名或密文校验失败');return json.loads(v.stdout.decode('utf-8-sig'))
+def export(c,x,keydir):
+    s,p=siteof(x),projectof(x);require(x.get('authorized') is True,'请明确授权本次研究导出')
+    selected=x.get('assessments');require(selected is None or isinstance(selected,list) and all(string(i) for i in selected),'授权清单格式错误')
+    selected=set(selected or ());rows=[]
+    for r in c.execute('select * from assessments where site=? order by id',(s,)):
+        a=r['id'];withdrawn=c.execute('select 1 from withdrawn where site=? and project=? and assessment=?',(s,p,a)).fetchone()
+        if withdrawn:
+            prev=c.execute("select alias from aliases where site=? and project=? and typ='assessment' and local=?",(s,p,a)).fetchone()
+            if prev:rows.append({'id':prev[0],'withdrawn':True})
+        elif r['consent'] and (x.get('assessments') is None or a in selected):
+            # Do not publish unreconciled numeric results.
+            pending=c.execute('select 1 from conflicts where site=? and assessment=? and closed is null',(s,a)).fetchone()
+            rows.append({'id':alias(c,s,p,'assessment',a),'patient':alias(c,s,p,'patient',r['patient']),'kind':r['kind'],'status':'draft' if pending else r['status'],'score':None if pending else r['score'],'withdrawn':False})
+    seq=c.execute('insert into exports(site,project) values(?,?)',(s,p)).lastrowid
+    nd=''.join(pack(r)+'\n' for r in rows)
+    manifest={'id':uid(),'site':s,'project':p,'seq':seq,'count':len(rows),'schema':'course/1','sha256':hashlib.sha256(nd.encode()).hexdigest(),'created':now(),'recipient':'research-course','keyId':'site-'+s+'-1'}
+    return {'format':'ad-exchange/1','site':s,'project':p,**crypt(keydir,'seal',s,p,{'manifest':manifest,'ndjson':nd})}
+def ingest(c,x,keydir):
+    obj=x.get('package');require(isinstance(obj,dict) and obj.get('format')=='ad-exchange/1','不支持的交换包')
+    s,p=siteof(obj),projectof(obj);inner=crypt(keydir,'open',s,p,obj)
+    m=inner['manifest'];nd=inner['ndjson'];require(m['site']==s and m['project']==p and m['schema']=='course/1' and m['keyId']=='site-'+s+'-1' and m['recipient']=='research-course' and hashlib.sha256(nd.encode()).hexdigest()==m['sha256'],'清单不匹配')
+    rows=[json.loads(line) for line in nd.splitlines()];require(len(rows)==m['count'] and len({r['id'] for r in rows})==len(rows),'清单行数或标识错误')
+    old=c.execute('select hash from packages where id=?',(m['id'],)).fetchone()
+    if old:require(old[0]==digest(obj),'包编号冲突');return {'id':m['id'],'duplicate':True,'applied':0}
+    applied=0
+    for r in rows:
+        w=r.get('withdrawn');require(type(w)==bool and set(r)==({'id','withdrawn'} if w else {'id','withdrawn','kind','status','score','patient'}),'投影不符合白名单')
+        if not w:require(r['kind'] in KINDS and r['status'] in STATES and (r['score'] is None or type(r['score']) in (float,int)),'投影值无效')
+        applied+=c.execute('insert into research values(?,?,?,?,?,?,?,?,?) on conflict(site,project,id) do update set patient=excluded.patient,kind=excluded.kind,status=excluded.status,score=excluded.score,seq=excluded.seq,withdrawn=excluded.withdrawn where excluded.seq>research.seq',(s,p,r['id'],r.get('patient'),r.get('kind'),r.get('status'),r.get('score'),m['seq'],int(w))).rowcount
+    c.execute('insert into packages values(?,?,?,?,?)',(m['id'],s,p,m['seq'],digest(obj)))
+    return {'id':m['id'],'duplicate':False,'applied':applied}
+def withdraw(c,x):
+    s,p=siteof(x),projectof(x);a=x.get('assessment');require(c.execute('select 1 from assessments where site=? and id=?',(s,a)).fetchone(),'本院没有该评估')
+    c.execute('insert or ignore into withdrawn values(?,?,?)',(s,p,a));return {'withdrawn':True,'assessment':a}
+def stats(c,x):
+    p=projectof(x)
+    return {'rows':[dict(r) for r in c.execute("select site,kind,count(*) assessments,count(distinct patient) patients,sum(status in ('signed','completed')) completed from research where project=? and not withdrawn group by site,kind order by site,kind",(p,))]}
+class Server(ThreadingHTTPServer):
+    request_queue_size=64
+    daemon_threads=True
+    def __init__(self,addr,path):
+        self.path=Path(path).resolve();init(self.path);super().__init__(addr,Handler)
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def send(self,code,data,mime='application/json; charset=utf-8'):
+        if not isinstance(data,bytes):data=pack(data).encode()
+        self.send_response(code);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(data)));self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
+    def handle_request(self,post):
+        u=urlsplit(self.path);route=unquote(u.path)
+        host=self.headers.get('Host','');allowed={f'{h}:{self.server.server_port}' for h in ('127.0.0.1','localhost')}
+        require(host in allowed,'仅接受本机服务地址')
+        if not route.startswith('/api/'):
+            require(not post,'不支持此操作')
+            name=route.lstrip('/') or 'index.html';p=ROOT/name
+            asset=name.startswith('assets/') and (p.suffix.lower() in ('.png','.svg','.jpg','.webp','.jpeg') or name in ('assets/stimuli.json','assets/demo.wav'))
+            source=name in ('sources/index.html','sources/pages.json','sources/assets.json') or re.fullmatch(r'sources/pages/F[1-6]-[0-9]{2}\.webp',name)
+            if not ((name in WEB or asset or source) and p.resolve().is_relative_to(ROOT) and '..' not in p.parts and p.is_file()):return self.send(404,{'error':'文件不存在'})
+            return self.send(200,p.read_bytes(),mimetypes.guess_type(name)[0] or 'application/octet-stream')
+        if post:
+            origin=self.headers.get('Origin');require(origin is None or origin=='http://'+host,'请求来源不符')
+            require(self.headers.get_content_type()=='application/json','需要 JSON 请求')
+            n=int(self.headers.get('Content-Length',0));require(0<n<=32*1024*1024,'请求长度无效')
+            x=json.loads(self.rfile.read(n));require(isinstance(x,dict),'需要对象')
+            actions={'sync':sync,'resolve':resolve,'withdraw':withdraw,'export':lambda c,x:export(c,x,self.server.path.parent/'keys'),'import':lambda c,x:ingest(c,x,self.server.path.parent/'keys')}
+        else:
+            x={k:v[-1] for k,v in parse_qs(u.query).items()};actions={'query':query,'pull':pull,'conflicts':conflicts,'stats':stats,'health':lambda c,x:{'ok':True}}
+        if route=='/api/shared-dataset/import' and post:
+            fn=lambda c,x:shared.import_data(c,x.get('content'),x.get('format'),str(x.get('dry_run','false')).lower()=='true' or x.get('dry_run') is True,x.get('source_group'))
+        elif route=='/api/shared-dataset/export' and not post:
+            fn=lambda c,x:shared.export_data(c,x.get('format','json'),x.get('site_id'))
+        elif route=='/api/shared-dataset/imports' and not post:
+            def fn(c,x):
+                shared.ensure_tables(c)
+                return {'rows':[dict(r) for r in c.execute('select id,package_id,source_group,format,record_count,status,created from shared_dataset_imports order by created desc')]}
+        elif route=='/api/reports/assessment' and not post:
+            fn=lambda c,x:shared.report(c,x.get('assessment_id'),x.get('patient_code'))
+        elif route=='/api/sandbox/seed' and post:
+            fn=lambda c,x:shared.seed(c,sync)
+        else:
+            fn=actions.get(route[5:])
+        if not fn:return self.send(404,{'error':'接口不存在'})
+        with closing(db(self.server.path)) as c, c:
+            if post:c.execute('BEGIN IMMEDIATE')
+            result=fn(c,x)
+        self.send(200,result)
+    def run_request(self,post):
+        try:self.handle_request(post)
+        except (ValueError,KeyError,TypeError,UnicodeError) as e:self.send(400,{'error':str(e)})
+        except (BrokenPipeError,ConnectionResetError):pass
+        except (OSError,sqlite3.Error,subprocess.TimeoutExpired):self.send(503,{'error':'本机数据库或加密服务当前不可用'})
+    def do_GET(self):self.run_request(False)
+    def do_POST(self):self.run_request(True)
+def main():
+    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8765);parser.add_argument('--db',default=str(ROOT/'data'/'demo.sqlite3'));args=parser.parse_args()
+    with Server(('127.0.0.1',args.port),args.db) as server:
+        print(f'http://127.0.0.1:{server.server_port}/',flush=True)
+        try:server.serve_forever()
+        except KeyboardInterrupt:pass
+if __name__=='__main__':main()
+

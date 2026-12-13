@@ -1,0 +1,177 @@
+/* Course version 2026.11.24. Sources are the six local PDFs, physical page numbers. */
+(function(global){
+'use strict';
+const words=s=>s.split(' '),range=n=>Array.from({length:n},(_,i)=>i),choices=(...x)=>x;
+const yes=['是','否'],binary=['未命中','命中'], recall=words('桃花 萝卜 沙发 蓝色 筷子');
+const scd=['你认为自己有记忆问题吗？','你回忆 3–5 天前的对话有困难吗？','你觉得自己近两年有记忆问题吗？','下列问题经常发生吗：忘记对个人来说重要的日期（如生日等）','下列问题经常发生吗：忘记常用号码','总的来说，你是否认为自己对要做的事或要说的话容易忘记？','下列问题经常发生吗：到了商店忘记要买什么','你认为自己的记忆力比 5 年前要差吗？','你认为自己越来越记不住东西放哪儿了吗？'];
+const domains=words('记忆力 定向力 判断与解决问题 社会事务 家务与业余爱好 个人自理能力');
+const anchors=[
+['无缺损或偶尔轻微健忘','经常轻微健忘，可部分回忆','近事遗忘突出，妨碍日常','仅能记住以前熟悉的事','仅存片段记忆'],
+['完全正确定向','仅时间关联轻微困难','时间关联中度困难，部分场合地理定向障碍','时间严重困难，常有地点失定向','仅对本人有定向力'],
+['日常、财务判断良好','解决问题或辨别异同轻微缺损','中度困难，通常维持社交判断','严重损害，社会判断通常受损','不能做判断或解决问题'],
+['可独立处理工作、购物等','相关活动仅轻微损害','不能独立，可做部分活动','不能独立外出，可被带出参加活动','不能独立外出，不能被带出参加活动'],
+['家务、爱好、智力兴趣保持','家务、爱好、兴趣轻微损害','放弃难度大的家务和复杂爱好','只能做简单家务，兴趣明显受限','丧失有意义的家庭活动'],
+['完全自理','完全自理（与 0 档同一原文）','需要督促或提醒','穿衣、卫生、个人事务需帮助','严重依赖，经常大小便失禁']];
+const q1=['家庭 硬币 铁路 儿童 军队 旗子 皮肤 图书馆 麦子 海洋','皮肤 儿童 家庭 军队 硬币 铁路 麦子 旗子 图书馆 海洋','铁路 儿童 硬币 旗子 皮肤 图书馆 海洋 麦子 家庭 军队'].map(words);
+const q7=['寂静 肘 女儿 粉末 运河 前额 老虎 黎明 龙 卧室 姐姐 乞丐 回声 侄子 义务 村庄 角落 橄榄树 音乐 勇气 容器 丝带 物体 项链','气泡 角落 珠宝 淋浴器 村庄 前额 寂静 老虎 会议 容器 汽车 洋葱 乞丐 警报 回声 勇气 女儿 物体 器官 饮料 水盆 夹克 黎明 市长','猴子 寂静 岛屿 季节 黎明 针 回声 牛 角落 王国 老虎 物体 乞丐 喷泉 村庄 人民 猎人 前额 投手 容器 女儿 勇气 贝壳 百合'].map(words);
+const targets=new Set(words('寂静 女儿 前额 老虎 黎明 乞丐 回声 村庄 角落 勇气 容器 物体'));
+const clinicalVersion='course-2026.11.24';
+const F=(id,label,opts,more={})=>({id,label,opts,...more});
+const nums=(id,label,max)=>F(id,label,null,{number:true,max});
+const note=(id,label)=>F(id,label,null,{text:true});
+const mapFields=(prefix,labels,opts)=>labels.map((x,i)=>F(prefix+i,x,opts));
+const step=(title,source,help,fields,asset)=>({title,source,help,fields,asset});
+const stages={};
+stages.SCD=scd.map((q,i)=>step('自评 '+(i+1)+' / 9','F1 p7 · D'+(i+1),'请由受试者本人回答。',[
+ F('s'+i,q,[3,4,6].includes(i)?words('经常 偶尔 从未'):yes)]));
+const sxTopics=words('记性变差 找词困难 做计划困难 不专心时更易犯错 其他认知问题');
+const fPeriods=['近 6 个月内','6 个月–2 年','2–5 年','超过 5 年','不清楚'];
+stages.SCD.push(step('首次主诉','F1 p8 · E','请受访者即刻回答。',mapFields('initial',words('记忆力 语言/找词 组织/计划 注意力/专心 其他认知功能'),yes)));
+for(const [i,v] of sxTopics.entries()){
+ const k='inter'+i;const gate={when:a=>a[k]==='是',parent:k};
+ stages.SCD.push(step('受访者访谈 · '+v,'F1 p8–9 · E'+(i+1),'只有主问题回答“是”才追问 A–E；更改主问题后保留此前记录。',[
+ F(k,v+'？',yes),F(k+'.a','A · 是否担心？',yes,gate),F(k+'.b','B · 什么时候变差？',fPeriods,gate),F(k+'.c','C · 是否比同龄人差？',yes,gate),F(k+'.d','D · 之前是否咨询医生？',yes,gate),{...note(k+'.e','E · 首次咨询在几个月前（不适用填 NA）'),...gate}]));
+}
+stages.SCD.push(step('知情者访谈','F1 p9–10 · E','请根据您观察到的情况回答；无知情者和拒绝提供信息分别记录。',[
+ F('informant','本次信息提供者',words('配偶 孩子 兄弟姐妹 朋友 其他 无知情者 受访者不希望知情者提供信息')),
+ ...[...sxTopics,'行为或性格变化'].flatMap((v,i)=>{
+ const gate=a=>words('配偶 孩子 兄弟姐妹 朋友 其他').includes(a.informant),k='family'+i;
+ return [F(k,v+'？',yes,{when:gate,parent:'informant'}),F(k+'.a','变化何时开始？',fPeriods,{when:a=>gate(a)&&a[k]==='是',parent:k})];})]));
+stages.SCD.push(step('附加信息','F1 p10 · E','由评估者记录。',[F('extra0','其他已知病因',yes),F('extra1','认知表现明显波动',yes),F('extra2','认知主诉出现形式',words('突然的 不知道 慢性的')),F('extra3','认知损害进展特点',words('迅速 不知道 缓慢 阶梯式'))]));
+stages['MoCA-B']=[
+ step('执行功能','F1 p30 · F4 p10','数字和点数交替递增，从数字 1 连到六点方框；任一错误记 0。',[F('exec','施测者观察',['未完全按顺序','完全按顺序'])],'s01'),
+ ...[0,1].map(r=>step('即刻回忆 · 第 '+(r+1)+' 试','F1 p30 · F4 p10','每秒一词，听完后自由回忆。两次均须记录，均不计分。',mapFields('imm'+r+'.',recall,binary))),
+ step('词语流畅性','F1 p30 · F4 p10','请在 1 分钟内尽可能多地说出水果名。记录原话，医护确认有效个数。',[note('fluency.note','水果原话（可分四个 15 秒区间）'),nums('fluency','有效水果个数')]),
+ step('定向','F1 p30 · F4 p10','记录六项判断；纸面时间栏为 ±2 小时，SOP 时间误差措辞有歧义，无法判断时请选择待核对。',mapFields('ori.',words('时间 星期 月份 年份 地点 城市'),['不正确','正确','待核对'])),
+ step('计算','F1 p30 · F4 p10–11','用 1、5、10 元给 13 元，不找零；记录三种付款方式。',[note('pay.note','受试者原答'),nums('pay','正确付款方式数',3)]),
+ step('抽象','F1 p30 · F4 p11','先做水果类别练习，再问三组类别。',mapFields('abstract.',words('火车和轮船 锣鼓和笛子 北方和南方'),binary)),
+ step('延迟回忆','F1 p30 · F4 p11','先自由回忆，再分类提示、多选提示。只有未经提示找回的词计分。',mapFields('delay.',recall,['自由找回','分类提示后找回','多选提示后找回','未找回'])),
+ step('视知觉','F1 p30 · F3 p1 · F4 p11','展示叠图，限时 60 秒。不要告知物品总数。',mapFields('visual.',words('剪刀 T恤 香蕉 台灯 蜡烛 手表 杯子 叶子 钥匙 勺子'),binary),'s02'),
+ step('命名','F1 p30 · F3 p1 · F4 p11–12','自左向右、自上而下；屏幕仅展示动物图。',mapFields('name.',words('斑马 孔雀 老虎 蝴蝶'),binary),'s03'),
+ step('注意 · 白底','F3 p1 · F4 p12','按顺序读圆形里的数字；由医护核对并记录错误数。',[nums('att.white','错误个数')],'s04'),
+ step('注意 · 黑底','F3 p1 · F4 p12','按顺序读圆形和正方形里的数字；采用 F3 图版，纸面键差异由医护复核。',[nums('att.black','错误个数')],'s05')];
+stages.CDR=[
+ step('知情者证据','F5 p1–4','先向知情者询问近期事件与功能表现，不向受试者泄露其叙述。',[note('cdr.family','知情者提供的近期事件与功能事实')]),
+ step('受试者证据','F5 p4–6','请受试者回忆近期事件，并独立记录；不预填知情者答案。',[note('cdr.self','受试者的独立叙述')]),
+ ...domains.map((d,i)=>step('域 '+(i+1)+' · '+d,'F5 p8','只评估由认知减退引起的功能变化；下面是对照原页的简写锚点。',[
+ note('cdr.basis'+i,'评分依据 / 引用的证据'),F('cdr.'+i,'医护确认域分',[0,.5,1,2,3],{captions:anchors[i]})]))];
+stages.ADAS=[...q1.map((row,r)=>step('Q1 单词回忆 · 第 '+(r+1)+' 试','F6 p1','按原次序出示单词，记录每词是否回忆。三轮未回忆数的均值保留为分数。',mapFields('q1.'+r+'.',row,['能回忆','未回忆']))),
+ ...q7.map((row,r)=>step('Q7 单词辨认 · 第 '+(r+1)+' 试','F6 p4–5','原页的“是 / 否”记录回答正确与否。目标词错误进入 Q7，干扰词错误单列。提醒次数从本试记录，包含零次。',[
+ ...mapFields('q7.'+r+'.',row.map(x=>x+' · '+(targets.has(x)?'目标':'干扰')),['回答正确','回答错误']),nums('remind.'+r,'本轮忘记指令 / 提醒次数')]))];
+const visible=(f,a)=>!f.when||f.when(a);
+function valid(f,v){
+ if(v===undefined||v===null||v==='')return false;
+ if(f.opts)return f.opts.includes(v);
+ if(f.number)return Number.isSafeInteger(v)&&v>=0&&(f.max===undefined||v<=f.max);
+ return typeof v==='string'&&v.trim().length>0;
+}
+const answered=(f,a)=>valid(f,a[f.id]);
+const at=(a,p,n,v)=>range(n).filter(i=>a[p+i]===v).length;
+function scdScore(a){
+ const complete=stages.SCD.slice(0,9).every(s=>answered(s.fields[0],a));
+ const unclear=Object.values(Object.fromEntries(range(9).map(i=>[i,a['s'+i]]))).includes('从未');
+ const score=complete&&!unclear?range(9).reduce((t,i)=>t+({'是':1,'否':0,'经常':1,'偶尔':.5}[a['s'+i]]),0):null;
+ return {complete,score,detail:!complete?'SCD-Q9 尚未答齐；访谈另存':unclear?'SCD-Q9 已答齐；题面“从未”与脚注“否”不一致，待核对':'SCD-Q9 参考总分 '+score+' / 9；访谈另存'};
+}
+function mocaScore(a){
+ const done=stages['MoCA-B'].every(s=>s.fields.filter(f=>!f.text).every(f=>answered(f,a)));
+ if(!done)return {complete:false,score:null,detail:'MoCA-B 未齐：两轮即刻回忆及九类任务均须记录'};
+ if(at(a,'ori.',6,'待核对'))return {complete:true,score:null,detail:'定向判读待核对，暂缓原始总分'};
+ const v=at(a,'visual.',10,'命中');
+ const parts=[+(a.exec==='完全按顺序'),a.fluency>=13?2:a.fluency>=8?1:0,at(a,'ori.',6,'正确'),a.pay,at(a,'abstract.',3,'命中'),at(a,'delay.',5,'自由找回'),v>=9?3:v>=6?2:v>=4?1:0,at(a,'name.',4,'命中'),+(a['att.white']<=1),a['att.black']<=2?2:a['att.black']===3?1:0];
+ const score=parts.reduce((s,v)=>s+v,0);
+ return {complete:true,score,parts,detail:'MoCA-B 原始总分 '+score+' / 30；不作教育加分'};
+}
+function cdrScore(a){
+ const vals=range(6).map(i=>a['cdr.'+i]);
+ if(vals.some(v=>![0,.5,1,2,3].includes(v)))return {complete:false,score:null,detail:'待录齐六个域分'};
+ const [m,...d]=vals, n=x=>d.filter(v=>v===x).length,lt=d.filter(v=>v<m),gt=d.filter(v=>v>m),matches=[];
+ const add=(c,rule,value)=>{if(c)matches.push({rule,value})};
+ add(n(m)>=3,'3.1',m);add([1,2].includes(n(m))&&lt.length<=2&&gt.length<=2,'3.2',m);
+ add((lt.length===3&&gt.length===2)||(gt.length===3&&lt.length===2),'3.3',m);
+ add(m===.5&&n(0)>=3,'3.4',.5);add(m===0&&d.filter(v=>v>=.5).length===1,'3.5',0);
+ const side=gt.length>=3?gt:lt.length>=3?lt:[];
+ const consensus=[...new Set(side)].filter(v=>n(v)>=3);
+ if(side.length){if(consensus.length===1)add(true,'4.1',consensus[0]);else add(true,'4.1（多数值未唯一确定）',null);}
+ add(m===.5&&d.filter(v=>v>=1).length>=3,'4.2',1);add(m===0&&d.filter(v=>v>=.5).length>=2,'4.3',.5);
+ add(m>=1&&n(0)>=3,'4.4',.5);
+ const candidates=[...new Set(matches.map(x=>x.value))];const unique=candidates.length===1&&candidates[0]!==null?candidates[0]:null;
+ const global=unique!==null&&!(m===.5&&![.5,1].includes(unique))&&!(m>=1&&unique===0)?unique:null;
+ const score=vals.reduce((s,x)=>s+x,0);
+ const complete=stages.CDR.every(s=>s.fields.every(f=>answered(f,a)));
+ return {complete,score,matches,global,detail:'CDR-SB '+score+' / 18；Global '+(global===null?'待裁决':'课程规则候选 '+global)+(matches.length?'（'+matches.map(x=>x.rule+'→'+(x.value??'待定')).join('、')+'）':'：就近联合需复核')+(complete?'':'；访谈或域评分依据待录')};
+}
+function adasScore(a){
+ const counts=(rows,prefix,error,targetOnly)=>rows.map((row,r)=>row.every((_,i)=>stages.ADAS[(prefix==='q1'?0:3)+r].fields[i].opts.includes(a[prefix+'.'+r+'.'+i]))?row.reduce((n,x,i)=>n+Number((!targetOnly||targets.has(x))&&a[prefix+'.'+r+'.'+i]===error),0):null);
+ const q1counts=counts(q1,'q1','未回忆',false),q7counts=counts(q7,'q7','回答错误',true);
+ const fraction=arr=>arr.includes(null)?null:{numerator:arr.reduce((s,n)=>s+n,0),denominator:3};
+ const f1=fraction(q1counts),f7=fraction(q7counts);
+ const reminders=range(3).map(i=>a['remind.'+i]);const n=reminders.every(x=>Number.isSafeInteger(x)&&x>=0)&&f7?reminders.reduce((x,y)=>x+y,0):null;
+ const q8=n===null?null:n<3?n:n<=4?3:n<=6?4:5;
+ const fmt=f=>f?f.numerator+'/3':'未齐';
+ return {complete:!!(f1&&f7&&q8!==null),score:null,q1:f1,q7:f7,q8,q1counts,q7counts,reminders:n,detail:'片段 Q1 '+fmt(f1)+'，Q7 '+fmt(f7)+'，Q8 '+(q8??'未齐')+'；不输出整表总分'};
+}
+function summary(kind,a={}){return ({SCD:scdScore,'MoCA-B':mocaScore,CDR:cdrScore,ADAS:adasScore}[kind]||(()=>({complete:false,score:null,detail:'未知量表'})))(a);}
+const active=new Map(), mounted=new WeakMap();
+function el(tag,txt,parent){const n=document.createElement(tag);if(txt!==null&&txt!==undefined)n.textContent=txt;if(parent)parent.append(n);return n;}
+function btn(label,fn,parent){let b=el('button',label,parent);b.type='button';b.onclick=fn;b.style.minHeight='48px';return b;}
+function render(root,ctx){
+ const kind=ctx.assessment.kind,id=ctx.assessment.id,a=ctx.answers||{},all=stages[kind];
+ if(!all){root.textContent='未知量表版本';return;}
+ const token={};mounted.set(root,token);
+ let index=active.get(id);
+ if(index==null){index=all.findIndex(s=>s.fields.some(f=>visible(f,a)&&!answered(f,a)));if(index<0)index=0;}
+ const go=i=>{active.set(id,i);render(root,ctx)};
+ root.replaceChildren();
+ const nav=el('div',null,root);nav.className='clinical-nav';
+ const lab=el('label','评估步骤　',nav);let sel=el('select',null,lab);
+ all.forEach((s,i)=>{let o=el('option',(i+1)+' · '+s.title,sel);o.value=i;o.selected=i===index;});
+ sel.onchange=()=>go(Number(sel.value));
+ const s=all[index];const section=el('section',null,root);section.className='clinical-step';
+ el('p',s.source+'　·　课程版 '+clinicalVersion,section).className='eyebrow';
+ el('h3',s.title,section);el('p',s.help,section);
+ if(s.asset)btn('在受试屏展示本题图版',()=>ctx.stimulus('assets/'+s.asset+'.png'),section);
+ const status=el('p','',section);status.setAttribute('aria-live','polite');
+ let busy=false;
+ async function save(k,v,advance){
+ if(ctx.readOnly||busy||mounted.get(root)!==token)return;busy=true;
+ try{await ctx.save(k,v);a[k]=v;if(mounted.get(root)===token&&root.isConnected){go(advance&&index<all.length-1?index+1:index);}}
+ catch(e){status.textContent='本次未保存：'+(e.message||e);}
+ finally{busy=false;}
+ }
+ const fields=s.fields.filter(f=>visible(f,a));
+ const multi=fields.length>1;
+ let focused=0;
+ if(multi){let missing=fields.findIndex(f=>!answered(f,a));focused=missing<0?0:missing;}
+ fields.forEach((f,fi)=>{
+ let set=el('fieldset',null,section);set.style.cssText='border:1px solid #c6d5d1;border-radius:10px;padding:10px 14px;margin:12px 0;min-width:0';el('legend',f.label,set);
+ if(f.opts){
+ const buttons=[];
+ f.opts.forEach((v,i)=>{
+ const b=btn((a[f.id]===v?'✓ ':'')+(f.captions?String(v)+' · '+f.captions[i]:String(v)),()=>save(f.id,v,!multi&&!s.fields.some(k=>k.when)),set);
+ b.setAttribute('aria-pressed',String(a[f.id]===v));b.style.margin='3px';buttons.push(b);b.dataset.localKey=i;
+ if(fi===focused)b.dataset.scoreKey=i;
+ });
+ const focus=()=>{for(const b of section.querySelectorAll('[data-score-key]'))delete b.dataset.scoreKey;buttons.forEach((b,i)=>b.dataset.scoreKey=i)};
+ set.onfocusin=focus;
+ }else{
+ const input=el(f.number?'input':'textarea',null,set);input.setAttribute('aria-label',f.label);input.value=a[f.id]??'';
+ if(f.number){input.type='number';input.min='0';input.step='1';if(f.max!==undefined)input.max=f.max;}
+ input.style.maxWidth='100%';btn('保存此项',()=>{const v=f.number?input.valueAsNumber:input.value.trim();if(!valid(f,v)){status.textContent=f.number?'请输入范围内的非负整数。':'请输入内容后保存。';input.focus();return;}save(f.id,v,!multi)},set);
+ }
+ });
+ if(ctx.readOnly){
+ for(const control of section.querySelectorAll('fieldset button, fieldset input, fieldset textarea'))control.disabled=true;
+ for(const control of section.querySelectorAll('[data-score-key]'))delete control.dataset.scoreKey;
+ status.textContent='已锁定 · 可按步骤查阅当时记录';
+ }
+ const foot=el('div',null,root);const prev=btn('上一步',()=>go(index-1),foot);prev.disabled=index===0;const next=btn('下一步',()=>go(index+1),foot);next.disabled=index===all.length-1;
+ const result=summary(kind,a);
+ el('p',result.detail,root).setAttribute('aria-live','polite');
+ if(kind==='MoCA-B'&&result.score!==null){
+ const level=ctx.assessment.education,threshold={'文盲/小学':19,'中学':22,'大学':24}[level];
+ el('p',threshold===undefined?'教育层别未确认；仅显示原始分，不解释节点。':'F4 p12 · '+level+'节点 '+threshold+' 分。本次原始分'+(result.score<=threshold?'小于或等于':'高于')+'该节点；供医护复核。',root);
+ }
+}
+const api={render,summary,stages,clinicalVersion};global.Clinical=api;if(typeof module!=='undefined')module.exports=api;
+})(typeof window!=='undefined'?window:globalThis);

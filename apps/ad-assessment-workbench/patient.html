@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>受试屏 · 刺激呈现</title>
+<style>
+:root{font-size:22px;color-scheme:light;--ink:#17291f;--paper:#fffdf6;--accent:#164e3d;--line:#405b4b;--focus:#b45600}*{box-sizing:border-box}body{font:1rem/1.65 system-ui,"Microsoft YaHei",sans-serif;margin:0;background:var(--paper);color:var(--ink);min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(16px,4vw,42px);text-align:center}body.high-contrast{--ink:#000;--paper:#fff;--accent:#003b22;--line:#000;--focus:#b00020}body.large-text{font-size:28px}.toolbar{position:fixed;top:12px;right:12px;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}.toolbar button{min-height:56px;padding:8px 16px;font-size:.8rem}.guide{font-size:1.35rem;font-weight:700;max-width:34em;margin:2rem auto}.sheet{position:relative;line-height:0;max-width:96vw;max-height:64dvh}.sheet img{display:block;max-width:96vw;max-height:64dvh;object-fit:contain}.sheet canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}.controls{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin:16px auto}.controls button,.toolbar button{font:inherit;font-weight:750;min-width:150px;min-height:64px;padding:12px 22px;color:white;background:var(--accent);border:3px solid var(--line);border-radius:14px;cursor:pointer}.controls button.secondary,.toolbar button{background:#fff;color:var(--ink)}button:focus-visible{outline:5px solid var(--focus);outline-offset:3px}button:disabled{opacity:.55;cursor:wait}[hidden]{display:none!important}.receipt{max-width:38em;padding:24px 30px;border:3px solid #34734d;border-radius:20px;background:#edf8ed;font-size:1.1rem}.receipt strong{display:block;font-size:1.35rem;margin-bottom:8px}.pause{max-width:38em;padding:30px;background:#fff5d9;border:3px solid #70551c;border-radius:20px;font-size:1.2rem}.note{font-size:.8rem;color:#33473a;margin-top:8px}@media(max-width:600px){body{padding:74px 14px 22px}.toolbar{left:8px;right:8px;top:8px;justify-content:center}.toolbar button{flex:1;min-width:0}.sheet{max-width:100%;max-height:54dvh}.sheet img{max-width:100%;max-height:54dvh}.controls button{flex:1;min-width:42%;}}
+</style>
+</head>
+<body>
+<div class="toolbar" aria-label="显示设置"><button type="button" id="font-toggle" aria-pressed="false">大字模式：关</button><button type="button" id="contrast-toggle" aria-pressed="false">高对比：关</button></div>
+<p class="guide" id="guide" role="status" aria-live="polite">请稍候，医护人员正在准备本题材料。</p>
+<div class="sheet"><img hidden alt="本题施测材料"><canvas hidden aria-label="请在图上作答"></canvas></div>
+<section class="controls" id="drawing-controls" hidden aria-label="作答操作"><button class="secondary" id="undo" type="button">撤销上一笔</button><button class="secondary" id="clear" type="button">清空重画</button><button id="submit" type="button">确认提交</button></section>
+<p class="note" id="draw-note" hidden>请按自己的节奏作答。提交后，医护人员会收到本次记录。</p>
+<section class="receipt" id="receipt" role="status" aria-live="polite" hidden><strong>已收到，感谢您完成本题。</strong><span>请稍候，医生正在为您切换下一题。</span></section>
+<section class="pause" id="pause-screen" role="status" aria-live="assertive" hidden><strong>休息一下，喝口水再继续。</strong><p>准备好后，请告诉医护人员。</p></section>
+<script>
+(()=>{
+'use strict';
+window.opener=null;
+const img=document.querySelector('img'),guide=document.querySelector('#guide'),canvas=document.querySelector('canvas'),controls=document.querySelector('#drawing-controls'),receipt=document.querySelector('#receipt'),pauseScreen=document.querySelector('#pause-screen');
+const selected=new URL(location.href).searchParams.get('s');
+let channel=null;
+const token=location.hash.slice(1);
+const validToken=/^[a-f0-9-]{36}$/i.test(token);
+if(selected==='assets/s01.png'&&validToken){channel=new BroadcastChannel('ad-trace:'+token);channel.postMessage({type:'patient_ready',at:new Date().toISOString()});}
+const sendState=(type,extra={})=>channel?.postMessage({type,at:new Date().toISOString(),...extra});
+document.querySelector('#font-toggle').onclick=e=>{document.body.classList.toggle('large-text');const on=document.body.classList.contains('large-text');e.currentTarget.textContent='大字模式：'+(on?'开':'关');e.currentTarget.setAttribute('aria-pressed',String(on));};
+document.querySelector('#contrast-toggle').onclick=e=>{document.body.classList.toggle('high-contrast');const on=document.body.classList.contains('high-contrast');e.currentTarget.textContent='高对比：'+(on?'开':'关');e.currentTarget.setAttribute('aria-pressed',String(on));};
+fetch('./assets/stimuli.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(list=>{
+ if(!list.includes(selected)||!/^assets\/[A-Za-z0-9_-]+\.(png|jpg|webp)$/i.test(selected))return;
+ img.onload=()=>{img.hidden=false;guide.textContent='请看着这张图，按照医护人员的说明完成本题。';sendState('stimulus_rendered',{stimulus:selected});if(selected==='assets/s01.png'&&validToken)drawing();};
+ img.onerror=()=>{guide.textContent='材料没有载入，请告诉医护人员。';};img.src=new URL(selected,location.href).href;
+}).catch(()=>{guide.textContent='材料没有载入，请告诉医护人员。';});
+function drawing(){
+ const paths=[],started=performance.now(),ctx=canvas.getContext('2d');let path=null,pointerId=null,locked=false,paused=false,timer;
+ canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;canvas.hidden=false;controls.hidden=false;document.querySelector('#draw-note').hidden=false;
+ ctx.strokeStyle='#102d27';ctx.lineWidth=4;ctx.lineCap='round';
+ function redraw(){ctx.clearRect(0,0,canvas.width,canvas.height);for(const stroke of paths){const pts=stroke.points;if(!pts.length)continue;ctx.beginPath();ctx.moveTo(pts[0][0]*canvas.width,pts[0][1]*canvas.height);if(pts.length===1)ctx.lineTo(pts[0][0]*canvas.width+.1,pts[0][1]*canvas.height+.1);for(const pt of pts.slice(1))ctx.lineTo(pt[0]*canvas.width,pt[1]*canvas.height);ctx.stroke();}}
+ function capture(e){const rect=canvas.getBoundingClientRect(),x=Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width)),y=Math.min(1,Math.max(0,(e.clientY-rect.top)/rect.height)),last=path.points.at(-1),pt=[x,y,Math.round(performance.now()-started)];if(e.pointerType==='pen'&&e.pressure>0)pt.push(e.pressure);path.points.push(pt);ctx.beginPath();ctx.moveTo(last?last[0]*canvas.width:x*canvas.width-.1,last?last[1]*canvas.height:y*canvas.height);ctx.lineTo(x*canvas.width,y*canvas.height);ctx.stroke();}
+ canvas.onpointerdown=e=>{if(locked||paused||path||e.button!==0)return;pointerId=e.pointerId;path={pointer:e.pointerType,points:[]};paths.push(path);canvas.setPointerCapture(pointerId);capture(e);};
+ canvas.onpointermove=e=>{if(path&&e.pointerId===pointerId)capture(e);};
+ canvas.onpointerup=e=>{if(path&&e.pointerId===pointerId){capture(e);path=null;pointerId=null;sendState('stroke_submitted',{strokes:paths.length});}};
+ canvas.onpointercancel=e=>{if(path&&e.pointerId===pointerId){path.interrupted=true;path=null;pointerId=null;sendState('stroke_submitted',{strokes:paths.length,interrupted:true});}};
+ document.querySelector('#undo').onclick=()=>{if(locked||paused||path)return;if(paths.length){paths.pop();redraw();sendState('stroke_submitted',{strokes:paths.length,action:'undo'});}};
+ document.querySelector('#clear').onclick=()=>{if(locked||paused||path)return;paths.length=0;redraw();sendState('stroke_submitted',{strokes:0,action:'clear'});};
+ document.querySelector('#submit').onclick=()=>{if(locked||paused)return;if(path){guide.textContent='请先抬起手指，再确认提交。';return;}if(!paths.length){guide.textContent='请先在图上作答，完成后再提交。';return;}if(!window.confirm('确认提交本次作答吗？提交后将不能修改。'))return;locked=true;document.querySelector('#submit').disabled=true;const rect=canvas.getBoundingClientRect();channel.postMessage({type:'save',size:[rect.width,rect.height],paths});timer=setTimeout(()=>{if(locked){guide.textContent='暂未收到保存回执，请保留此窗口并告诉医护人员。';document.querySelector('#submit').disabled=false;locked=false;}},6000);};
+ if(channel)channel.onmessage=({data})=>{if(data?.type==='saved'){clearTimeout(timer);locked=true;controls.hidden=true;document.querySelector('#draw-note').hidden=true;guide.hidden=true;receipt.hidden=false;sendState('stroke_submitted',{strokes:paths.length,accepted:true});}else if(data?.type==='error'){clearTimeout(timer);locked=false;document.querySelector('#submit').disabled=false;guide.textContent='作答暂未保存，请告诉医护人员。';}else if(data?.type==='pause'){paused=true;controls.hidden=true;pauseScreen.hidden=false;guide.hidden=true;}else if(data?.type==='resume'){paused=false;pauseScreen.hidden=true;controls.hidden=false;guide.hidden=false;guide.textContent='我们继续完成本题，请按照医护人员的说明作答。';}};
+}
+window.addEventListener('pagehide',()=>channel?.close(),{once:true});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+{
+  "measured": "2026-12-09T15:34:13.347646+00:00",
+  "hardware": {
+    "os": "Windows-11-10.0.26200-SP0",
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13650HX",
+    "cores": 20,
+    "python": "3.14.9",
+    "sqlite": "3.50.4",
+    "ram_gib": 15.7
+  },
+  "rows": 100000,
+  "sites": {
+    "A": 70000,
+    "B": 30000
+  },
+  "clients": 10,
+  "page_size": 50,
+  "avg_projection_text_chars": 66.85717,
+  "plans": {
+    "site": [
+      "SEARCH assessments USING INDEX idx_time (site=?)"
+    ],
+    "narrow": [
+      "SEARCH assessments USING INDEX idx_time (site=? AND at>? AND at<?)"
+    ],
+    "wide": [
+      "SEARCH assessments USING INDEX idx_time (site=? AND at>? AND at<?)"
+    ],
+    "patient": [
+      "SEARCH assessments USING INDEX idx_patient (site=? AND patient=?)"
+    ],
+    "kind_score": [
+      "SEARCH assessments USING INDEX idx_score (site=? AND kind=? AND score>? AND score<?)",
+      "USE TEMP B-TREE FOR ORDER BY"
+    ],
+    "completed": [
+      "SEARCH assessments USING INDEX idx_status (site=? AND status=?)"
+    ],
+    "pagination": [
+      "SEARCH assessments USING INDEX idx_time (site=?)"
+    ]
+  },
+  "scenarios": {
+    "completed": {
+      "n": 60,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 20.121,
+      "p95_ms": 22.773,
+      "p99_ms": 25.491,
+      "min_rows": 50,
+      "max_rows": 50
+    },
+    "first_wave": {
+      "n": 10,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 21.639,
+      "p95_ms": 27.378,
+      "p99_ms": 27.378,
+      "min_rows": 50,
+      "max_rows": 50
+    },
+    "kind_score": {
+      "n": 60,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 22.143,
+      "p95_ms": 24.935,
+      "p99_ms": 26.302,
+      "min_rows": 50,
+      "max_rows": 50
+    },
+    "mixed_read": {
+      "n": 48,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 16.89,
+      "p95_ms": 31.98,
+      "p99_ms": 35.28,
+      "min_rows": 50,
+      "max_rows": 50
+    },
+    "mixed_stats": {
+      "n": 6,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 98.332,
+      "p95_ms": 147.945,
+      "p99_ms": 147.945,
+      "min_rows": 8,
+      "max_rows": 8
+    },
+    "mixed_sync": {
+      "n": 6,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 13.506,
+      "p95_ms": 28.777,
+      "p99_ms": 28.777,
+      "min_rows": 1,
+      "max_rows": 1
+    },
+    "narrow": {
+      "n": 60,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 21.732,
+      "p95_ms": 26.804,
+      "p99_ms": 39.498,
+      "min_rows": 50,
+      "max_rows": 50
+    },
+    "page_start": {
+      "n": 10,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 20.345,
+      "p95_ms": 22.858,
+      "p99_ms": 22.858,
+      "min_rows": 50,
+      "max_rows": 50
+    },
+    "pagination": {
+      "n": 60,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 20.377,
+      "p95_ms": 24.573,
+      "p99_ms": 38.285,
+      "min_rows": 50,
+      "max_rows": 50
+    },
+    "patient": {
+      "n": 60,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 8.168,
+      "p95_ms": 11.848,
+      "p99_ms": 13.233,
+      "min_rows": 6,
+      "max_rows": 14
+    },
+    "site": {
+      "n": 60,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 20.847,
+      "p95_ms": 27.158,
+      "p99_ms": 29.025,
+      "min_rows": 50,
+      "max_rows": 50
+    },
+    "wide": {
+      "n": 60,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 21.336,
+      "p95_ms": 25.378,
+      "p99_ms": 26.623,
+      "min_rows": 50,
+      "max_rows": 50
+    }
+  },
+  "passed": true
+}

@@ -1,0 +1,3114 @@
+[
+  {
+    "kind": "SCD",
+    "steps": [
+      {
+        "step": 1,
+        "title": "自评 1 / 9",
+        "source": "F1 p7 · D1",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "s0",
+            "label": "你认为自己有记忆问题吗？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "title": "自评 2 / 9",
+        "source": "F1 p7 · D2",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "s1",
+            "label": "你回忆 3–5 天前的对话有困难吗？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "title": "自评 3 / 9",
+        "source": "F1 p7 · D3",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "s2",
+            "label": "你觉得自己近两年有记忆问题吗？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "title": "自评 4 / 9",
+        "source": "F1 p7 · D4",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "s3",
+            "label": "下列问题经常发生吗：忘记对个人来说重要的日期（如生日等）",
+            "type": "enum",
+            "options": [
+              "经常",
+              "偶尔",
+              "从未"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "title": "自评 5 / 9",
+        "source": "F1 p7 · D5",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "s4",
+            "label": "下列问题经常发生吗：忘记常用号码",
+            "type": "enum",
+            "options": [
+              "经常",
+              "偶尔",
+              "从未"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "title": "自评 6 / 9",
+        "source": "F1 p7 · D6",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "s5",
+            "label": "总的来说，你是否认为自己对要做的事或要说的话容易忘记？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "title": "自评 7 / 9",
+        "source": "F1 p7 · D7",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "s6",
+            "label": "下列问题经常发生吗：到了商店忘记要买什么",
+            "type": "enum",
+            "options": [
+              "经常",
+              "偶尔",
+              "从未"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "title": "自评 8 / 9",
+        "source": "F1 p7 · D8",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "s7",
+            "label": "你认为自己的记忆力比 5 年前要差吗？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 9,
+        "title": "自评 9 / 9",
+        "source": "F1 p7 · D9",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "s8",
+            "label": "你认为自己越来越记不住东西放哪儿了吗？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 10,
+        "title": "首次主诉",
+        "source": "F1 p8 · E",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "initial0",
+            "label": "记忆力",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "initial1",
+            "label": "语言/找词",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "initial2",
+            "label": "组织/计划",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "initial3",
+            "label": "注意力/专心",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "initial4",
+            "label": "其他认知功能",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 11,
+        "title": "受访者访谈 · 记性变差",
+        "source": "F1 p8–9 · E1",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "inter0",
+            "label": "记性变差？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "inter0.a",
+            "label": "A · 是否担心？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter0",
+            "anchor": null
+          },
+          {
+            "key": "inter0.b",
+            "label": "B · 什么时候变差？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "inter0",
+            "anchor": null
+          },
+          {
+            "key": "inter0.c",
+            "label": "C · 是否比同龄人差？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter0",
+            "anchor": null
+          },
+          {
+            "key": "inter0.d",
+            "label": "D · 之前是否咨询医生？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter0",
+            "anchor": null
+          },
+          {
+            "key": "inter0.e",
+            "label": "E · 首次咨询在几个月前（不适用填 NA）",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": "inter0",
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 12,
+        "title": "受访者访谈 · 找词困难",
+        "source": "F1 p8–9 · E2",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "inter1",
+            "label": "找词困难？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "inter1.a",
+            "label": "A · 是否担心？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter1",
+            "anchor": null
+          },
+          {
+            "key": "inter1.b",
+            "label": "B · 什么时候变差？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "inter1",
+            "anchor": null
+          },
+          {
+            "key": "inter1.c",
+            "label": "C · 是否比同龄人差？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter1",
+            "anchor": null
+          },
+          {
+            "key": "inter1.d",
+            "label": "D · 之前是否咨询医生？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter1",
+            "anchor": null
+          },
+          {
+            "key": "inter1.e",
+            "label": "E · 首次咨询在几个月前（不适用填 NA）",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": "inter1",
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 13,
+        "title": "受访者访谈 · 做计划困难",
+        "source": "F1 p8–9 · E3",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "inter2",
+            "label": "做计划困难？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "inter2.a",
+            "label": "A · 是否担心？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter2",
+            "anchor": null
+          },
+          {
+            "key": "inter2.b",
+            "label": "B · 什么时候变差？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "inter2",
+            "anchor": null
+          },
+          {
+            "key": "inter2.c",
+            "label": "C · 是否比同龄人差？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter2",
+            "anchor": null
+          },
+          {
+            "key": "inter2.d",
+            "label": "D · 之前是否咨询医生？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter2",
+            "anchor": null
+          },
+          {
+            "key": "inter2.e",
+            "label": "E · 首次咨询在几个月前（不适用填 NA）",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": "inter2",
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 14,
+        "title": "受访者访谈 · 不专心时更易犯错",
+        "source": "F1 p8–9 · E4",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "inter3",
+            "label": "不专心时更易犯错？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "inter3.a",
+            "label": "A · 是否担心？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter3",
+            "anchor": null
+          },
+          {
+            "key": "inter3.b",
+            "label": "B · 什么时候变差？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "inter3",
+            "anchor": null
+          },
+          {
+            "key": "inter3.c",
+            "label": "C · 是否比同龄人差？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter3",
+            "anchor": null
+          },
+          {
+            "key": "inter3.d",
+            "label": "D · 之前是否咨询医生？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter3",
+            "anchor": null
+          },
+          {
+            "key": "inter3.e",
+            "label": "E · 首次咨询在几个月前（不适用填 NA）",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": "inter3",
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 15,
+        "title": "受访者访谈 · 其他认知问题",
+        "source": "F1 p8–9 · E5",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "inter4",
+            "label": "其他认知问题？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "inter4.a",
+            "label": "A · 是否担心？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter4",
+            "anchor": null
+          },
+          {
+            "key": "inter4.b",
+            "label": "B · 什么时候变差？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "inter4",
+            "anchor": null
+          },
+          {
+            "key": "inter4.c",
+            "label": "C · 是否比同龄人差？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter4",
+            "anchor": null
+          },
+          {
+            "key": "inter4.d",
+            "label": "D · 之前是否咨询医生？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "inter4",
+            "anchor": null
+          },
+          {
+            "key": "inter4.e",
+            "label": "E · 首次咨询在几个月前（不适用填 NA）",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": "inter4",
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 16,
+        "title": "知情者访谈",
+        "source": "F1 p9–10 · E",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "informant",
+            "label": "本次信息提供者",
+            "type": "enum",
+            "options": [
+              "配偶",
+              "孩子",
+              "兄弟姐妹",
+              "朋友",
+              "其他",
+              "无知情者",
+              "受访者不希望知情者提供信息"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "family0",
+            "label": "记性变差？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "informant",
+            "anchor": null
+          },
+          {
+            "key": "family0.a",
+            "label": "变化何时开始？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "family0",
+            "anchor": null
+          },
+          {
+            "key": "family1",
+            "label": "找词困难？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "informant",
+            "anchor": null
+          },
+          {
+            "key": "family1.a",
+            "label": "变化何时开始？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "family1",
+            "anchor": null
+          },
+          {
+            "key": "family2",
+            "label": "做计划困难？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "informant",
+            "anchor": null
+          },
+          {
+            "key": "family2.a",
+            "label": "变化何时开始？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "family2",
+            "anchor": null
+          },
+          {
+            "key": "family3",
+            "label": "不专心时更易犯错？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "informant",
+            "anchor": null
+          },
+          {
+            "key": "family3.a",
+            "label": "变化何时开始？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "family3",
+            "anchor": null
+          },
+          {
+            "key": "family4",
+            "label": "其他认知问题？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "informant",
+            "anchor": null
+          },
+          {
+            "key": "family4.a",
+            "label": "变化何时开始？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "family4",
+            "anchor": null
+          },
+          {
+            "key": "family5",
+            "label": "行为或性格变化？",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": "informant",
+            "anchor": null
+          },
+          {
+            "key": "family5.a",
+            "label": "变化何时开始？",
+            "type": "enum",
+            "options": [
+              "近 6 个月内",
+              "6 个月–2 年",
+              "2–5 年",
+              "超过 5 年",
+              "不清楚"
+            ],
+            "max": null,
+            "parent": "family5",
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 17,
+        "title": "附加信息",
+        "source": "F1 p10 · E",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "extra0",
+            "label": "其他已知病因",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "extra1",
+            "label": "认知表现明显波动",
+            "type": "enum",
+            "options": [
+              "是",
+              "否"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "extra2",
+            "label": "认知主诉出现形式",
+            "type": "enum",
+            "options": [
+              "突然的",
+              "不知道",
+              "慢性的"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "extra3",
+            "label": "认知损害进展特点",
+            "type": "enum",
+            "options": [
+              "迅速",
+              "不知道",
+              "缓慢",
+              "阶梯式"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "MoCA-B",
+    "steps": [
+      {
+        "step": 1,
+        "title": "执行功能",
+        "source": "F1 p30 · F4 p10",
+        "stimulus": "assets/s01.png",
+        "fields": [
+          {
+            "key": "exec",
+            "label": "施测者观察",
+            "type": "enum",
+            "options": [
+              "未完全按顺序",
+              "完全按顺序"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "title": "即刻回忆 · 第 1 试",
+        "source": "F1 p30 · F4 p10",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "imm0.0",
+            "label": "桃花",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "imm0.1",
+            "label": "萝卜",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "imm0.2",
+            "label": "沙发",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "imm0.3",
+            "label": "蓝色",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "imm0.4",
+            "label": "筷子",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "title": "即刻回忆 · 第 2 试",
+        "source": "F1 p30 · F4 p10",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "imm1.0",
+            "label": "桃花",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "imm1.1",
+            "label": "萝卜",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "imm1.2",
+            "label": "沙发",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "imm1.3",
+            "label": "蓝色",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "imm1.4",
+            "label": "筷子",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "title": "词语流畅性",
+        "source": "F1 p30 · F4 p10",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "fluency.note",
+            "label": "水果原话（可分四个 15 秒区间）",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "fluency",
+            "label": "有效水果个数",
+            "type": "nonnegative-integer",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "title": "定向",
+        "source": "F1 p30 · F4 p10",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "ori.0",
+            "label": "时间",
+            "type": "enum",
+            "options": [
+              "不正确",
+              "正确",
+              "待核对"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "ori.1",
+            "label": "星期",
+            "type": "enum",
+            "options": [
+              "不正确",
+              "正确",
+              "待核对"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "ori.2",
+            "label": "月份",
+            "type": "enum",
+            "options": [
+              "不正确",
+              "正确",
+              "待核对"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "ori.3",
+            "label": "年份",
+            "type": "enum",
+            "options": [
+              "不正确",
+              "正确",
+              "待核对"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "ori.4",
+            "label": "地点",
+            "type": "enum",
+            "options": [
+              "不正确",
+              "正确",
+              "待核对"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "ori.5",
+            "label": "城市",
+            "type": "enum",
+            "options": [
+              "不正确",
+              "正确",
+              "待核对"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "title": "计算",
+        "source": "F1 p30 · F4 p10–11",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "pay.note",
+            "label": "受试者原答",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "pay",
+            "label": "正确付款方式数",
+            "type": "nonnegative-integer",
+            "options": null,
+            "max": 3,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "title": "抽象",
+        "source": "F1 p30 · F4 p11",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "abstract.0",
+            "label": "火车和轮船",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "abstract.1",
+            "label": "锣鼓和笛子",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "abstract.2",
+            "label": "北方和南方",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "title": "延迟回忆",
+        "source": "F1 p30 · F4 p11",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "delay.0",
+            "label": "桃花",
+            "type": "enum",
+            "options": [
+              "自由找回",
+              "分类提示后找回",
+              "多选提示后找回",
+              "未找回"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "delay.1",
+            "label": "萝卜",
+            "type": "enum",
+            "options": [
+              "自由找回",
+              "分类提示后找回",
+              "多选提示后找回",
+              "未找回"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "delay.2",
+            "label": "沙发",
+            "type": "enum",
+            "options": [
+              "自由找回",
+              "分类提示后找回",
+              "多选提示后找回",
+              "未找回"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "delay.3",
+            "label": "蓝色",
+            "type": "enum",
+            "options": [
+              "自由找回",
+              "分类提示后找回",
+              "多选提示后找回",
+              "未找回"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "delay.4",
+            "label": "筷子",
+            "type": "enum",
+            "options": [
+              "自由找回",
+              "分类提示后找回",
+              "多选提示后找回",
+              "未找回"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 9,
+        "title": "视知觉",
+        "source": "F1 p30 · F3 p1 · F4 p11",
+        "stimulus": "assets/s02.png",
+        "fields": [
+          {
+            "key": "visual.0",
+            "label": "剪刀",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "visual.1",
+            "label": "T恤",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "visual.2",
+            "label": "香蕉",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "visual.3",
+            "label": "台灯",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "visual.4",
+            "label": "蜡烛",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "visual.5",
+            "label": "手表",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "visual.6",
+            "label": "杯子",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "visual.7",
+            "label": "叶子",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "visual.8",
+            "label": "钥匙",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "visual.9",
+            "label": "勺子",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 10,
+        "title": "命名",
+        "source": "F1 p30 · F3 p1 · F4 p11–12",
+        "stimulus": "assets/s03.png",
+        "fields": [
+          {
+            "key": "name.0",
+            "label": "斑马",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "name.1",
+            "label": "孔雀",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "name.2",
+            "label": "老虎",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "name.3",
+            "label": "蝴蝶",
+            "type": "enum",
+            "options": [
+              "未命中",
+              "命中"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 11,
+        "title": "注意 · 白底",
+        "source": "F3 p1 · F4 p12",
+        "stimulus": "assets/s04.png",
+        "fields": [
+          {
+            "key": "att.white",
+            "label": "错误个数",
+            "type": "nonnegative-integer",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 12,
+        "title": "注意 · 黑底",
+        "source": "F3 p1 · F4 p12",
+        "stimulus": "assets/s05.png",
+        "fields": [
+          {
+            "key": "att.black",
+            "label": "错误个数",
+            "type": "nonnegative-integer",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "CDR",
+    "steps": [
+      {
+        "step": 1,
+        "title": "知情者证据",
+        "source": "F5 p1–4",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "cdr.family",
+            "label": "知情者提供的近期事件与功能事实",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "title": "受试者证据",
+        "source": "F5 p4–6",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "cdr.self",
+            "label": "受试者的独立叙述",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "title": "域 1 · 记忆力",
+        "source": "F5 p8",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "cdr.basis0",
+            "label": "评分依据 / 引用的证据",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "cdr.0",
+            "label": "医护确认域分",
+            "type": "enum",
+            "options": [
+              0,
+              0.5,
+              1,
+              2,
+              3
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": [
+              "无缺损或偶尔轻微健忘",
+              "经常轻微健忘，可部分回忆",
+              "近事遗忘突出，妨碍日常",
+              "仅能记住以前熟悉的事",
+              "仅存片段记忆"
+            ]
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "title": "域 2 · 定向力",
+        "source": "F5 p8",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "cdr.basis1",
+            "label": "评分依据 / 引用的证据",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "cdr.1",
+            "label": "医护确认域分",
+            "type": "enum",
+            "options": [
+              0,
+              0.5,
+              1,
+              2,
+              3
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": [
+              "完全正确定向",
+              "仅时间关联轻微困难",
+              "时间关联中度困难，部分场合地理定向障碍",
+              "时间严重困难，常有地点失定向",
+              "仅对本人有定向力"
+            ]
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "title": "域 3 · 判断与解决问题",
+        "source": "F5 p8",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "cdr.basis2",
+            "label": "评分依据 / 引用的证据",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "cdr.2",
+            "label": "医护确认域分",
+            "type": "enum",
+            "options": [
+              0,
+              0.5,
+              1,
+              2,
+              3
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": [
+              "日常、财务判断良好",
+              "解决问题或辨别异同轻微缺损",
+              "中度困难，通常维持社交判断",
+              "严重损害，社会判断通常受损",
+              "不能做判断或解决问题"
+            ]
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "title": "域 4 · 社会事务",
+        "source": "F5 p8",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "cdr.basis3",
+            "label": "评分依据 / 引用的证据",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "cdr.3",
+            "label": "医护确认域分",
+            "type": "enum",
+            "options": [
+              0,
+              0.5,
+              1,
+              2,
+              3
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": [
+              "可独立处理工作、购物等",
+              "相关活动仅轻微损害",
+              "不能独立，可做部分活动",
+              "不能独立外出，可被带出参加活动",
+              "不能独立外出，不能被带出参加活动"
+            ]
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "title": "域 5 · 家务与业余爱好",
+        "source": "F5 p8",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "cdr.basis4",
+            "label": "评分依据 / 引用的证据",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "cdr.4",
+            "label": "医护确认域分",
+            "type": "enum",
+            "options": [
+              0,
+              0.5,
+              1,
+              2,
+              3
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": [
+              "家务、爱好、智力兴趣保持",
+              "家务、爱好、兴趣轻微损害",
+              "放弃难度大的家务和复杂爱好",
+              "只能做简单家务，兴趣明显受限",
+              "丧失有意义的家庭活动"
+            ]
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "title": "域 6 · 个人自理能力",
+        "source": "F5 p8",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "cdr.basis5",
+            "label": "评分依据 / 引用的证据",
+            "type": "text",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "cdr.5",
+            "label": "医护确认域分",
+            "type": "enum",
+            "options": [
+              0,
+              0.5,
+              1,
+              2,
+              3
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": [
+              "完全自理",
+              "完全自理（与 0 档同一原文）",
+              "需要督促或提醒",
+              "穿衣、卫生、个人事务需帮助",
+              "严重依赖，经常大小便失禁"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "ADAS",
+    "steps": [
+      {
+        "step": 1,
+        "title": "Q1 单词回忆 · 第 1 试",
+        "source": "F6 p1",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "q1.0.0",
+            "label": "家庭",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.0.1",
+            "label": "硬币",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.0.2",
+            "label": "铁路",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.0.3",
+            "label": "儿童",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.0.4",
+            "label": "军队",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.0.5",
+            "label": "旗子",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.0.6",
+            "label": "皮肤",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.0.7",
+            "label": "图书馆",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.0.8",
+            "label": "麦子",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.0.9",
+            "label": "海洋",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "title": "Q1 单词回忆 · 第 2 试",
+        "source": "F6 p1",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "q1.1.0",
+            "label": "皮肤",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.1.1",
+            "label": "儿童",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.1.2",
+            "label": "家庭",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.1.3",
+            "label": "军队",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.1.4",
+            "label": "硬币",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.1.5",
+            "label": "铁路",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.1.6",
+            "label": "麦子",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.1.7",
+            "label": "旗子",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.1.8",
+            "label": "图书馆",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.1.9",
+            "label": "海洋",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "title": "Q1 单词回忆 · 第 3 试",
+        "source": "F6 p1",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "q1.2.0",
+            "label": "铁路",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.2.1",
+            "label": "儿童",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.2.2",
+            "label": "硬币",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.2.3",
+            "label": "旗子",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.2.4",
+            "label": "皮肤",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.2.5",
+            "label": "图书馆",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.2.6",
+            "label": "海洋",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.2.7",
+            "label": "麦子",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.2.8",
+            "label": "家庭",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q1.2.9",
+            "label": "军队",
+            "type": "enum",
+            "options": [
+              "能回忆",
+              "未回忆"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "title": "Q7 单词辨认 · 第 1 试",
+        "source": "F6 p4–5",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "q7.0.0",
+            "label": "寂静 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.1",
+            "label": "肘 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.2",
+            "label": "女儿 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.3",
+            "label": "粉末 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.4",
+            "label": "运河 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.5",
+            "label": "前额 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.6",
+            "label": "老虎 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.7",
+            "label": "黎明 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.8",
+            "label": "龙 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.9",
+            "label": "卧室 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.10",
+            "label": "姐姐 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.11",
+            "label": "乞丐 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.12",
+            "label": "回声 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.13",
+            "label": "侄子 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.14",
+            "label": "义务 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.15",
+            "label": "村庄 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.16",
+            "label": "角落 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.17",
+            "label": "橄榄树 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.18",
+            "label": "音乐 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.19",
+            "label": "勇气 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.20",
+            "label": "容器 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.21",
+            "label": "丝带 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.22",
+            "label": "物体 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.0.23",
+            "label": "项链 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "remind.0",
+            "label": "本轮忘记指令 / 提醒次数",
+            "type": "nonnegative-integer",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "title": "Q7 单词辨认 · 第 2 试",
+        "source": "F6 p4–5",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "q7.1.0",
+            "label": "气泡 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.1",
+            "label": "角落 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.2",
+            "label": "珠宝 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.3",
+            "label": "淋浴器 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.4",
+            "label": "村庄 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.5",
+            "label": "前额 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.6",
+            "label": "寂静 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.7",
+            "label": "老虎 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.8",
+            "label": "会议 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.9",
+            "label": "容器 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.10",
+            "label": "汽车 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.11",
+            "label": "洋葱 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.12",
+            "label": "乞丐 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.13",
+            "label": "警报 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.14",
+            "label": "回声 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.15",
+            "label": "勇气 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.16",
+            "label": "女儿 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.17",
+            "label": "物体 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.18",
+            "label": "器官 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.19",
+            "label": "饮料 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.20",
+            "label": "水盆 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.21",
+            "label": "夹克 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.22",
+            "label": "黎明 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.1.23",
+            "label": "市长 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "remind.1",
+            "label": "本轮忘记指令 / 提醒次数",
+            "type": "nonnegative-integer",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "title": "Q7 单词辨认 · 第 3 试",
+        "source": "F6 p4–5",
+        "stimulus": null,
+        "fields": [
+          {
+            "key": "q7.2.0",
+            "label": "猴子 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.1",
+            "label": "寂静 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.2",
+            "label": "岛屿 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.3",
+            "label": "季节 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.4",
+            "label": "黎明 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.5",
+            "label": "针 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.6",
+            "label": "回声 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.7",
+            "label": "牛 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.8",
+            "label": "角落 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.9",
+            "label": "王国 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.10",
+            "label": "老虎 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.11",
+            "label": "物体 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.12",
+            "label": "乞丐 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.13",
+            "label": "喷泉 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.14",
+            "label": "村庄 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.15",
+            "label": "人民 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.16",
+            "label": "猎人 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.17",
+            "label": "前额 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.18",
+            "label": "投手 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.19",
+            "label": "容器 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.20",
+            "label": "女儿 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.21",
+            "label": "勇气 · 目标",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.22",
+            "label": "贝壳 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "q7.2.23",
+            "label": "百合 · 干扰",
+            "type": "enum",
+            "options": [
+              "回答正确",
+              "回答错误"
+            ],
+            "max": null,
+            "parent": null,
+            "anchor": null
+          },
+          {
+            "key": "remind.2",
+            "label": "本轮忘记指令 / 提醒次数",
+            "type": "nonnegative-integer",
+            "options": null,
+            "max": null,
+            "parent": null,
+            "anchor": null
+          }
+        ]
+      }
+    ]
+  }
+]
