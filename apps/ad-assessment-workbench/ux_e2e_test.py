@@ -50,6 +50,9 @@ def run():
                 guide.get_by_role("button", name="一键载入演示病例").click()
                 page.locator(".ux-case-links button").first.wait_for()
                 assert page.locator(".ux-case-links button").count() == 3
+                guide.get_by_role("button", name="一键载入演示病例").click()
+                page.wait_for_function("document.querySelectorAll('.ux-case-links button').length === 3")
+                assert page.locator(".ux-case-links button").count() == 3
                 page.locator(".ux-case-links button").filter(has_text="DEMO-MOCA").click()
 
                 try:
@@ -62,6 +65,19 @@ def run():
                 page.get_by_role("heading", name="限时任务计时器").wait_for()
                 page.locator(".ux-instructions summary").get_by_text("规范施测指导语与原卷页码").wait_for()
                 page.locator(".ux-score-card").get_by_role("heading", name="分值解释").wait_for()
+                page.locator(".ux-instructions summary").click()
+                page.locator("#clinical select").select_option("7")
+                page.locator(".ux-instructions").get_by_text("当前步骤：延迟回忆", exact=True).wait_for()
+
+                patient_page = context.new_page()
+                patient_page.goto(base + "/patient.html?s=assets/s02.png", wait_until="networkidle")
+                patient_page.locator("#guide").wait_for(state="visible")
+                page.locator("#patient-break").click()
+                patient_page.locator("#pause-screen").wait_for(state="visible")
+                page.locator("#patient-break").click()
+                patient_page.locator("#pause-screen").wait_for(state="hidden")
+                patient_page.locator("#guide").wait_for(state="visible")
+                patient_page.close()
 
                 page.get_by_role("button", name="生成临床摘要 / 打印").click()
                 report = page.locator("#ux-report-dialog")
@@ -92,6 +108,7 @@ def run():
                 page.get_by_text("拒收行 ·", exact=False).wait_for()
                 page.get_by_role("button", name="确认导入").click()
                 page.get_by_text("导入完成：", exact=False).wait_for()
+                page.locator("#dataset-imports").get_by_text("workbench", exact=False).wait_for()
                 imports = page.evaluate("fetch('/api/shared-dataset/imports').then(r=>r.json())")
                 imported = next((row for row in imports["rows"] if row["source_group"] == "workbench"), None)
                 assert imported and imported["record_count"] == 2, imports
