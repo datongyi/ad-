@@ -1,0 +1,44 @@
+﻿assessment_id,document_id,physical_pages,item
+A-G01,F1,30,MoCA-B
+A-G01,F4,12,
+A-G01,F1,7-8,D1-D9
+A-G02,F1,7-8,D1-D9
+A-G02,F1,8-9,E1
+A-G02,F1,8-9,E1-A
+A-G02,F1,8-9,E1-B
+A-G02,F1,8-9,E1-E5
+A-G02,F1,8-9,E1-E
+A-G02,F1,9-10,知情者访谈
+A-G03,F1,30,MoCA-B
+A-G03,F1,3,A8
+A-G03,F1,33,J
+A-G04,F5,8,memory
+A-G04,F5,8,orientation
+A-G04,F5,8,judgment
+A-G04,F5,8,community
+A-G04,F5,8,home_hobbies
+A-G04,F5,8,personal_care
+A-G04,F5,7-8,six-domain sum
+A-G04,F5,7-8,Global CDR
+A-G05,F1,30,命名
+A-G05,F1,30,注意
+A-G05,F1,30,延迟回忆
+A-G06,F1,3,A6
+A-G06,F4,12,教育节点
+A-G06,F4,12,待签核≤12年演示分层
+A-G06,F1,30,MoCA-B
+A-G06,F4,12,
+A-G07,F1,30,延迟回忆
+A-G07,F4,11,
+A-G08,F5,7-8,memory
+A-G08,F5,7-8,orientation
+A-G08,F5,7-8,judgment
+A-G08,F5,7-8,community
+A-G08,F5,7-8,home_hobbies
+A-G08,F5,7-8,personal_care
+A-G08,F5,7-8,six-domain sum
+A-G08,F5,7-8,rules 3.2/4.1/4.4
+A-G09,F6,1,Q1 round 1
+A-G09,F6,1,Q1 round 2
+A-G09,F6,1,Q1 round 3
+A-G10,F1,1,

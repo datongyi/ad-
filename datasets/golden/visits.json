@@ -1,0 +1,159 @@
+{
+  "schema_version": "ad-shared-dataset/1.0.0",
+  "visits": [
+    {
+      "visit_id": "V-G01",
+      "patient_id": "P-G01",
+      "site_id": "SITE-A",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-01",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    },
+    {
+      "visit_id": "V-G02",
+      "patient_id": "P-G02",
+      "site_id": "SITE-A",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-02",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    },
+    {
+      "visit_id": "V-G03",
+      "patient_id": "P-G03",
+      "site_id": "SITE-A",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-03",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    },
+    {
+      "visit_id": "V-G04",
+      "patient_id": "P-G04",
+      "site_id": "SITE-A",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-04",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    },
+    {
+      "visit_id": "V-G05",
+      "patient_id": "P-G05",
+      "site_id": "SITE-A",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-05",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    },
+    {
+      "visit_id": "V-G06",
+      "patient_id": "P-G06",
+      "site_id": "SITE-A",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-06",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    },
+    {
+      "visit_id": "V-G07",
+      "patient_id": "P-G07",
+      "site_id": "SITE-A",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-07",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    },
+    {
+      "visit_id": "V-G08",
+      "patient_id": "P-G08",
+      "site_id": "SITE-A",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-08",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    },
+    {
+      "visit_id": "V-G09",
+      "patient_id": "P-G09",
+      "site_id": "SITE-A",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-09",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    },
+    {
+      "visit_id": "V-G10",
+      "patient_id": "P-G10",
+      "site_id": "SITE-A",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-10",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    },
+    {
+      "visit_id": "V-G10-B",
+      "patient_id": "P-G10-B",
+      "site_id": "SITE-B",
+      "visit_label": "合成基线访视",
+      "date": "2026-01-10",
+      "source_refs": [
+        {
+          "document_id": "F1",
+          "physical_pages": "1-3",
+          "item": null
+        }
+      ]
+    }
+  ]
+}

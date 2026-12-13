@@ -1,0 +1,18 @@
+{
+  "patients": [
+    {
+      "id": "EXT-01",
+      "site": "OTHER-X",
+      "age_band": "60-69"
+    }
+  ],
+  "visits": [
+    {
+      "patient": "EXT-01",
+      "date": "2026-02-01",
+      "form": "MoCA-B",
+      "score": 24
+    }
+  ],
+  "format_note": "精简外部组格式；字段需映射后导入"
+}

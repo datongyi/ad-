@@ -1,0 +1,48 @@
+﻿assessment_id,item_id,status,value,score,prompt_events,source_refs,note
+A-G01,moca.raw,answered,27,"{""numerator"":27,""denominator"":30,""counted"":true}",[],"[{""document_id"":""F1"",""physical_pages"":""30"",""item"":""MoCA-B""}]",
+A-G01,moca.education_adjustment,not_applicable,,,[],"[{""document_id"":""F4"",""physical_pages"":""12"",""item"":null}]",教育校正不适用；保留原始分。
+A-G01,scd.q9,answered,0,"{""numerator"":0,""denominator"":9,""counted"":true}",[],"[{""document_id"":""F1"",""physical_pages"":""7-8"",""item"":""D1-D9""}]",
+A-G02,scd.q9,answered,5,"{""numerator"":5,""denominator"":9,""counted"":true}",[],"[{""document_id"":""F1"",""physical_pages"":""7-8"",""item"":""D1-D9""}]",
+A-G02,scd.interview.memory,answered,是,,[],"[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E1""}]",
+A-G02,scd.interview.memory.A,answered,是,,"[{""sequence"":1,""event"":""follow_up"",""text"":""主问肯定，出现 A-E 追问""}]","[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E1-A""}]",
+A-G02,scd.interview.memory.B_frequency,unknown,待签核：频率标签,,[],"[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E1-B""}]",频率映射为课程演示标签，临床负责人签核前不作诊断解释。
+A-G02,scd.interview.other_topic,not_asked,,,[],"[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E1-E5""}]",本次未触发该认知主题主问。
+A-G02,scd.interview.memory.E,skipped_by_rule,,,"[{""sequence"":1,""event"":""skip"",""text"":""依主问触发条件跳过""}]","[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E1-E""}]",前置主问规则不满足时不显示首次咨询追问。
+A-G02,scd.informant,refused,,,[],"[{""document_id"":""F1"",""physical_pages"":""9-10"",""item"":""知情者访谈""}]",本例拒绝提供知情者信息；不等同于没有知情者。
+A-G03,moca.raw,answered,23,"{""numerator"":23,""denominator"":30,""counted"":true}",[],"[{""document_id"":""F1"",""physical_pages"":""30"",""item"":""MoCA-B""}]",
+A-G03,function.independence,answered,日常独立；复杂任务略慢,,[],"[{""document_id"":""F1"",""physical_pages"":""3"",""item"":""A8""}]",
+A-G03,clinical.classification,unknown,MCI 边界演示；不自动诊断,,[],"[{""document_id"":""F1"",""physical_pages"":""33"",""item"":""J""}]",
+A-G04,cdr.memory,answered,1,"{""numerator"":2,""denominator"":2,""counted"":true}",[],"[{""document_id"":""F5"",""physical_pages"":""8"",""item"":""memory""}]",
+A-G04,cdr.orientation,answered,0.5,"{""numerator"":1,""denominator"":2,""counted"":true}",[],"[{""document_id"":""F5"",""physical_pages"":""8"",""item"":""orientation""}]",
+A-G04,cdr.judgment,answered,0.5,"{""numerator"":1,""denominator"":2,""counted"":true}",[],"[{""document_id"":""F5"",""physical_pages"":""8"",""item"":""judgment""}]",
+A-G04,cdr.community,answered,0.5,"{""numerator"":1,""denominator"":2,""counted"":true}",[],"[{""document_id"":""F5"",""physical_pages"":""8"",""item"":""community""}]",
+A-G04,cdr.home_hobbies,answered,1,"{""numerator"":2,""denominator"":2,""counted"":true}",[],"[{""document_id"":""F5"",""physical_pages"":""8"",""item"":""home_hobbies""}]",
+A-G04,cdr.personal_care,answered,0,"{""numerator"":0,""denominator"":2,""counted"":true}",[],"[{""document_id"":""F5"",""physical_pages"":""8"",""item"":""personal_care""}]",
+A-G04,cdr.sb,answered,3.5,"{""numerator"":7,""denominator"":2,""counted"":true}",[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""six-domain sum""}]",
+A-G04,cdr.global,answered,1,"{""numerator"":null,""denominator"":null,""counted"":true}",[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""Global CDR""}]",
+A-G05,moca.naming.zebra,answered,错误,"{""numerator"":0,""denominator"":1,""counted"":true}",[],"[{""document_id"":""F1"",""physical_pages"":""30"",""item"":""命名""}]",
+A-G05,moca.attention.black,unable,,,[],"[{""document_id"":""F1"",""physical_pages"":""30"",""item"":""注意""}]",患者无法完成本题；不记作错答。
+A-G05,moca.delayed_recall,interrupted,,,[],"[{""document_id"":""F1"",""physical_pages"":""30"",""item"":""延迟回忆""}]",中断时未完成；另有已完成错答保留。
+A-G06,education.years,answered,5,,[],"[{""document_id"":""F1"",""physical_pages"":""3"",""item"":""A6""}]",
+A-G06,education.band_le6,answered,True,,[],"[{""document_id"":""F4"",""physical_pages"":""12"",""item"":""教育节点""}]",
+A-G06,education.band_le12,answered,True,,[],"[{""document_id"":""F4"",""physical_pages"":""12"",""item"":""待签核≤12年演示分层""}]",层别留痕；不据此自动加分。
+A-G06,moca.raw,answered,18,"{""numerator"":18,""denominator"":30,""counted"":true}",[],"[{""document_id"":""F1"",""physical_pages"":""30"",""item"":""MoCA-B""}]",
+A-G06,moca.adjusted,unknown,,,[],"[{""document_id"":""F4"",""physical_pages"":""12"",""item"":null}]",教育校正规则存在来源差异，待签核；原始分不变。
+A-G07,moca.delayed.word_1,answered,分类提示后找回,"{""numerator"":1,""denominator"":1,""counted"":false}","[{""sequence"":1,""event"":""category_cue"",""text"":""提示后找回；原始反应保留，不计分""}]","[{""document_id"":""F1"",""physical_pages"":""30"",""item"":""延迟回忆""},{""document_id"":""F4"",""physical_pages"":""11"",""item"":null}]",
+A-G07,moca.delayed.word_2,answered,自由找回,"{""numerator"":1,""denominator"":1,""counted"":true}",[],"[{""document_id"":""F1"",""physical_pages"":""30"",""item"":""延迟回忆""}]",
+A-G07,moca.delayed.score,answered,1,"{""numerator"":1,""denominator"":5,""counted"":true}",[],"[{""document_id"":""F4"",""physical_pages"":""11"",""item"":null}]",
+A-G08,cdr.memory,answered,1,,[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""memory""}]",
+A-G08,cdr.orientation,answered,0,,[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""orientation""}]",
+A-G08,cdr.judgment,answered,0,,[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""judgment""}]",
+A-G08,cdr.community,answered,0,,[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""community""}]",
+A-G08,cdr.home_hobbies,answered,1,,[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""home_hobbies""}]",
+A-G08,cdr.personal_care,answered,2,,[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""personal_care""}]",
+A-G08,cdr.sb,answered,4,"{""numerator"":8,""denominator"":2,""counted"":true}",[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""six-domain sum""}]",
+A-G08,cdr.global.candidates,answered,"[1,0,0.5]",,[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""rules 3.2/4.1/4.4""}]",课程决策表分别给出 1、0、0.5 三个候选。
+A-G08,cdr.global,unknown,needs_review,,[],"[{""document_id"":""F5"",""physical_pages"":""7-8"",""item"":""rules 3.2/4.1/4.4""}]",多条课程规则给出冲突候选；Global 暂缓，保留原六域和 SB。
+A-G09,adas.q1.trial1,answered,2,"{""numerator"":2,""denominator"":10,""counted"":true}",[],"[{""document_id"":""F6"",""physical_pages"":""1"",""item"":""Q1 round 1""}]",
+A-G09,adas.q1.trial2,interrupted,,,"[{""sequence"":1,""event"":""interruption"",""text"":""离线中断，保留旧事件""},{""sequence"":2,""event"":""resume"",""text"":""续测恢复，新事件追加""}]","[{""document_id"":""F6"",""physical_pages"":""1"",""item"":""Q1 round 2""}]",断点事件保留；本轮未完成。
+A-G09,adas.q1.trial3,answered,3,"{""numerator"":3,""denominator"":10,""counted"":true}",[],"[{""document_id"":""F6"",""physical_pages"":""1"",""item"":""Q1 round 3""}]",
+A-G10,identity.local_identifier,answered,SITE-A 与 SITE-B 的合成院内编号均为 007；命名空间各自独立,,[],"[{""document_id"":""F1"",""physical_pages"":""1"",""item"":null}]",
+A-G10,identity.default_link,not_applicable,两院同号默认独立患者,,[],"[{""document_id"":""F1"",""physical_pages"":""1"",""item"":null}]",
+A-G10,identity.authorized_alias,answered,仅项目授权别名 LINK-G10,,[],"[{""document_id"":""F1"",""physical_pages"":""1"",""item"":null}]",跨院关联具项目范围授权；不合并原院患者键。

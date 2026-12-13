@@ -1,0 +1,12 @@
+﻿patient_id,synthetic,site_ids,local_identifier,demographics,cross_site_alias
+P-G01,True,"[""SITE-A""]",SYN-G01,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":null}",
+P-G02,True,"[""SITE-A""]",SYN-G02,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":null}",
+P-G03,True,"[""SITE-A""]",SYN-G03,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":null}",
+P-G04,True,"[""SITE-A""]",SYN-G04,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":null}",
+P-G05,True,"[""SITE-A""]",SYN-G05,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":null}",
+P-G06,True,"[""SITE-A""]",SYN-G06,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":5}",
+P-G07,True,"[""SITE-A""]",SYN-G07,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":null}",
+P-G08,True,"[""SITE-A""]",SYN-G08,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":null}",
+P-G09,True,"[""SITE-A""]",SYN-G09,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":null}",
+P-G10,True,"[""SITE-A""]",007,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":null}",LINK-G10
+P-G10-B,True,"[""SITE-B""]",007,"{""age_band"":""合成演示，不代表真实个体"",""education_years"":null}",LINK-G10

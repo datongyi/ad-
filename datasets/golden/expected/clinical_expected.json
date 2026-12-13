@@ -1,0 +1,212 @@
+{
+  "schema_version": "ad-shared-dataset/1.0.0",
+  "cases": [
+    {
+      "case_id": "G01",
+      "coverage": [
+        "cognitive_baseline"
+      ],
+      "completion_status": "complete",
+      "answer_count": 3,
+      "counted_scores": [
+        {
+          "item_id": "moca.raw",
+          "numerator": 27,
+          "denominator": 30
+        },
+        {
+          "item_id": "scd.q9",
+          "numerator": 0,
+          "denominator": 9
+        }
+      ]
+    },
+    {
+      "case_id": "G02",
+      "coverage": [
+        "scd_positive",
+        "conditional_follow_up",
+        "frequency_label_pending_approval"
+      ],
+      "completion_status": "complete",
+      "answer_count": 7,
+      "counted_scores": [
+        {
+          "item_id": "scd.q9",
+          "numerator": 5,
+          "denominator": 9
+        }
+      ]
+    },
+    {
+      "case_id": "G03",
+      "coverage": [
+        "mci_boundary",
+        "classification_requires_clinician"
+      ],
+      "completion_status": "complete",
+      "answer_count": 3,
+      "counted_scores": [
+        {
+          "item_id": "moca.raw",
+          "numerator": 23,
+          "denominator": 30
+        }
+      ]
+    },
+    {
+      "case_id": "G04",
+      "coverage": [
+        "cdr_six_domains",
+        "mild_ad_demo"
+      ],
+      "completion_status": "complete",
+      "answer_count": 8,
+      "counted_scores": [
+        {
+          "item_id": "cdr.memory",
+          "numerator": 2,
+          "denominator": 2
+        },
+        {
+          "item_id": "cdr.orientation",
+          "numerator": 1,
+          "denominator": 2
+        },
+        {
+          "item_id": "cdr.judgment",
+          "numerator": 1,
+          "denominator": 2
+        },
+        {
+          "item_id": "cdr.community",
+          "numerator": 1,
+          "denominator": 2
+        },
+        {
+          "item_id": "cdr.home_hobbies",
+          "numerator": 2,
+          "denominator": 2
+        },
+        {
+          "item_id": "cdr.personal_care",
+          "numerator": 0,
+          "denominator": 2
+        },
+        {
+          "item_id": "cdr.sb",
+          "numerator": 7,
+          "denominator": 2
+        },
+        {
+          "item_id": "cdr.global",
+          "numerator": null,
+          "denominator": null
+        }
+      ]
+    },
+    {
+      "case_id": "G05",
+      "coverage": [
+        "moderate_ad_demo",
+        "unable_separate_from_wrong",
+        "interruption"
+      ],
+      "completion_status": "complete_with_exceptions",
+      "answer_count": 3,
+      "counted_scores": [
+        {
+          "item_id": "moca.naming.zebra",
+          "numerator": 0,
+          "denominator": 1
+        }
+      ]
+    },
+    {
+      "case_id": "G06",
+      "coverage": [
+        "education_le6",
+        "education_le12",
+        "adjustment_pending_approval"
+      ],
+      "completion_status": "complete_with_exceptions",
+      "answer_count": 5,
+      "counted_scores": [
+        {
+          "item_id": "moca.raw",
+          "numerator": 18,
+          "denominator": 30
+        }
+      ]
+    },
+    {
+      "case_id": "G07",
+      "coverage": [
+        "prompted_recall_not_counted"
+      ],
+      "completion_status": "complete",
+      "answer_count": 3,
+      "counted_scores": [
+        {
+          "item_id": "moca.delayed.word_2",
+          "numerator": 1,
+          "denominator": 1
+        },
+        {
+          "item_id": "moca.delayed.score",
+          "numerator": 1,
+          "denominator": 5
+        }
+      ]
+    },
+    {
+      "case_id": "G08",
+      "coverage": [
+        "cdr_six_domains",
+        "global_needs_review",
+        "rule_conflict"
+      ],
+      "completion_status": "needs_review",
+      "answer_count": 9,
+      "counted_scores": [
+        {
+          "item_id": "cdr.sb",
+          "numerator": 8,
+          "denominator": 2
+        }
+      ]
+    },
+    {
+      "case_id": "G09",
+      "coverage": [
+        "interruption",
+        "resume",
+        "event_history_retained"
+      ],
+      "completion_status": "complete_with_exceptions",
+      "answer_count": 3,
+      "counted_scores": [
+        {
+          "item_id": "adas.q1.trial1",
+          "numerator": 2,
+          "denominator": 10
+        },
+        {
+          "item_id": "adas.q1.trial3",
+          "numerator": 3,
+          "denominator": 10
+        }
+      ]
+    },
+    {
+      "case_id": "G10",
+      "coverage": [
+        "cross_site_duplicate_boundary",
+        "authorized_project_alias"
+      ],
+      "completion_status": "complete",
+      "answer_count": 3,
+      "counted_scores": []
+    }
+  ]
+}
