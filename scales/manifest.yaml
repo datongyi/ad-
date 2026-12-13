@@ -1,0 +1,26 @@
+# Metadata for local source PDFs. Files remain in the repository root and are ignored by Git.
+pdfs:
+  - filename: '1_AD临床前期SCD筛查量表-基线期-加上情景选择题.pdf'
+    bytes: 1623347
+    sha256: '663c18bb5f84cbf6569f7b3c51b805fd318b4a6705dba84851cf5723a526f70c'
+    note: 'Local original; copyright or course-use restrictions may apply.'
+  - filename: '2.量表模板.pdf'
+    bytes: 6626443
+    sha256: '58eb2a6044b1fd860a05a7818aca45bba4f95bef6a65a3b25a0a62b90d03be33'
+    note: 'Local original; copyright or course-use restrictions may apply.'
+  - filename: '3.量表MoCA模板.pdf'
+    bytes: 102890
+    sha256: '9e7799fdc68a88c364777fb53c6a0e50eb46958b6844639c3010190cdd5af125'
+    note: 'Local original; copyright or course-use restrictions may apply.'
+  - filename: '4.最新量表操作说明修订版.pdf'
+    bytes: 484351
+    sha256: 'e1975f34e393d88d0942d4d741608ca415930d735a8ef66507b6d6de092c9ed9'
+    note: 'Local original; copyright or course-use restrictions may apply.'
+  - filename: '5.CDR.pdf'
+    bytes: 346170
+    sha256: '77752ede9daebc052b92de094821a53805b451180e37903c74f5ba43e45aba75'
+    note: 'Local original; copyright or course-use restrictions may apply.'
+  - filename: '6.ADAS-cog.pdf'
+    bytes: 1372842
+    sha256: '3aa3de6fa8471bfa68c9eeded26430cb0f4dcd1528ff8c8976b4020974c10b70'
+    note: 'Local original; copyright or course-use restrictions may apply.'

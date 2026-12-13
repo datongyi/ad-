@@ -1,0 +1,33 @@
+# Original copyrighted/course-restricted source PDFs
+/*.pdf
+/scales/originals/*.pdf
+
+# Python
+**/__pycache__/
+**/*.py[cod]
+**/*.pyc
+
+# Local databases and generated exports
+**/*.sqlite3
+**/*.db
+data/exports/
+**/data/exports/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Temporary and test artifacts
+**/*.tmp
+**/*.temp
+**/*.log
+**/tmp/
+**/temp/
+**/test-results/
+**/playwright-report/
+
+# Local PDF copies required by the migrated workbench's relative-path checks
+/apps/AD量表/*.pdf
