@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate shared datasets
+        run: python scripts/validate_datasets.py
+
+      - name: Test clinical rules
+        working-directory: apps/ad-assessment-workbench
+        env:
+          SKIP_PDF_CHECK: "1"
+        run: node clinical-tests.cjs
+
+      - name: Test server
+        working-directory: apps/ad-assessment-workbench
+        run: python -B server_tests.py
+
+      - name: Test shared dataset interoperability
+        working-directory: apps/ad-assessment-workbench
+        run: python -B shared_dataset_tests.py
+
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Test offline behavior
+        working-directory: apps/ad-assessment-workbench
+        run: python -B offline-tests.py
