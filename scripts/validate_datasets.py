@@ -122,7 +122,7 @@ def dump_json(path: Path, value):
 def write_csv(path: Path, rows, columns):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8-sig", newline="") as f:
-        writer=csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+        writer=csv.DictWriter(f, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
         for row in rows: writer.writerow({k:json.dumps(row.get(k),ensure_ascii=False,separators=(",",":")) if isinstance(row.get(k),(dict,list)) else row.get(k) for k in columns})
 
@@ -160,7 +160,7 @@ def generate():
     write_csv(ROOT/"datasets/golden/csv/sources.csv",all_sources,["assessment_id","document_id","physical_pages","item"])
     (ROOT/"datasets/golden/README.md").write_text("""# Golden Dataset（G01–G10）\n\n十例均为完全合成的科研互操作夹具，不得用于诊断或临床决策。患者没有姓名、证件号、电话、地址或可回溯身份的日期；日期为固定演示值。院内编号也仅为合成标识。\n\n`patients.json`、`visits.json`、`assessments.ndjson` 是规范化 JSON 数据；`csv/` 是同一记录集的 UTF-8 with BOM 表格导出，嵌套字段序列化为 JSON，便于 Excel、Python、SPSS 导入。`expected/clinical_expected.json` 列出每例覆盖标签和可计分精确分数。来源 `F1/F4/F5/F6` 的页码是需求审计文档中的原件物理页码。规则版本含 pending 标记；教育 ≤12 年校正、频率标签及 CDR 冲突处理均为需要签核的示例。G10 的授权别名只作项目链接示例，两院相同本地编号默认不合并。\n\n运行 `python scripts/validate_datasets.py` 校验结构、外键、枚举、覆盖、CSV 和清单摘要；首次或修改夹具后运行 `python scripts/validate_datasets.py --generate` 重建 CSV/manifest。\n""",encoding="utf-8",newline="\n")
     messy="\ufeff答案状态,患者编号,计分,评估日期,Site,量表\n已答,EX-M01,24,2026-02-01,院区甲,MoCA-B\nrefused,EX-M02,,2026-02-02,Site-B,CDR\nanswered,EX-M03,,2026-02-03,院区乙,\n"
-    (ROOT/"datasets/examples/external_group_messy.csv").write_text(messy,encoding="utf-8",newline="")
+    (ROOT/"datasets/examples/external_group_messy.csv").write_text(messy,encoding="utf-8",newline="\n")
     dump_json(ROOT/"datasets/examples/external_group_compact.json",{"patients":[{"id":"EXT-01","site":"OTHER-X","age_band":"60-69"}],"visits":[{"patient":"EXT-01","date":"2026-02-01","form":"MoCA-B","score":24}],"format_note":"精简外部组格式；字段需映射后导入"})
     (ROOT/"datasets/README.md").write_text("""# 数据集\n\n本目录定义 `ad-shared-dataset/1.0.0` 班级共享格式，并提供 G01–G10 合成黄金病例及两种外部组导入演示。先看 [Schema 说明](schema/README.md)；黄金数据的字段和限制见 [Golden Dataset](golden/README.md)。\n\n校验与重建：`python scripts/validate_datasets.py`；`python scripts/validate_datasets.py --generate`。外部 CSV 示例带 UTF-8 BOM、中文/英文别名列、乱序和一条评估量表缺失行，用于演示宽容映射后报告错误行；不得静默丢弃错误。精简 JSON 示例展示映射前的形状。\n""",encoding="utf-8",newline="\n")
     manifest_paths=[p for p in (ROOT/"datasets").rglob("*") if p.is_file() and p.name!="manifest.json"]
