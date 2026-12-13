@@ -1,6 +1,6 @@
 """Local teaching deployment. Run python server.py; see 服务说明.md."""
 from __future__ import annotations
-import argparse, base64, hashlib, json, math, mimetypes, os, re, secrets, sqlite3, subprocess, uuid
+import argparse, base64, hashlib, json, math, mimetypes, os, re, secrets, shutil, sqlite3, subprocess, uuid
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -155,8 +155,13 @@ def alias(c,s,p,t,k):
     if r:return r[0]
     v=secrets.token_hex(16);c.execute('insert into aliases values(?,?,?,?,?)',(s,p,t,k,v));return v
 def crypt(directory,op,s,p,payload):
-    # Windows platform cryptography; private keys never cross the process boundary.
-    v=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',str(ROOT/'exchange_crypto.ps1'),str(directory),op,s,p],input=pack(payload).encode(),capture_output=True,timeout=60)
+    # Platform PowerShell cryptography (Windows PowerShell or cross-platform pwsh); private keys never cross the process boundary.
+    shell=shutil.which('powershell.exe') if os.name=='nt' else None
+    shell=shell or shutil.which('pwsh') or 'powershell.exe'
+    cmd=[shell,'-NoProfile','-NonInteractive']
+    if os.name=='nt':cmd.extend(['-ExecutionPolicy','Bypass'])
+    cmd.extend(['-File',str(ROOT/'exchange_crypto.ps1'),str(directory),op,s,p])
+    v=subprocess.run(cmd,input=pack(payload).encode(),capture_output=True,timeout=60)
     require(v.returncode==0,'交换包密钥、签名或密文校验失败');return json.loads(v.stdout.decode('utf-8-sig'))
 def export(c,x,keydir):
     s,p=siteof(x),projectof(x);require(x.get('authorized') is True,'请明确授权本次研究导出')
@@ -233,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
                 shared.ensure_tables(c)
                 return {'rows':[dict(r) for r in c.execute('select id,package_id,source_group,format,record_count,status,created from shared_dataset_imports order by created desc')]}
         elif route=='/api/reports/assessment' and not post:
-            fn=lambda c,x:shared.report(c,x.get('assessment_id'),x.get('patient_code'))
+            fn=lambda c,x:shared.report(c,x.get('assessment_id'),x.get('patient_code'),x.get('site_id'))
         elif route=='/api/sandbox/seed' and post:
             fn=lambda c,x:shared.seed(c,sync)
         else:

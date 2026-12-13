@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 function RSAKey([string]$name,[bool]$create) {
     $rsa=[Security.Cryptography.RSACryptoServiceProvider]::new(3072)
-    $rsa.PersistKeyInCsp=$false
+    if (-not (Test-Path Variable:IsWindows) -or $IsWindows) { $rsa.PersistKeyInCsp=$false }
     $path=[IO.Path]::Combine($KeyDir,$name+'.xml')
     if ([IO.File]::Exists($path)) {$rsa.FromXmlString([IO.File]::ReadAllText($path))}
     elseif ($create) {

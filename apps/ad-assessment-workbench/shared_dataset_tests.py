@@ -3,7 +3,6 @@ import csv
 import io
 import json
 import tempfile
-import json
 import threading
 import unittest
 import urllib.request
@@ -11,6 +10,8 @@ from pathlib import Path
 
 import shared_dataset as shared
 from server import db, init, sync, Server
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 class SharedDatasetTests(unittest.TestCase):
     def setUp(self):
@@ -80,5 +81,75 @@ class SharedDatasetTests(unittest.TestCase):
                 report=request('/api/reports/assessment?assessment_id=sandbox-demo-moca')
                 self.assertEqual(report['scale'],'MoCA-B')
             finally:srv.shutdown();thread.join()
+
+    def test_non_finite_and_bool_scores_do_not_crash_import(self):
+        records=[
+            {'patient_code':'P-NAN','visit_date':'2026-12-01','scale':'MoCA-B','score':'NaN','status':'answered'},
+            {'patient_code':'P-INF','visit_date':'2026-12-01','scale':'MoCA-B','score':'Infinity','status':'refused'},
+            {'patient_code':'P-BOOL','visit_date':'2026-12-01','scale':'SCD','score':True,'status':'已答'},
+        ]
+        res=shared.import_data(self.c,{'schema':shared.SCHEMA,'records':records},'json',False,'edge-group')
+        self.assertEqual(res['imported_count'],3)
+        self.assertEqual(len(res['warnings']),3)
+        exported=shared.export_data(self.c,'json')
+        scores={r['patient_code']:r['score'] for r in exported['records']}
+        statuses={r['patient_code']:r['status'] for r in exported['records']}
+        self.assertEqual(scores,{'P-NAN':None,'P-INF':None,'P-BOOL':None})
+        self.assertEqual(statuses,{'P-NAN':'answered','P-INF':'refused','P-BOOL':'answered'})
+
+    def test_site_id_filters_both_clinical_and_shared_exports(self):
+        with self.c:
+            self.c.execute("insert into assessments(site,id,patient,visit,kind,at,status,score) values('A','a1','pa','v1','MoCA-B','2026-11-01T10:00:00Z','completed',25)")
+            self.c.execute("insert into assessments(site,id,patient,visit,kind,at,status,score) values('B','b1','pb','v2','CDR','2026-11-02T10:00:00Z','draft',1.5)")
+        shared.import_data(self.c,[
+            {'patient_code':'SA-1','visit_date':'2026-11-01','scale':'SCD','score':2,'site_id':'A'},
+            {'patient_code':'SB-1','visit_date':'2026-11-01','scale':'SCD','score':3,'site_id':'B'},
+        ],'json')
+        site_a=shared.export_data(self.c,'json',site_id='A')
+        self.assertTrue(all(r.get('site_id')=='A' for r in site_a['records']))
+        self.assertEqual(len(site_a['records']),2)
+        self.assertNotIn('SB-1',json.dumps(site_a,ensure_ascii=False))
+
+    def test_csv_bundle_deduplicates_visits_and_skips_blank_csv_lines(self):
+        raw='\ufeff患者编号,访视日期,量表,总分,状态,院区\nP-1,2026-01-02,MoCA-B,24,已答,A\n\nP-1,2026-01-02,SCD,1,answered,A\n   , , , , ,\n'
+        res=shared.import_data(self.c,raw,'csv',False,'multi')
+        self.assertEqual(res['imported_count'],2)
+        self.assertEqual(res['rejected_rows'],[])
+        bundle=shared.export_data(self.c,'csv_bundle')
+        visits=list(csv.DictReader(io.StringIO(bundle['files']['visits.csv'])))
+        assessments=list(csv.DictReader(io.StringIO(bundle['files']['assessments.csv'])))
+        self.assertEqual(len(visits),1)
+        self.assertEqual(len(assessments),2)
+
+    def test_repo_external_example_fixtures_import_accurately(self):
+        messy=(REPO_ROOT/'datasets'/'examples'/'external_group_messy.csv').read_text(encoding='utf-8-sig')
+        messy_res=shared.parse(messy,'csv')
+        self.assertEqual(messy_res['valid_count'],2)
+        self.assertEqual(len(messy_res['rejected_rows']),1)
+        self.assertEqual([r['status'] for r in messy_res['records']],['answered','refused'])
+        compact=(REPO_ROOT/'datasets'/'examples'/'external_group_compact.json').read_text(encoding='utf-8')
+        compact_res=shared.parse(compact,'json')
+        self.assertEqual(compact_res['valid_count'],1)
+        self.assertEqual(compact_res['records'][0]['patient_code'],'EXT-01')
+        self.assertEqual(compact_res['records'][0]['site_id'],'OTHER-X')
+        self.assertEqual(compact_res['records'][0]['scale'],'MoCA-B')
+
+    def test_report_respects_site_id_and_surfaces_refused_and_pending_items(self):
+        with self.c:
+            self.c.execute("insert into assessments(site,id,patient,visit,kind,at,status,score) values('A','same-id','p-a','v1','MoCA-B','2026-11-01T10:00:00Z','draft',null)")
+            self.c.execute("insert into assessments(site,id,patient,visit,kind,at,status,score) values('B','same-id','p-b','v2','SCD','2026-11-02T10:00:00Z','completed',3)")
+            self.c.execute("insert into heads values('A','same-id','ori.0','e1','\"待核对\"')")
+            self.c.execute("insert into heads values('A','same-id','informant','e2','\"受访者不希望知情者提供信息\"')")
+            self.c.execute("insert into heads values('A','same-id','姓名','e3','\"敏感姓名\"')")
+        rep_a=shared.report(self.c,assessment_id='same-id',site_id='A')
+        rep_b=shared.report(self.c,assessment_id='same-id',site_id='B')
+        self.assertEqual(rep_a['deidentified_profile']['site_id'],'A')
+        self.assertEqual(rep_b['deidentified_profile']['site_id'],'B')
+        self.assertIn('ori.0',rep_a['reminders']['missing_items'])
+        self.assertIn('informant',rep_a['reminders']['refused_items'])
+        self.assertNotIn('敏感姓名',json.dumps(rep_a,ensure_ascii=False))
+        by_code=shared.report(self.c,patient_code=rep_b['deidentified_profile']['patient_code'],site_id='B')
+        self.assertEqual(by_code['assessment_id'],'same-id')
+        self.assertEqual(by_code['scale'],'SCD')
 
 if __name__=='__main__': unittest.main(verbosity=2)
