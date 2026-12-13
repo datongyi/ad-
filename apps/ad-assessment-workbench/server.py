@@ -251,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
     def run_request(self,post):
         try:self.handle_request(post)
         except (ValueError,KeyError,TypeError,UnicodeError) as e:self.send(400,{'error':str(e)})
-        except (BrokenPipeError,ConnectionResetError):pass
+        except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
         except (OSError,sqlite3.Error,subprocess.TimeoutExpired):self.send(503,{'error':'本机数据库或加密服务当前不可用'})
     def do_GET(self):self.run_request(False)
     def do_POST(self):self.run_request(True)

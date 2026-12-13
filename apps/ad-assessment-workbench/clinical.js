@@ -102,14 +102,14 @@ function cdrScore(a){
  return {complete,score,matches,global,detail:'CDR-SB '+score+' / 18；Global '+(global===null?'待裁决':'课程规则候选 '+global)+(matches.length?'（'+matches.map(x=>x.rule+'→'+(x.value??'待定')).join('、')+'）':'：就近联合需复核')+(complete?'':'；访谈或域评分依据待录')};
 }
 function adasScore(a){
- const counts=(rows,prefix,error,targetOnly)=>rows.map((row,r)=>row.every((_,i)=>stages.ADAS[(prefix==='q1'?0:3)+r].fields[i].opts.includes(a[prefix+'.'+r+'.'+i]))?row.reduce((n,x,i)=>n+Number((!targetOnly||targets.has(x))&&a[prefix+'.'+r+'.'+i]===error),0):null);
- const q1counts=counts(q1,'q1','未回忆',false),q7counts=counts(q7,'q7','回答错误',true);
+ const counts=(rows,prefix,error,filterFn)=>rows.map((row,r)=>row.every((_,i)=>stages.ADAS[(prefix==='q1'?0:3)+r].fields[i].opts.includes(a[prefix+'.'+r+'.'+i]))?row.reduce((n,x,i)=>n+Number((!filterFn||filterFn(x))&&a[prefix+'.'+r+'.'+i]===error),0):null);
+ const q1counts=counts(q1,'q1','未回忆',null),q7counts=counts(q7,'q7','回答错误',x=>targets.has(x)),q7DistractorCounts=counts(q7,'q7','回答错误',x=>!targets.has(x));
  const fraction=arr=>arr.includes(null)?null:{numerator:arr.reduce((s,n)=>s+n,0),denominator:3};
  const f1=fraction(q1counts),f7=fraction(q7counts);
  const reminders=range(3).map(i=>a['remind.'+i]);const n=reminders.every(x=>Number.isSafeInteger(x)&&x>=0)&&f7?reminders.reduce((x,y)=>x+y,0):null;
  const q8=n===null?null:n<3?n:n<=4?3:n<=6?4:5;
  const fmt=f=>f?f.numerator+'/3':'未齐';
- return {complete:!!(f1&&f7&&q8!==null),score:null,q1:f1,q7:f7,q8,q1counts,q7counts,reminders:n,detail:'片段 Q1 '+fmt(f1)+'，Q7 '+fmt(f7)+'，Q8 '+(q8??'未齐')+'；不输出整表总分'};
+ return {complete:!!(f1&&f7&&q8!==null),score:null,q1:f1,q7:f7,q8,q1counts,q7counts,q7DistractorCounts,reminders:n,detail:'片段 Q1 '+fmt(f1)+'，Q7 '+fmt(f7)+'，Q8 '+(q8??'未齐')+'；不输出整表总分'};
 }
 function summary(kind,a={}){return ({SCD:scdScore,'MoCA-B':mocaScore,CDR:cdrScore,ADAS:adasScore}[kind]||(()=>({complete:false,score:null,detail:'未知量表'})))(a);}
 const active=new Map(), mounted=new WeakMap();

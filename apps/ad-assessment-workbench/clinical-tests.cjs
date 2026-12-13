@@ -44,3 +44,61 @@ for(const r of pages){if(!skipPdfCheck){const original=originalPath(r.original);
 assert.deepEqual(white,assets.map(c=>c.url));for(const c of assets){assert.match(c.url,/^assets\/s\d\d\.png$/);assert.equal(hash(path.join(__dirname,c.url)),c.sha256)}
 if(skipPdfCheck)console.log('已按 SKIP_PDF_CHECK=1 跳过本地原件 PDF 核对，临床规则测试全部通过');
 });
+test('MoCA-B 流畅性、视知觉、注意与延迟回忆各阈值分段精确',()=>{
+const base=()=>fill('MoCA-B',f=>f.text?'原话':f.number?({fluency:13,pay:3}[f.id]??0):f.id.startsWith('delay.')?'自由找回':f.id.startsWith('ori.')?'正确':f.opts.at(-1));
+for(const [val,pts] of [[0,0],[7,0],[8,1],[12,1],[13,2],[20,2]]){const a=base();a.fluency=val;assert.equal(summary('MoCA-B',a).parts[1],pts);}
+for(const [hits,pts] of [[0,0],[3,0],[4,1],[5,1],[6,2],[8,2],[9,3],[10,3]]){const a=base();for(let i=0;i<10;i++)a['visual.'+i]=i<hits?'命中':'未命中';assert.equal(summary('MoCA-B',a).parts[6],pts);}
+for(const [err,pts] of [[0,1],[1,1],[2,0]]){const a=base();a['att.white']=err;assert.equal(summary('MoCA-B',a).parts[8],pts);}
+for(const [err,pts] of [[0,2],[2,2],[3,1],[4,0]]){const a=base();a['att.black']=err;assert.equal(summary('MoCA-B',a).parts[9],pts);}
+const cueCase=base();cueCase['delay.0']='分类提示后找回';cueCase['delay.1']='多选提示后找回';cueCase['delay.2']='未找回';
+assert.equal(summary('MoCA-B',cueCase).parts[5],2);assert.equal(summary('MoCA-B',cueCase).score,27);
+});
+test('CDR 规则 3.1–3.5 与 4.1–4.4 覆盖及冲突保守退回',()=>{
+const cdr=vals=>summary('CDR',Object.fromEntries(vals.map((v,i)=>['cdr.'+i,v])));
+assert.equal(cdr([1,1,1,1,0.5,2]).global,1); // 3.1
+assert.equal(cdr([1,1,0.5,0.5,2,2]).global,1); // 3.2
+const split33=cdr([1,0.5,0.5,0.5,2,2]); // 3.3(1) 与 4.1(0.5) 并存，保守待裁决
+assert.equal(split33.global,null);
+assert.deepEqual(split33.matches,[{rule:'3.3',value:1},{rule:'4.1',value:0.5}]);
+const m05=cdr([0.5,0,0,0,0.5,0.5]); // 3.4(0.5) 与 4.1(0) 并存，保守待裁决
+assert.equal(m05.global,null);
+assert.ok(m05.matches.some(x=>x.rule==='3.4'&&x.value===0.5));
+assert.equal(cdr([0,0,0,0,0,0.5]).global,0); // 3.1 + 3.5 同指 0
+assert.equal(cdr([0.5,1,1,1,1,0.5]).global,1); // 4.1 + 4.2 同指 1
+assert.equal(cdr([0,0,0,0.5,0.5,0.5]).global,0.5); // 4.1 + 4.3 同指 0.5
+const m1zero=cdr([1,0,0,0,0.5,0.5]); // 4.1(0) 与 4.4(0.5) 并存
+assert.equal(m1zero.global,null);
+assert.ok(m1zero.matches.some(x=>x.rule==='4.4'&&x.value===0.5));
+assert.equal(cdr([2,0,0,0,1,3]).global,null); // 多规则冲突
+assert.equal(cdr([1,2,2,2,2,0.5]).global,2); // 4.1 唯一多数
+});
+test('ADAS Q7 干扰词错误单列且 Q8 提醒阶梯严格对应 0–5',()=>{
+const base=()=>fill('ADAS',f=>f.number?0:f.opts[0]);
+const a=base();
+a['q7.0.0']='回答错误'; // 寂静 (目标)
+a['q7.0.1']='回答错误'; // 肘 (干扰)
+a['q7.1.0']='回答错误'; // 气泡 (干扰)
+const r=summary('ADAS',a);
+assert.deepEqual(r.q7counts,[1,0,0]);
+assert.deepEqual(r.q7DistractorCounts,[1,1,0]);
+assert.deepEqual(r.q7,{numerator:1,denominator:3});
+for(const [rem,expected] of [[0,0],[1,1],[2,2],[3,3],[4,3],[5,4],[6,4],[7,5],[12,5]]){
+ const t=base();t['remind.0']=rem;assert.equal(summary('ADAS',t).q8,expected);
+}
+});
+test('SCD 知情者条件门控与拒答/无知情者分流',()=>{
+const informantStage=stages.SCD.find(s=>s.title==='知情者访谈');
+const fam0=informantStage.fields.find(f=>f.id==='family0');
+const fam0a=informantStage.fields.find(f=>f.id==='family0.a');
+for(const hidden of ['无知情者','受访者不希望知情者提供信息']){
+ assert.equal(fam0.when({informant:hidden}),false);
+ assert.equal(fam0a.when({informant:hidden,family0:'是'}),false);
+}
+assert.equal(fam0.when({informant:'配偶'}),true);
+assert.equal(fam0a.when({informant:'配偶',family0:'否'}),false);
+assert.equal(fam0a.when({informant:'配偶',family0:'是'}),true);
+});
+test('未知量表名称回退为安全未完成结构',()=>{
+const r=summary('UNKNOWN-SCALE',{});
+assert.equal(r.complete,false);assert.equal(r.score,null);assert.match(r.detail,/未知量表/);
+});

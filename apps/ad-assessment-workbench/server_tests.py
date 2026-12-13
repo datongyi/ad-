@@ -77,5 +77,54 @@ class ServiceTests(unittest.TestCase):
             ingest(self.c,{'package':p},self.keys)
         self.assertNotEqual(*aliases)
         self.assertEqual([(r['site'],r['patients'],r['assessments']) for r in stats(self.c,{})['rows']],[('A',1,1),('B',1,1)])
+
+    def test_query_filters_by_kind_status_score_and_inclusive_date(self):
+        self.push(event('e1',assessment='a1',kind='MoCA-B',key='__score',value=22,time='2026-11-20T08:00:00.000Z'),event('e2',assessment='a1',kind='MoCA-B',key='__status',value='signed',base=None,time='2026-11-20T08:01:00.000Z'))
+        self.push(event('e3',assessment='a2',kind='MoCA-B',key='__score',value=15,time='2026-11-24T23:30:00.000Z'))
+        self.push(event('e4',assessment='a3',kind='CDR',key='__score',value=4,time='2026-11-25T00:05:00.000Z'))
+        self.assertEqual([r['id'] for r in query(self.c,{'site':'A','kind':'MoCA-B','min':'20','max':'25'})['rows']],['a1'])
+        self.assertEqual([r['id'] for r in query(self.c,{'site':'A','status':'signed'})['rows']],['a1'])
+        self.assertEqual({r['id'] for r in query(self.c,{'site':'A','from':'2026-11-20','to':'2026-11-24'})['rows']},{'a1','a2'})
+        self.assertEqual([r['id'] for r in query(self.c,{'site':'A','from':'2026-11-25'})['rows']],['a3'])
+
+    def test_resolve_head_preserves_signed_state_and_enforces_expected_head(self):
+        self.push(event(),event('sign','__status','signed'))
+        self.push(event('late',value=9,base='v1'))
+        row=conflicts(self.c,{'site':'A'})['rows'][0]
+        with self.assertRaises(ValueError):
+            resolve(self.c,dict(site='A',id=row['id'],choice='head',expectedHead='stale-id',reviewer='r',reason='mismatch'))
+        res=resolve(self.c,dict(site='A',id=row['id'],choice='head',expectedHead=row['head'],reviewer='r',reason='keep signed value'))
+        self.assertEqual(res['value'],1)
+        self.assertEqual(self.c.execute('select status from assessments where id=?',('assessment.1',)).fetchone()[0],'signed')
+
+    def test_signing_blocked_while_open_conflicts_exist(self):
+        self.push(event('v1','q1',1),event('v2','q1',2,base=None,device='tablet.2'))
+        out=self.push(event('sign','__status','signed'))
+        self.assertEqual(len(out['conflicts']),1)
+        self.assertEqual(self.c.execute('select status from assessments where id=?',('assessment.1',)).fetchone()[0],'draft')
+        rows=conflicts(self.c,{'site':'A'})['rows']
+        status_row=next(r for r in rows if r['key']=='__status')
+        item_row=next(r for r in rows if r['key']=='q1')
+        with self.assertRaises(ValueError):
+            resolve(self.c,dict(site='A',id=status_row['id'],choice='candidate',reviewer='r',reason='too early'))
+        resolve(self.c,dict(site='A',id=item_row['id'],choice='candidate',reviewer='r',reason='pick v2'))
+        resolve(self.c,dict(site='A',id=status_row['id'],choice='candidate',reviewer='r',reason='now ready'))
+        self.assertEqual(self.c.execute('select status from assessments where id=?',('assessment.1',)).fetchone()[0],'signed')
+
+    def test_sync_validation_rejects_malformed_events_and_oversized_batches(self):
+        with self.assertRaises(ValueError):self.push(event(time='2026-11-24T06:00:00'))
+        with self.assertRaises(ValueError):self.push(event(key='__score',value=float('nan')))
+        with self.assertRaises(ValueError):self.push(event(key='__status',value='approved'))
+        with self.assertRaises(ValueError):self.push(event(key='__researchConsent',value='yes'))
+        with self.assertRaises(ValueError):self.push(event(kind='MMSE'))
+        with self.assertRaises(ValueError):sync(self.c,{'site':'A','events':[event(id=f'e{i}') for i in range(1001)]})
+
+    def test_export_withholds_score_and_marks_draft_when_conflict_open(self):
+        self.push(event('v1','q1',1),event('s1','__score',26),event('st1','__status','completed'),event('c1','__researchConsent',True))
+        self.push(event('v2','q1',2,base=None,device='tablet.2'))
+        pkg=export(self.c,dict(site='A',authorized=True),self.keys)
+        row=json.loads(crypt(self.keys,'open','A','course',pkg)['ndjson'])
+        self.assertEqual(row['status'],'draft')
+        self.assertIsNone(row['score'])
 if __name__=='__main__':unittest.main()
 
