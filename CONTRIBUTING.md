@@ -6,7 +6,7 @@
 
 1. 从最新主分支创建短期分支，聚焦一个可说明的变更。
 2. 说明问题、方案、兼容性影响、数据来源和验证命令；界面变化附操作说明。
-3. 本机运行 `.scriptserify_all.ps1`，在 PR 中报告通过、跳过和环境限制。缺失的公开数据集校验器或共享测试需明确标成未运行，不得伪报通过。
+3. 本机运行 `powershell -ExecutionPolicy Bypass -File .\scripts\verify_all.ps1`（有 Playwright 与 Chrome/Edge 时可加 `-IncludeBrowser` 串联 `browser_test.py` 与 `ux_e2e_test.py`），在 PR 中报告通过、跳过和环境限制，不得伪报通过。
 4. 使用 PR 模板提交，等待 CI 和同伴评审。涉及计分解释时须附原件定位，并标为待临床签核。
 
 ## 数据与版权

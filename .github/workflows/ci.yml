@@ -41,3 +41,7 @@ jobs:
       - name: Test offline behavior
         working-directory: apps/ad-assessment-workbench
         run: python -B offline-tests.py
+
+      - name: Test UX end-to-end flow
+        working-directory: apps/ad-assessment-workbench
+        run: python -B ux_e2e_test.py

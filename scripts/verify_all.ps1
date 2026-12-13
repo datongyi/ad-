@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [switch]$IncludeBrowser
 )
@@ -55,6 +55,11 @@ if ($IncludeBrowser) {
         if (-not $python) { throw 'Python 3.10+ is required; configure py or python.' }
         Push-Location $appDir
         try { & $python.Source @pythonArgs -B browser_test.py; if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" } } finally { Pop-Location }
+    }
+    Invoke-Check 'UX E2E tests' {
+        if (-not $python) { throw 'Python 3.10+ is required; configure py or python.' }
+        Push-Location $appDir
+        try { & $python.Source @pythonArgs -B ux_e2e_test.py; if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" } } finally { Pop-Location }
     }
 }
 
