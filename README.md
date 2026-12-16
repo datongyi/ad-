@@ -20,7 +20,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 
 ## 共享数据集接入
 
-`datasets/golden/` 已包含 G01–G10 共 10 个合成黄金病例，提供 JSON、NDJSON、CSV、预期临床结果及 SHA-256 清单。`scripts/validate_datasets.py` 校验 Schema、外键、状态枚举、病例覆盖、CSV 一致性和文件摘要；`apps/ad-assessment-workbench/shared_dataset_tests.py` 验证工作台导入/导出、隐私过滤、幂等和接口互通。两者均已纳入强制 CI 和一键验收。新增共享数据 API 包括 `/api/shared-dataset/import`、`/api/shared-dataset/export`、`/api/shared-dataset/imports`、`/api/reports/assessment` 与 `/api/sandbox/seed`。数据格式及导入边界见[共享数据集与跨组协作指南](docs/collaboration/共享数据集与跨组协作指南.md)。
+`datasets/golden/` 已包含 G01–G10 共 10 个合成黄金病例，提供 JSON、NDJSON、CSV、预期临床结果及 SHA-256 清单。`scripts/validate_datasets.py` 校验 Schema、外键、状态枚举、病例覆盖、CSV 一致性和文件摘要；`apps/ad-assessment-workbench/shared_dataset_tests.py` 验证工作台导入/导出、隐私字段拦截透明化、跨组质量体检、黄金集在线载入、幂等和接口互通。两者均已纳入强制 CI 和一键验收。共享与审计 API 包括 `/api/shared-dataset/import`、`/api/shared-dataset/export`、`/api/shared-dataset/imports`、`/api/shared-dataset/summary`、`/api/shared-dataset/golden`、`/api/audit`、`/api/reports/assessment` 与 `/api/sandbox/seed`。数据格式及导入边界见[共享数据集与跨组协作指南](docs/collaboration/共享数据集与跨组协作指南.md)。
 
 ## 导航
 
