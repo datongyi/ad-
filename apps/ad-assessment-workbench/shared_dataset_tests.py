@@ -192,4 +192,45 @@ class SharedDatasetTests(unittest.TestCase):
                 self.assertGreaterEqual(sdata['by_scale'].get('MoCA-B',0),4)
             finally:srv.shutdown();thread.join()
 
+    def test_cross_group_typed_records_and_multi_entity_envelopes(self):
+        typed_pkg={
+            'formatVersion':'0.1-draft',
+            'packageId':'PKG-PEER-A',
+            'sourceHospital':{'code':'HOSP-A','name':'模拟甲院'},
+            'exportedAt':'2026-12-02T10:00:00+08:00',
+            'records':[
+                {'recordType':'patient','sourcePatientId':'HA-P1','patient':{'localNo':'HA-0001','name':'脱敏甲','birthDate':'1955-03-08'}},
+                {'recordType':'assessment','sourceAssessmentId':'HA-E1','sourcePatientId':'HA-P1','assessedAt':'2026-11-20T09:00:00+08:00'},
+                {'recordType':'scaleRecord','sourceRecordId':'HA-R1','sourceAssessmentId':'HA-E1','scaleCode':'MoCA-B','scaleVersion':'1','status':'APPROVED','answers':[{'fieldId':'moca.exec','occurrenceKey':'default','answerState':'ANSWERED','value':1},{'fieldId':'moca.ori.0','occurrenceKey':'default','answerState':'NOT_CHECKED','value':None}]},
+            ],
+        }
+        r1=shared.import_data(self.c,typed_pkg,'json',False,'peer-typed')
+        self.assertEqual(r1['detected_format'],'typed_records_json')
+        self.assertEqual(r1['imported_count'],1)
+        self.assertIn('name',r1['pii_stripped_fields'])
+        self.assertIn('birthDate',r1['pii_stripped_fields'])
+        self.assertEqual(r1['preview_records'][0]['patient_code'],'HA-0001')
+        self.assertEqual(r1['preview_records'][0]['site_id'],'HOSP-A')
+        self.assertEqual(r1['preview_records'][0]['status'],'signed')
+        self.assertEqual(r1['preview_records'][0]['details']['moca.exec'],1)
+
+        multi_pkg={
+            'schemaVersion':1,
+            'hospitals':[{'hospitalId':'DEMO-H001','name':'模拟院A'},{'hospitalId':'DEMO-H002','name':'模拟院B'}],
+            'patients':[{'patientId':'p-uuid-1','hospitalId':'DEMO-H001','localPatientNo':'0001','name':'脱敏乙','birthDate':'1960-01-01'}],
+            'assessments':[{'assessmentId':'a-uuid-1','patientId':'p-uuid-1','hospitalId':'DEMO-H002','scaleCode':'MOCAB','scaleVersion':'1.0','assessmentDate':None,'status':'Draft','answers':{'1':0},'createdAt':'2026-01-01T00:00:00.000Z'}],
+        }
+        r2=shared.import_data(self.c,multi_pkg,'json',False,'peer-multi')
+        self.assertEqual(r2['detected_format'],'multi_entity_json')
+        self.assertEqual(r2['imported_count'],1)
+        self.assertIn('name',r2['pii_stripped_fields'])
+        self.assertEqual(r2['preview_records'][0]['patient_code'],'0001')
+        self.assertEqual(r2['preview_records'][0]['site_id'],'DEMO-H002')
+        self.assertEqual(r2['preview_records'][0]['visit_date'],'2026-01-01')
+        self.assertEqual(r2['preview_records'][0]['status'],'draft')
+        exported=shared.export_data(self.c,'json')
+        dumped=json.dumps(exported,ensure_ascii=False)
+        self.assertNotIn('脱敏甲',dumped)
+        self.assertNotIn('脱敏乙',dumped)
+
 if __name__=='__main__': unittest.main(verbosity=2)

@@ -16,17 +16,17 @@ from pathlib import Path
 
 SCHEMA = 'ad-shared-dataset/1.0.0'
 ALIASES = {
-    'patient_code': ('patient_code','patient','code','患者编号','病人编号','受试者编号','档案编号'),
-    'visit_date': ('visit_date','visit','date','assessment_date','访视日期','就诊日期','评估日期','日期'),
-    'scale': ('scale','kind','form','instrument','量表','量表名称'),
+    'patient_code': ('patient_code','patient','code','localno','localpatientno','subject_no','patient_id','patientid','患者编号','病人编号','受试者编号','档案编号'),
+    'visit_date': ('visit_date','visit','date','assessment_date','assessmentdate','assessedat','createdat','访视日期','就诊日期','评估日期','日期'),
+    'scale': ('scale','kind','form','instrument','scalecode','scale_code','量表','量表名称'),
     'score': ('score','total_score','总分','评分','计分'),
     'status': ('status','状态','答案状态'),
-    'site_id': ('site_id','site','院区','中心'),
-    'assessment_id': ('assessment_id','assessment','评估编号'),
-    'version': ('version','量表版本','版本'),
+    'site_id': ('site_id','site','hospitalid','hospital_id','hospital_code','院区','中心'),
+    'assessment_id': ('assessment_id','assessment','assessmentid','sourcerecordid','record_id','评估编号'),
+    'version': ('version','scaleversion','scale_version','量表版本','版本'),
     'details': ('details','answers','分项','明细'),
 }
-PII = {'name','姓名','patient_name','phone','telephone','mobile','身份证','身份证号','id_number','address','email','birthdate','出生日期','media','photo','audio','video','recording','个人媒体'}
+PII = {'name','姓名','patient_name','phone','telephone','mobile','身份证','身份证号','id_number','id_card','id_card_no','address','email','birthdate','birth_date','出生日期','media','photo','audio','video','recording','个人媒体'}
 
 def _json(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
@@ -73,19 +73,19 @@ def _record(raw, index, warnings, stripped=None):
     if not record.get('scale'): return None, {'row': index, 'reason': '缺少量表主键'}
     status = str(record.get('status','unknown')).strip().lower()
     states = {
-        'draft':'draft','草稿':'draft',
-        'completed':'completed','complete':'completed','已完成':'completed',
-        'signed':'signed','已签核':'signed','已签字':'signed',
-        'pending':'pending','待处理':'pending',
+        'draft':'draft','草稿':'draft','returned':'draft',
+        'completed':'completed','complete':'completed','submitted':'completed','已完成':'completed',
+        'signed':'signed','approved':'signed','已签核':'signed','已签字':'signed',
+        'pending':'pending','pending_review':'pending','待处理':'pending',
         'withdrawn':'withdrawn','撤回':'withdrawn',
         'answered':'answered','已答':'answered',
         'refused':'refused','拒答':'refused',
-        'not_asked':'not_asked','未问':'not_asked',
+        'not_asked':'not_asked','not_checked':'not_asked','未问':'not_asked',
         'skipped_by_rule':'skipped_by_rule','规则跳过':'skipped_by_rule',
         'interrupted':'interrupted','中断':'interrupted',
-        'unable':'unable','不能完成':'unable',
+        'unable':'unable','unable_to_complete':'unable','不能完成':'unable',
         'not_applicable':'not_applicable','不适用':'not_applicable',
-        'unknown':'unknown','待核对':'unknown',
+        'unknown':'unknown','unanswered':'unknown','待核对':'unknown',
     }
     record['status'] = states.get(status, 'unknown')
     if record['status'] == 'unknown' and status not in ('unknown', '待核对'): warnings.append(f'第 {index} 行状态“{status}”无法识别，归为 unknown')
@@ -140,17 +140,90 @@ def parse(content, fmt=None, source_group=None):
             try: obj=json.loads(text)
             except json.JSONDecodeError as e: raise ValueError(f'共享数据 JSON 无法解析：{e.msg}')
     detected = locals().get('detected', 'standard_json' if isinstance(obj,dict) and obj.get('schema')==SCHEMA else 'compact_json')
+    warnings=[]; rejected=[]; valid=[]; stripped_pii=set()
     if isinstance(obj,dict):
-        if 'records' in obj: rows=obj['records']
+        if 'records' in obj and isinstance(obj['records'], list) and any(isinstance(r, dict) and 'recordType' in r for r in obj['records']):
+            # Cross-group typed-records exchange envelope (patient / assessment / scaleRecord).
+            detected = 'typed_records_json'
+            hosp = obj.get('sourceHospital') if isinstance(obj.get('sourceHospital'), dict) else {}
+            site_code = str(hosp.get('code') or hosp.get('hospitalId') or obj.get('site_id') or '').strip()
+            pat_map, ass_map, rows = {}, {}, []
+            for item in obj['records']:
+                if not isinstance(item, dict): continue
+                rtype = str(item.get('recordType') or '').strip()
+                if rtype == 'patient':
+                    p_obj = item.get('patient') if isinstance(item.get('patient'), dict) else item
+                    _clean(p_obj, stripped_pii)
+                    pid = str(item.get('sourcePatientId') or p_obj.get('patientId') or '').strip()
+                    if pid:
+                        pat_map[pid] = str(p_obj.get('localNo') or p_obj.get('localPatientNo') or pid).strip()
+                elif rtype == 'assessment':
+                    aid = str(item.get('sourceAssessmentId') or item.get('assessmentId') or '').strip()
+                    if aid:
+                        ass_map[aid] = item
+            for item in obj['records']:
+                if not isinstance(item, dict) or str(item.get('recordType') or '').strip() != 'scaleRecord': continue
+                ass = ass_map.get(str(item.get('sourceAssessmentId') or '').strip(), {})
+                pid = str(item.get('sourcePatientId') or ass.get('sourcePatientId') or '').strip()
+                raw_date = str(ass.get('assessedAt') or item.get('assessedAt') or obj.get('exportedAt') or '').strip()
+                details = {}
+                if isinstance(item.get('answers'), list):
+                    for ans in item['answers']:
+                        if isinstance(ans, dict) and ans.get('fieldId'):
+                            occ = ans.get('occurrenceKey')
+                            fkey = f"{ans['fieldId']}#{occ}" if occ and occ != 'default' else str(ans['fieldId'])
+                            details[fkey] = ans.get('value') if ans.get('answerState', 'ANSWERED') == 'ANSWERED' else {'state': ans.get('answerState'), 'value': ans.get('value')}
+                elif isinstance(item.get('answers'), dict):
+                    details = item['answers']
+                rows.append({
+                    'patient_code': pat_map.get(pid, pid),
+                    'site_id': site_code,
+                    'visit_date': raw_date[:10] if len(raw_date) >= 10 else raw_date,
+                    'scale': item.get('scaleCode') or item.get('scale'),
+                    'version': item.get('scaleVersion') or item.get('version'),
+                    'assessment_id': item.get('sourceRecordId') or item.get('sourceAssessmentId'),
+                    'status': item.get('status') or 'unknown',
+                    'score': item.get('score'),
+                    'details': details,
+                })
+        elif 'records' in obj: rows=obj['records']
         elif 'data' in obj: rows=obj['data']
-        elif 'assessments' in obj: rows=obj['assessments']
+        elif 'assessments' in obj:
+            raw_assessments = obj['assessments']
+            if isinstance(raw_assessments, list) and (isinstance(obj.get('patients'), list) or isinstance(obj.get('hospitals'), list)):
+                detected = 'multi_entity_json'
+                pat_info = {}
+                for p in (obj.get('patients') or []):
+                    if not isinstance(p, dict): continue
+                    _clean(p, stripped_pii)
+                    pid = str(p.get('patientId') or p.get('patient_id') or p.get('id') or '').strip()
+                    if pid:
+                        pat_info[pid] = {
+                            'code': str(p.get('localPatientNo') or p.get('localNo') or p.get('patient_code') or p.get('code') or pid).strip(),
+                            'site': str(p.get('hospitalId') or p.get('hospital_id') or p.get('site_id') or p.get('site') or '').strip(),
+                        }
+                rows = []
+                for a in raw_assessments:
+                    if not isinstance(a, dict): rows.append(a); continue
+                    pid = str(a.get('patientId') or a.get('patient_id') or a.get('patient') or '').strip()
+                    pmeta = pat_info.get(pid, {})
+                    raw_date = str(a.get('assessmentDate') or a.get('visit_date') or a.get('date') or a.get('createdAt') or a.get('updatedAt') or '').strip()
+                    merged = dict(a)
+                    if not merged.get('patient_code') and pmeta.get('code'):
+                        merged['patient_code'] = pmeta['code']
+                    if not merged.get('site_id') and not merged.get('hospitalId') and pmeta.get('site'):
+                        merged['site_id'] = pmeta['site']
+                    if not merged.get('visit_date') and raw_date:
+                        merged['visit_date'] = raw_date[:10] if len(raw_date) >= 10 else raw_date
+                    rows.append(merged)
+            else:
+                rows = raw_assessments
         elif isinstance(obj.get('visits'), list):
             patient_sites={str(p.get('id') or p.get('patient_id') or '').strip(): p.get('site') or p.get('site_id') for p in (obj.get('patients') or []) if isinstance(p, dict)}
             rows=[{**v, **({'site_id': patient_sites[str(v.get('patient') or v.get('patient_id') or '').strip()]} if not v.get('site') and not v.get('site_id') and patient_sites.get(str(v.get('patient') or v.get('patient_id') or '').strip()) else {})} if isinstance(v, dict) else v for v in obj['visits']]
         else: rows=[]
     else: rows=obj
     if not isinstance(rows,list): raise ValueError('共享数据必须包含记录数组')
-    warnings=[]; rejected=[]; valid=[]; stripped_pii=set()
     aliases={alias:key for key,names in ALIASES.items() for alias in names}
     columns=list(rows[0].keys()) if detected=='csv' and rows and isinstance(rows[0],dict) else []
     mapping={c:aliases.get(str(c).strip().lower()) for c in columns if aliases.get(str(c).strip().lower())}
