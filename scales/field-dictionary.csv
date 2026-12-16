@@ -1,0 +1,226 @@
+﻿scale,step_index,step_title,field_id,label,input_type,options,conditional_parent,source_pages,scoring_role,clinical_version,ambiguity_id
+SCD,1,自评 1 / 9,s0,你认为自己有记忆问题吗？,single_choice,是 | 否,,F1 p7 · D1,计入 SCD-Q9 总分（0–9；遇“从未”暂缓）,course-2026.11.24,D-SCD-01
+SCD,2,自评 2 / 9,s1,你回忆 3–5 天前的对话有困难吗？,single_choice,是 | 否,,F1 p7 · D2,计入 SCD-Q9 总分（0–9；遇“从未”暂缓）,course-2026.11.24,D-SCD-01
+SCD,3,自评 3 / 9,s2,你觉得自己近两年有记忆问题吗？,single_choice,是 | 否,,F1 p7 · D3,计入 SCD-Q9 总分（0–9；遇“从未”暂缓）,course-2026.11.24,D-SCD-01
+SCD,4,自评 4 / 9,s3,下列问题经常发生吗：忘记对个人来说重要的日期（如生日等）,single_choice,经常 | 偶尔 | 从未,,F1 p7 · D4,计入 SCD-Q9 总分（0–9；遇“从未”暂缓）,course-2026.11.24,D-SCD-01
+SCD,5,自评 5 / 9,s4,下列问题经常发生吗：忘记常用号码,single_choice,经常 | 偶尔 | 从未,,F1 p7 · D5,计入 SCD-Q9 总分（0–9；遇“从未”暂缓）,course-2026.11.24,D-SCD-01
+SCD,6,自评 6 / 9,s5,总的来说，你是否认为自己对要做的事或要说的话容易忘记？,single_choice,是 | 否,,F1 p7 · D6,计入 SCD-Q9 总分（0–9；遇“从未”暂缓）,course-2026.11.24,D-SCD-01
+SCD,7,自评 7 / 9,s6,下列问题经常发生吗：到了商店忘记要买什么,single_choice,经常 | 偶尔 | 从未,,F1 p7 · D7,计入 SCD-Q9 总分（0–9；遇“从未”暂缓）,course-2026.11.24,D-SCD-01
+SCD,8,自评 8 / 9,s7,你认为自己的记忆力比 5 年前要差吗？,single_choice,是 | 否,,F1 p7 · D8,计入 SCD-Q9 总分（0–9；遇“从未”暂缓）,course-2026.11.24,D-SCD-01
+SCD,9,自评 9 / 9,s8,你认为自己越来越记不住东西放哪儿了吗？,single_choice,是 | 否,,F1 p7 · D9,计入 SCD-Q9 总分（0–9；遇“从未”暂缓）,course-2026.11.24,D-SCD-01
+SCD,10,首次主诉,initial0,记忆力,single_choice,是 | 否,,F1 p8 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,
+SCD,10,首次主诉,initial1,语言/找词,single_choice,是 | 否,,F1 p8 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,
+SCD,10,首次主诉,initial2,组织/计划,single_choice,是 | 否,,F1 p8 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,
+SCD,10,首次主诉,initial3,注意力/专心,single_choice,是 | 否,,F1 p8 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,
+SCD,10,首次主诉,initial4,其他认知功能,single_choice,是 | 否,,F1 p8 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,
+SCD,11,受访者访谈 · 记性变差,inter0,记性变差？,single_choice,是 | 否,,F1 p8–9 · E1,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,11,受访者访谈 · 记性变差,inter0.a,A · 是否担心？,single_choice,是 | 否,inter0,F1 p8–9 · E1,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,11,受访者访谈 · 记性变差,inter0.b,B · 什么时候变差？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,inter0,F1 p8–9 · E1,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,11,受访者访谈 · 记性变差,inter0.c,C · 是否比同龄人差？,single_choice,是 | 否,inter0,F1 p8–9 · E1,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,11,受访者访谈 · 记性变差,inter0.d,D · 之前是否咨询医生？,single_choice,是 | 否,inter0,F1 p8–9 · E1,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,11,受访者访谈 · 记性变差,inter0.e,E · 首次咨询在几个月前（不适用填 NA）,text,,inter0,F1 p8–9 · E1,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-SCD-02
+SCD,12,受访者访谈 · 找词困难,inter1,找词困难？,single_choice,是 | 否,,F1 p8–9 · E2,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,12,受访者访谈 · 找词困难,inter1.a,A · 是否担心？,single_choice,是 | 否,inter1,F1 p8–9 · E2,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,12,受访者访谈 · 找词困难,inter1.b,B · 什么时候变差？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,inter1,F1 p8–9 · E2,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,12,受访者访谈 · 找词困难,inter1.c,C · 是否比同龄人差？,single_choice,是 | 否,inter1,F1 p8–9 · E2,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,12,受访者访谈 · 找词困难,inter1.d,D · 之前是否咨询医生？,single_choice,是 | 否,inter1,F1 p8–9 · E2,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,12,受访者访谈 · 找词困难,inter1.e,E · 首次咨询在几个月前（不适用填 NA）,text,,inter1,F1 p8–9 · E2,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-SCD-02
+SCD,13,受访者访谈 · 做计划困难,inter2,做计划困难？,single_choice,是 | 否,,F1 p8–9 · E3,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,13,受访者访谈 · 做计划困难,inter2.a,A · 是否担心？,single_choice,是 | 否,inter2,F1 p8–9 · E3,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,13,受访者访谈 · 做计划困难,inter2.b,B · 什么时候变差？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,inter2,F1 p8–9 · E3,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,13,受访者访谈 · 做计划困难,inter2.c,C · 是否比同龄人差？,single_choice,是 | 否,inter2,F1 p8–9 · E3,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,13,受访者访谈 · 做计划困难,inter2.d,D · 之前是否咨询医生？,single_choice,是 | 否,inter2,F1 p8–9 · E3,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,13,受访者访谈 · 做计划困难,inter2.e,E · 首次咨询在几个月前（不适用填 NA）,text,,inter2,F1 p8–9 · E3,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-SCD-02
+SCD,14,受访者访谈 · 不专心时更易犯错,inter3,不专心时更易犯错？,single_choice,是 | 否,,F1 p8–9 · E4,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,14,受访者访谈 · 不专心时更易犯错,inter3.a,A · 是否担心？,single_choice,是 | 否,inter3,F1 p8–9 · E4,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,14,受访者访谈 · 不专心时更易犯错,inter3.b,B · 什么时候变差？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,inter3,F1 p8–9 · E4,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,14,受访者访谈 · 不专心时更易犯错,inter3.c,C · 是否比同龄人差？,single_choice,是 | 否,inter3,F1 p8–9 · E4,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,14,受访者访谈 · 不专心时更易犯错,inter3.d,D · 之前是否咨询医生？,single_choice,是 | 否,inter3,F1 p8–9 · E4,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,14,受访者访谈 · 不专心时更易犯错,inter3.e,E · 首次咨询在几个月前（不适用填 NA）,text,,inter3,F1 p8–9 · E4,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-SCD-02
+SCD,15,受访者访谈 · 其他认知问题,inter4,其他认知问题？,single_choice,是 | 否,,F1 p8–9 · E5,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,15,受访者访谈 · 其他认知问题,inter4.a,A · 是否担心？,single_choice,是 | 否,inter4,F1 p8–9 · E5,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,15,受访者访谈 · 其他认知问题,inter4.b,B · 什么时候变差？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,inter4,F1 p8–9 · E5,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,15,受访者访谈 · 其他认知问题,inter4.c,C · 是否比同龄人差？,single_choice,是 | 否,inter4,F1 p8–9 · E5,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,15,受访者访谈 · 其他认知问题,inter4.d,D · 之前是否咨询医生？,single_choice,是 | 否,inter4,F1 p8–9 · E5,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,15,受访者访谈 · 其他认知问题,inter4.e,E · 首次咨询在几个月前（不适用填 NA）,text,,inter4,F1 p8–9 · E5,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,informant,本次信息提供者,single_choice,配偶 | 孩子 | 兄弟姐妹 | 朋友 | 其他 | 无知情者 | 受访者不希望知情者提供信息,,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family0,记性变差？,single_choice,是 | 否,informant,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family0.a,变化何时开始？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,family0,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family1,找词困难？,single_choice,是 | 否,informant,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family1.a,变化何时开始？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,family1,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family2,做计划困难？,single_choice,是 | 否,informant,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family2.a,变化何时开始？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,family2,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family3,不专心时更易犯错？,single_choice,是 | 否,informant,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family3.a,变化何时开始？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,family3,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family4,其他认知问题？,single_choice,是 | 否,informant,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family4.a,变化何时开始？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,family4,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family5,行为或性格变化？,single_choice,是 | 否,informant,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,16,知情者访谈,family5.a,变化何时开始？,single_choice,近 6 个月内 | 6 个月–2 年 | 2–5 年 | 超过 5 年 | 不清楚,family5,F1 p9–10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,D-SCD-02
+SCD,17,附加信息,extra0,其他已知病因,single_choice,是 | 否,,F1 p10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,
+SCD,17,附加信息,extra1,认知表现明显波动,single_choice,是 | 否,,F1 p10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,
+SCD,17,附加信息,extra2,认知主诉出现形式,single_choice,突然的 | 不知道 | 慢性的,,F1 p10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,
+SCD,17,附加信息,extra3,认知损害进展特点,single_choice,迅速 | 不知道 | 缓慢 | 阶梯式,,F1 p10 · E,条件访谈/知情者留痕（不混入 SCD-Q9）,course-2026.11.24,
+MoCA-B,1,执行功能,exec,施测者观察,single_choice,未完全按顺序 | 完全按顺序,,F1 p30 · F4 p10,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,2,即刻回忆 · 第 1 试,imm0.0,桃花,single_choice,未命中 | 命中,,F1 p30 · F4 p10,即刻回忆留痕（两试必填，均不计分）,course-2026.11.24,
+MoCA-B,2,即刻回忆 · 第 1 试,imm0.1,萝卜,single_choice,未命中 | 命中,,F1 p30 · F4 p10,即刻回忆留痕（两试必填，均不计分）,course-2026.11.24,
+MoCA-B,2,即刻回忆 · 第 1 试,imm0.2,沙发,single_choice,未命中 | 命中,,F1 p30 · F4 p10,即刻回忆留痕（两试必填，均不计分）,course-2026.11.24,
+MoCA-B,2,即刻回忆 · 第 1 试,imm0.3,蓝色,single_choice,未命中 | 命中,,F1 p30 · F4 p10,即刻回忆留痕（两试必填，均不计分）,course-2026.11.24,
+MoCA-B,2,即刻回忆 · 第 1 试,imm0.4,筷子,single_choice,未命中 | 命中,,F1 p30 · F4 p10,即刻回忆留痕（两试必填，均不计分）,course-2026.11.24,
+MoCA-B,3,即刻回忆 · 第 2 试,imm1.0,桃花,single_choice,未命中 | 命中,,F1 p30 · F4 p10,即刻回忆留痕（两试必填，均不计分）,course-2026.11.24,
+MoCA-B,3,即刻回忆 · 第 2 试,imm1.1,萝卜,single_choice,未命中 | 命中,,F1 p30 · F4 p10,即刻回忆留痕（两试必填，均不计分）,course-2026.11.24,
+MoCA-B,3,即刻回忆 · 第 2 试,imm1.2,沙发,single_choice,未命中 | 命中,,F1 p30 · F4 p10,即刻回忆留痕（两试必填，均不计分）,course-2026.11.24,
+MoCA-B,3,即刻回忆 · 第 2 试,imm1.3,蓝色,single_choice,未命中 | 命中,,F1 p30 · F4 p10,即刻回忆留痕（两试必填，均不计分）,course-2026.11.24,
+MoCA-B,3,即刻回忆 · 第 2 试,imm1.4,筷子,single_choice,未命中 | 命中,,F1 p30 · F4 p10,即刻回忆留痕（两试必填，均不计分）,course-2026.11.24,
+MoCA-B,4,词语流畅性,fluency.note,水果原话（可分四个 15 秒区间）,text,,,F1 p30 · F4 p10,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,
+MoCA-B,4,词语流畅性,fluency,有效水果个数,integer,,,F1 p30 · F4 p10,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,5,定向,ori.0,时间,single_choice,不正确 | 正确 | 待核对,,F1 p30 · F4 p10,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,D-MOCA-01
+MoCA-B,5,定向,ori.1,星期,single_choice,不正确 | 正确 | 待核对,,F1 p30 · F4 p10,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,D-MOCA-01
+MoCA-B,5,定向,ori.2,月份,single_choice,不正确 | 正确 | 待核对,,F1 p30 · F4 p10,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,D-MOCA-01
+MoCA-B,5,定向,ori.3,年份,single_choice,不正确 | 正确 | 待核对,,F1 p30 · F4 p10,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,D-MOCA-01
+MoCA-B,5,定向,ori.4,地点,single_choice,不正确 | 正确 | 待核对,,F1 p30 · F4 p10,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,D-MOCA-01
+MoCA-B,5,定向,ori.5,城市,single_choice,不正确 | 正确 | 待核对,,F1 p30 · F4 p10,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,D-MOCA-01
+MoCA-B,6,计算,pay.note,受试者原答,text,,,F1 p30 · F4 p10–11,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,
+MoCA-B,6,计算,pay,正确付款方式数,integer,0..3,,F1 p30 · F4 p10–11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,7,抽象,abstract.0,火车和轮船,single_choice,未命中 | 命中,,F1 p30 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,7,抽象,abstract.1,锣鼓和笛子,single_choice,未命中 | 命中,,F1 p30 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,7,抽象,abstract.2,北方和南方,single_choice,未命中 | 命中,,F1 p30 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,8,延迟回忆,delay.0,桃花,single_choice,自由找回 | 分类提示后找回 | 多选提示后找回 | 未找回,,F1 p30 · F4 p11,仅“自由找回”计 1 分；分类/多选提示不计分,course-2026.11.24,D-MOCA-02
+MoCA-B,8,延迟回忆,delay.1,萝卜,single_choice,自由找回 | 分类提示后找回 | 多选提示后找回 | 未找回,,F1 p30 · F4 p11,仅“自由找回”计 1 分；分类/多选提示不计分,course-2026.11.24,D-MOCA-02
+MoCA-B,8,延迟回忆,delay.2,沙发,single_choice,自由找回 | 分类提示后找回 | 多选提示后找回 | 未找回,,F1 p30 · F4 p11,仅“自由找回”计 1 分；分类/多选提示不计分,course-2026.11.24,D-MOCA-02
+MoCA-B,8,延迟回忆,delay.3,蓝色,single_choice,自由找回 | 分类提示后找回 | 多选提示后找回 | 未找回,,F1 p30 · F4 p11,仅“自由找回”计 1 分；分类/多选提示不计分,course-2026.11.24,D-MOCA-02
+MoCA-B,8,延迟回忆,delay.4,筷子,single_choice,自由找回 | 分类提示后找回 | 多选提示后找回 | 未找回,,F1 p30 · F4 p11,仅“自由找回”计 1 分；分类/多选提示不计分,course-2026.11.24,D-MOCA-02
+MoCA-B,9,视知觉,visual.0,剪刀,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,9,视知觉,visual.1,T恤,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,9,视知觉,visual.2,香蕉,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,9,视知觉,visual.3,台灯,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,9,视知觉,visual.4,蜡烛,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,9,视知觉,visual.5,手表,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,9,视知觉,visual.6,杯子,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,9,视知觉,visual.7,叶子,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,9,视知觉,visual.8,钥匙,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,9,视知觉,visual.9,勺子,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,10,命名,name.0,斑马,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11–12,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,10,命名,name.1,孔雀,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11–12,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,10,命名,name.2,老虎,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11–12,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,10,命名,name.3,蝴蝶,single_choice,未命中 | 命中,,F1 p30 · F3 p1 · F4 p11–12,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,11,注意 · 白底,att.white,错误个数,integer,,,F3 p1 · F4 p12,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,
+MoCA-B,12,注意 · 黑底,att.black,错误个数,integer,,,F3 p1 · F4 p12,计入 MoCA-B 原始总分（0–30，不加教育分）,course-2026.11.24,D-MOCA-03
+CDR,1,知情者证据,cdr.family,知情者提供的近期事件与功能事实,text,,,F5 p1–4,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-CDR-01
+CDR,2,受试者证据,cdr.self,受试者的独立叙述,text,,,F5 p4–6,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-CDR-01
+CDR,3,域 1 · 记忆力,cdr.basis0,评分依据 / 引用的证据,text,,,F5 p8,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-CDR-01
+CDR,3,域 1 · 记忆力,cdr.0,医护确认域分,single_choice,0=无缺损或偶尔轻微健忘 | 0.5=经常轻微健忘，可部分回忆 | 1=近事遗忘突出，妨碍日常 | 2=仅能记住以前熟悉的事 | 3=仅存片段记忆,,F5 p8,计入 CDR-SB（0–18）及 Global 规则 3.1–4.4,course-2026.11.24,D-CDR-01
+CDR,4,域 2 · 定向力,cdr.basis1,评分依据 / 引用的证据,text,,,F5 p8,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-CDR-01
+CDR,4,域 2 · 定向力,cdr.1,医护确认域分,single_choice,0=完全正确定向 | 0.5=仅时间关联轻微困难 | 1=时间关联中度困难，部分场合地理定向障碍 | 2=时间严重困难，常有地点失定向 | 3=仅对本人有定向力,,F5 p8,计入 CDR-SB（0–18）及 Global 规则 3.1–4.4,course-2026.11.24,D-CDR-01
+CDR,5,域 3 · 判断与解决问题,cdr.basis2,评分依据 / 引用的证据,text,,,F5 p8,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-CDR-01
+CDR,5,域 3 · 判断与解决问题,cdr.2,医护确认域分,single_choice,0=日常、财务判断良好 | 0.5=解决问题或辨别异同轻微缺损 | 1=中度困难，通常维持社交判断 | 2=严重损害，社会判断通常受损 | 3=不能做判断或解决问题,,F5 p8,计入 CDR-SB（0–18）及 Global 规则 3.1–4.4,course-2026.11.24,D-CDR-01
+CDR,6,域 4 · 社会事务,cdr.basis3,评分依据 / 引用的证据,text,,,F5 p8,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-CDR-01
+CDR,6,域 4 · 社会事务,cdr.3,医护确认域分,single_choice,0=可独立处理工作、购物等 | 0.5=相关活动仅轻微损害 | 1=不能独立，可做部分活动 | 2=不能独立外出，可被带出参加活动 | 3=不能独立外出，不能被带出参加活动,,F5 p8,计入 CDR-SB（0–18）及 Global 规则 3.1–4.4,course-2026.11.24,D-CDR-01
+CDR,7,域 5 · 家务与业余爱好,cdr.basis4,评分依据 / 引用的证据,text,,,F5 p8,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-CDR-01
+CDR,7,域 5 · 家务与业余爱好,cdr.4,医护确认域分,single_choice,0=家务、爱好、智力兴趣保持 | 0.5=家务、爱好、兴趣轻微损害 | 1=放弃难度大的家务和复杂爱好 | 2=只能做简单家务，兴趣明显受限 | 3=丧失有意义的家庭活动,,F5 p8,计入 CDR-SB（0–18）及 Global 规则 3.1–4.4,course-2026.11.24,D-CDR-01
+CDR,8,域 6 · 个人自理能力,cdr.basis5,评分依据 / 引用的证据,text,,,F5 p8,非计分（临床依据/原话留痕，不进共享默认投影）,course-2026.11.24,D-CDR-01
+CDR,8,域 6 · 个人自理能力,cdr.5,医护确认域分,single_choice,0=完全自理 | 0.5=完全自理（与 0 档同一原文） | 1=需要督促或提醒 | 2=穿衣、卫生、个人事务需帮助 | 3=严重依赖，经常大小便失禁,,F5 p8,计入 CDR-SB（0–18）及 Global 规则 3.1–4.4,course-2026.11.24,D-CDR-01
+ADAS,1,Q1 单词回忆 · 第 1 试,q1.0.0,家庭,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,1,Q1 单词回忆 · 第 1 试,q1.0.1,硬币,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,1,Q1 单词回忆 · 第 1 试,q1.0.2,铁路,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,1,Q1 单词回忆 · 第 1 试,q1.0.3,儿童,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,1,Q1 单词回忆 · 第 1 试,q1.0.4,军队,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,1,Q1 单词回忆 · 第 1 试,q1.0.5,旗子,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,1,Q1 单词回忆 · 第 1 试,q1.0.6,皮肤,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,1,Q1 单词回忆 · 第 1 试,q1.0.7,图书馆,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,1,Q1 单词回忆 · 第 1 试,q1.0.8,麦子,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,1,Q1 单词回忆 · 第 1 试,q1.0.9,海洋,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,2,Q1 单词回忆 · 第 2 试,q1.1.0,皮肤,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,2,Q1 单词回忆 · 第 2 试,q1.1.1,儿童,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,2,Q1 单词回忆 · 第 2 试,q1.1.2,家庭,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,2,Q1 单词回忆 · 第 2 试,q1.1.3,军队,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,2,Q1 单词回忆 · 第 2 试,q1.1.4,硬币,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,2,Q1 单词回忆 · 第 2 试,q1.1.5,铁路,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,2,Q1 单词回忆 · 第 2 试,q1.1.6,麦子,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,2,Q1 单词回忆 · 第 2 试,q1.1.7,旗子,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,2,Q1 单词回忆 · 第 2 试,q1.1.8,图书馆,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,2,Q1 单词回忆 · 第 2 试,q1.1.9,海洋,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,3,Q1 单词回忆 · 第 3 试,q1.2.0,铁路,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,3,Q1 单词回忆 · 第 3 试,q1.2.1,儿童,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,3,Q1 单词回忆 · 第 3 试,q1.2.2,硬币,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,3,Q1 单词回忆 · 第 3 试,q1.2.3,旗子,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,3,Q1 单词回忆 · 第 3 试,q1.2.4,皮肤,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,3,Q1 单词回忆 · 第 3 试,q1.2.5,图书馆,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,3,Q1 单词回忆 · 第 3 试,q1.2.6,海洋,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,3,Q1 单词回忆 · 第 3 试,q1.2.7,麦子,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,3,Q1 单词回忆 · 第 3 试,q1.2.8,家庭,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,3,Q1 单词回忆 · 第 3 试,q1.2.9,军队,single_choice,能回忆 | 未回忆,,F6 p1,计入 Q1 精确分数（三轮未回忆均值，分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.0,寂静 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.1,肘 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.2,女儿 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.3,粉末 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.4,运河 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.5,前额 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.6,老虎 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.7,黎明 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.8,龙 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.9,卧室 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.10,姐姐 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.11,乞丐 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.12,回声 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.13,侄子 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.14,义务 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.15,村庄 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.16,角落 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.17,橄榄树 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.18,音乐 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.19,勇气 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.20,容器 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.21,丝带 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.22,物体 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,q7.0.23,项链 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,4,Q7 单词辨认 · 第 1 试,remind.0,本轮忘记指令 / 提醒次数,integer,,,F6 p4–5,计入 Q8 提醒次数阶梯（0–5 分）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.0,气泡 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.1,角落 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.2,珠宝 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.3,淋浴器 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.4,村庄 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.5,前额 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.6,寂静 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.7,老虎 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.8,会议 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.9,容器 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.10,汽车 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.11,洋葱 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.12,乞丐 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.13,警报 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.14,回声 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.15,勇气 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.16,女儿 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.17,物体 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.18,器官 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.19,饮料 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.20,水盆 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.21,夹克 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.22,黎明 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,q7.1.23,市长 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,5,Q7 单词辨认 · 第 2 试,remind.1,本轮忘记指令 / 提醒次数,integer,,,F6 p4–5,计入 Q8 提醒次数阶梯（0–5 分）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.0,猴子 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.1,寂静 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.2,岛屿 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.3,季节 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.4,黎明 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.5,针 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.6,回声 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.7,牛 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.8,角落 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.9,王国 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.10,老虎 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.11,物体 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.12,乞丐 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.13,喷泉 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.14,村庄 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.15,人民 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.16,猎人 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.17,前额 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.18,投手 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.19,容器 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.20,女儿 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.21,勇气 · 目标,single_choice,回答正确 | 回答错误,,F6 p4–5,计入 Q7 目标词错误均值（分子/3）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.22,贝壳 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,q7.2.23,百合 · 干扰,single_choice,回答正确 | 回答错误,,F6 p4–5,Q7 干扰词错误（单列不混入目标）,course-2026.11.24,D-ADAS-01
+ADAS,6,Q7 单词辨认 · 第 3 试,remind.2,本轮忘记指令 / 提醒次数,integer,,,F6 p4–5,计入 Q8 提醒次数阶梯（0–5 分）,course-2026.11.24,D-ADAS-01

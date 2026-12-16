@@ -160,5 +160,22 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(data['summary']['event_count'],2)
                 self.assertTrue(data['summary']['all_signatures_verified'])
             finally:srv.shutdown();t.join()
+
+    def test_documented_sql_schema_and_seed_match_runtime(self):
+        repo=Path(__file__).resolve().parents[2]
+        schema_sql=(repo/'docs'/'database'/'sql'/'schema.sql').read_text(encoding='utf-8')
+        seed_sql=(repo/'docs'/'database'/'sql'/'seed_demo.sql').read_text(encoding='utf-8')
+        shared.ensure_tables(self.c)
+        runtime_tables={r[0] for r in self.c.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'")}
+        doc_path=Path(self.temp.name)/'doc.db'
+        with closing(db(doc_path)) as dc:
+            dc.executescript(schema_sql)
+            doc_tables={r[0] for r in dc.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'")}
+            self.assertEqual(doc_tables,runtime_tables)
+            dc.executescript(seed_sql)
+            aud=audit(dc,{'site':'A','assessment':'A-SYN-MOCA-1'})
+            self.assertTrue(aud['summary']['all_signatures_verified'])
+            self.assertEqual(len(conflicts(dc,{'site':'B'})['rows']),1)
+            self.assertEqual(shared.summary(dc)['total_records'],2)
 if __name__=='__main__':unittest.main()
 
