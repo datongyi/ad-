@@ -1,5 +1,5 @@
--- 知衡 · AD 认知评估离线工作台合成演示种子（禁止用于真实临床部署）
--- 包含：A 院已签核 MoCA-B（含真实可校验 SHA-256 快照）、B 院同号异人 CDR 并发冲突示例、班级共享数据集隔离导入样例。
+-- AD 认知评估工作台演示种子数据（均为虚构样例，仅用于本机演示与建库验证）
+-- 包含：A 院已签核 MoCA-B 记录、B 院同号异人 CDR 冲突记录、共享数据集导入样例。
 BEGIN TRANSACTION;
 INSERT INTO "assessments" VALUES('A','A-SYN-MOCA-1','SYN-007','V-A-001','MoCA-B','2026-12-10T09:00:00.000Z','signed',24.0,1);
 INSERT INTO "assessments" VALUES('B','B-SYN-CDR-1','SYN-007','V-B-001','CDR','2026-12-11T10:00:00.000Z','draft',NULL,0);
