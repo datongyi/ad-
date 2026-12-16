@@ -65,9 +65,23 @@ def run():
                 page.get_by_role("heading", name="限时任务计时器").wait_for()
                 page.locator(".ux-instructions summary").get_by_text("规范施测指导语与原卷页码").wait_for()
                 page.locator(".ux-score-card").get_by_role("heading", name="分值解释").wait_for()
+                assert "24" in page.locator(".ux-score-card").inner_text()
+                assert "19 分" in page.locator(".ux-score-card").inner_text()
                 page.locator(".ux-instructions summary").click()
                 page.locator("#clinical select").select_option("7")
                 page.locator(".ux-instructions").get_by_text("当前步骤：延迟回忆", exact=True).wait_for()
+
+                page.locator("#audit-trail").click()
+                audit_dialog = page.locator("#ux-audit-dialog")
+                audit_dialog.get_by_text("事件溯源与防篡改审计", exact=True).wait_for()
+                assert audit_dialog.locator(".ux-audit-item").count() > 0
+                audit_dialog.get_by_role("button", name="关闭").click()
+
+                page.locator("#patient-timeline").click()
+                timeline_dialog = page.locator("#ux-timeline-dialog")
+                timeline_dialog.get_by_text("受试者纵向随访轨迹（离线可用）", exact=True).wait_for()
+                assert timeline_dialog.locator(".ux-trend-svg").count() == 1
+                timeline_dialog.get_by_role("button", name="关闭").click()
 
                 patient_page = context.new_page()
                 patient_page.goto(base + "/patient.html?s=assets/s02.png", wait_until="networkidle")
@@ -90,6 +104,10 @@ def run():
                 assert "院内-DEMO-MOCA" not in report.inner_text()
                 report.get_by_role("button", name="关闭").click()
 
+                page.locator(".ux-case-links button").filter(has_text="DEMO-CDR").click()
+                page.locator('.ux-score-card[data-scale="CDR"]').wait_for()
+                assert "Global CDR 规则匹配" in page.locator(".ux-score-card").inner_text()
+
                 page.locator('#nav button[data-view="data"]').click()
                 try:
                     page.locator(".ux-conflict-card").first.wait_for(timeout=8000)
@@ -100,6 +118,19 @@ def run():
                     raise
                 assert page.locator(".ux-conflict-grid section").count() >= 2
                 page.get_by_role("heading", name="共享数据集导入与导出").wait_for()
+                page.locator(".ux-dataset").get_by_role("button", name="载入内置脏 CSV 示例").click()
+                page.locator(".ux-dataset").get_by_role("button", name="预检导入").click()
+                page.locator(".ux-pii-banner").wait_for()
+                assert "姓名" in page.locator(".ux-pii-banner").inner_text()
+
+                page.locator(".ux-dataset").get_by_role("button", name="载入 G01–G10 黄金集").click()
+                page.locator(".ux-dataset [data-ux-status]").get_by_text("golden-g01-g10.json", exact=False).wait_for()
+                page.locator(".ux-dataset").get_by_role("button", name="预检导入").click()
+                page.get_by_text("可导入 10 行。", exact=True).wait_for()
+                page.get_by_role("button", name="确认导入").click()
+                page.get_by_text("导入完成：10 行", exact=False).wait_for()
+                page.locator(".ux-quality-box").get_by_text("MoCA-B", exact=False).wait_for()
+
                 uploader = page.locator(".ux-dataset input[type=file]")
                 uploader.set_input_files(str(MESSY_CSV))
                 page.locator(".ux-dataset").get_by_role("button", name="预检导入").click()
@@ -121,10 +152,15 @@ def run():
                 assert exported.get("schema") == "ad-shared-dataset/1.0.0"
                 assert isinstance(exported.get("records"), list) and exported["records"]
 
+                page.locator('#nav button[data-view="guide"]').click()
+                page.locator(".ux-signoff-board").get_by_text("D-CDR-01", exact=True).wait_for()
+                page.locator(".ux-signoff-board").get_by_role("button", name="CDR", exact=True).click()
+                assert page.locator(".ux-signoff-board tbody tr").count() == 1
+
                 assert not page_errors, page_errors
                 assert not console_errors, console_errors
                 assert not bad_responses, bad_responses
-                print("PASS: online/cache status; quick acceptance and sandbox seed; demo case to assessment; progress/timer/instructions/score explanation; deidentified clinical report with subscales; readable conflict cards; messy CSV dry-run/import; standard JSON export; zero browser errors or HTTP 404/500")
+                print("PASS: online/cache status; quick acceptance and sandbox seed; MoCA-B & CDR scale-aware score cards; audit trail modal; longitudinal SVG timeline; patient break screen; deidentified clinical report; readable conflict cards; PII strip banner & G01-G10 golden dataset + quality summary; messy CSV dry-run/import; standard JSON export; guide sign-off board; zero browser errors or HTTP 404/500")
             finally:
                 context.close()
                 browser.close()
