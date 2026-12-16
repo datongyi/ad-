@@ -12,6 +12,7 @@ import json
 import math
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
 SCHEMA = 'ad-shared-dataset/1.0.0'
 ALIASES = {
@@ -36,15 +37,30 @@ def _hash(value):
 def _now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00','Z')
 
-def _clean(value):
+def _is_pii_key(key):
+    low = str(key).strip().lower()
+    return low in PII or any(t in low for t in ('media','photo','audio','video','recording','姓名','身份证','电话'))
+
+def _clean(value, stripped=None):
     """Drop PII and media recursively, including unknown nested fields."""
     if isinstance(value, dict):
-        return {k: _clean(v) for k, v in value.items() if str(k).strip().lower() not in PII and not any(t in str(k).strip().lower() for t in ('media','photo','audio','video','recording','姓名','身份证','电话'))}
-    if isinstance(value, list): return [_clean(v) for v in value]
+        out = {}
+        for k, v in value.items():
+            if _is_pii_key(k):
+                if stripped is not None:
+                    stripped.add(str(k).strip())
+                continue
+            out[k] = _clean(v, stripped)
+        return out
+    if isinstance(value, list): return [_clean(v, stripped) for v in value]
     return value
 
-def _record(raw, index, warnings):
+def _record(raw, index, warnings, stripped=None):
     if not isinstance(raw, dict): return None, {'row': index, 'reason': '记录必须为对象'}
+    if stripped is not None:
+        for k in raw:
+            if _is_pii_key(k):
+                stripped.add(str(k).strip())
     lookup = {str(k).strip().lower(): v for k,v in raw.items()}
     record = {}
     for key, names in ALIASES.items():
@@ -94,7 +110,7 @@ def _record(raw, index, warnings):
         try: record['details'] = json.loads(record['details'])
         except ValueError: record['details'] = {'raw': record['details']}
     record.setdefault('details', {})
-    return _clean(record), None
+    return _clean(record, stripped), None
 
 def parse(content, fmt=None, source_group=None):
     """Parse JSON or CSV and return a dry-run compatible preview structure."""
@@ -134,17 +150,19 @@ def parse(content, fmt=None, source_group=None):
         else: rows=[]
     else: rows=obj
     if not isinstance(rows,list): raise ValueError('共享数据必须包含记录数组')
-    warnings=[]; rejected=[]; valid=[]
+    warnings=[]; rejected=[]; valid=[]; stripped_pii=set()
     aliases={alias:key for key,names in ALIASES.items() for alias in names}
     columns=list(rows[0].keys()) if detected=='csv' and rows and isinstance(rows[0],dict) else []
     mapping={c:aliases.get(str(c).strip().lower()) for c in columns if aliases.get(str(c).strip().lower())}
-    unknown=sorted({str(k) for row in rows if isinstance(row,dict) for k in row if str(k).strip().lower() not in aliases and str(k).strip().lower() not in PII})
+    unknown=sorted({str(k) for row in rows if isinstance(row,dict) for k in row if str(k).strip().lower() not in aliases and not _is_pii_key(k)})
     for i,row in enumerate(rows,1):
-        record,bad=_record(row,i,warnings)
+        record,bad=_record(row,i,warnings,stripped_pii)
         if bad: rejected.append(bad)
         else: valid.append(record)
+    pii_fields=sorted(stripped_pii)
+    if pii_fields: warnings.append(f'已自动拦截并脱敏敏感/媒体字段（{len(pii_fields)} 类）：'+'、'.join(pii_fields))
     if unknown: warnings.append('发现未识别列，已忽略：'+', '.join(unknown))
-    return {'detected_format':detected,'column_mapping':mapping,'valid_count':len(valid),'rejected_rows':rejected,'warnings':warnings,'unknown_columns':unknown,'preview_records':valid[:20],'records':valid,'source_group':source_group}
+    return {'detected_format':detected,'column_mapping':mapping,'valid_count':len(valid),'rejected_rows':rejected,'warnings':warnings,'unknown_columns':unknown,'pii_stripped_fields':pii_fields,'pii_stripped_count':len(pii_fields),'preview_records':valid[:20],'records':valid,'source_group':source_group}
 
 def ensure_tables(c):
     c.execute('CREATE TABLE IF NOT EXISTS shared_dataset_imports(id TEXT PRIMARY KEY, package_id TEXT NOT NULL, payload_hash TEXT NOT NULL, source_group TEXT, format TEXT, record_count INTEGER NOT NULL, status TEXT NOT NULL, created TEXT NOT NULL, UNIQUE(package_id,payload_hash))')
@@ -153,7 +171,7 @@ def ensure_tables(c):
 
 def import_data(c, content, fmt=None, dry_run=False, source_group=None):
     parsed=parse(content,fmt,source_group)
-    out={k:parsed[k] for k in ('detected_format','column_mapping','valid_count','rejected_rows','warnings','unknown_columns','preview_records')}
+    out={k:parsed[k] for k in ('detected_format','column_mapping','valid_count','rejected_rows','warnings','unknown_columns','pii_stripped_fields','pii_stripped_count','preview_records')}
     if dry_run: return out
     ensure_tables(c)
     canonical={'records':parsed['records'],'format':parsed['detected_format']}
@@ -232,11 +250,124 @@ def _source(kind,key):
     if kind=='ADAS': return 'F6 p1 或 p4–5'
     return 'F1 p7–10'
 
+_RECALL_WORDS = ('桃花', '萝卜', '沙发', '蓝色', '筷子')
+_CDR_DOMAINS = ('记忆力', '定向力', '判断与解决问题', '社会事务', '家务与业余爱好', '个人自理能力')
+
 def _explain(kind,key,value):
     if key=='__score': return '工作台保存的评估总分'
-    if kind=='MoCA-B' and key.startswith('delay.'): return {'自由找回':'未经提示找回，计入延迟回忆','分类提示后找回':'提示后找回，不计入原始自由回忆分','多选提示后找回':'多选提示后找回，不计入原始自由回忆分','未找回':'未能找回'} .get(value,'延迟回忆记录')
-    if kind=='CDR' and key.startswith('cdr.'): return '医护记录的 CDR 域分；应结合证据与六域裁决规则'
+    if kind=='MoCA-B' and key.startswith('delay.'):
+        suffix=key.split('.',1)[1]
+        word=_RECALL_WORDS[int(suffix)] if suffix.isdigit() and int(suffix)<len(_RECALL_WORDS) else suffix
+        return f'延迟回忆（{word}）：'+{'自由找回':'未经提示找回，计入延迟回忆分','分类提示后找回':'分类提示后找回，不计入原始自由回忆分','多选提示后找回':'多选提示后找回，不计入原始自由回忆分','未找回':'未能找回'}.get(value,'延迟回忆记录')
+    if kind=='MoCA-B' and key=='exec': return '执行功能交替连线观察；任一错误记 0 分'
+    if kind=='MoCA-B' and key=='fluency': return '词语流畅性有效水果数；≥13 记 2 分、8–12 记 1 分、<8 记 0 分'
+    if kind=='MoCA-B' and key.startswith('ori.'): return '定向判读项；如遇时间误差歧义保留待核对，暂缓总分'
+    if kind=='MoCA-B' and key=='pay': return '计算正确付款方式数（0–3 分）'
+    if kind=='CDR' and key.startswith('cdr.'):
+        suffix=key.split('.',1)[1]
+        if suffix.isdigit() and int(suffix)<len(_CDR_DOMAINS):
+            return f'CDR 域分（{_CDR_DOMAINS[int(suffix)]}）；结合独立证据与六域规则 3.1–4.4 复核'
+        return '医护记录的 CDR 域分或独立证据；应结合六域裁决规则'
+    if kind=='ADAS' and key.startswith('q1.'): return 'ADAS Q1 单词回忆试次；按三轮未回忆均值以精确分数保留'
+    if kind=='ADAS' and key.startswith('q7.'): return 'ADAS Q7 单词辨认试次；目标词与干扰词分别统计'
+    if kind=='ADAS' and key.startswith('remind.'): return 'ADAS Q8 记住测验指令提醒次数（含 0 次）'
     return '原始作答/观察记录；请按量表版本计分说明核对'
+
+def summary(c):
+    """Aggregate quality metrics across imported shared datasets."""
+    ensure_tables(c)
+    imports = list(c.execute('select source_group, format, record_count, status from shared_dataset_imports'))
+    by_group = {}
+    partial_imports = 0
+    for r in imports:
+        grp = r['source_group'] or '未命名来源'
+        item = by_group.setdefault(grp, {'imports': 0, 'records': 0})
+        item['imports'] += 1
+        item['records'] += int(r['record_count'] or 0)
+        if r['status'] == 'partial':
+            partial_imports += 1
+    by_scale, by_status, by_site = {}, {}, {}
+    total_records = 0
+    scored_records = 0
+    for r in c.execute('select record_json from shared_dataset_records'):
+        rec = json.loads(r[0])
+        total_records += 1
+        sc = str(rec.get('scale') or 'unknown')
+        st = str(rec.get('status') or 'unknown')
+        si = str(rec.get('site_id') or '未标注院区')
+        by_scale[sc] = by_scale.get(sc, 0) + 1
+        by_status[st] = by_status.get(st, 0) + 1
+        by_site[si] = by_site.get(si, 0) + 1
+        if rec.get('score') is not None:
+            scored_records += 1
+    return {
+        'total_imports': len(imports),
+        'partial_imports': partial_imports,
+        'total_records': total_records,
+        'scored_records': scored_records,
+        'by_group': by_group,
+        'by_scale': by_scale,
+        'by_status': by_status,
+        'by_site': by_site,
+    }
+
+def golden_package():
+    """Load the repository's official G01-G10 golden dataset as a standard JSON package."""
+    golden_dir = Path(__file__).resolve().parents[2] / 'datasets' / 'golden'
+    assessments_path = golden_dir / 'assessments.ndjson'
+    patients_path = golden_dir / 'patients.json'
+    visits_path = golden_dir / 'visits.json'
+    if not assessments_path.is_file():
+        raise ValueError('当前环境未找到官方 G01–G10 黄金病例集文件')
+    raw_patients = json.loads(patients_path.read_text(encoding='utf-8')) if patients_path.is_file() else []
+    patient_list = raw_patients.get('patients', []) if isinstance(raw_patients, dict) else raw_patients
+    patients = {p['patient_id']: p for p in patient_list if isinstance(p, dict) and p.get('patient_id')}
+    raw_visits = json.loads(visits_path.read_text(encoding='utf-8')) if visits_path.is_file() else []
+    visit_list = raw_visits.get('visits', []) if isinstance(raw_visits, dict) else raw_visits
+    visits = {v['visit_id']: v for v in visit_list if isinstance(v, dict) and v.get('visit_id')}
+    records = []
+    status_map = {
+        'complete': 'completed',
+        'complete_with_exceptions': 'interrupted',
+        'needs_review': 'unknown',
+    }
+    for line in assessments_path.read_text(encoding='utf-8').splitlines():
+        if not line.strip():
+            continue
+        item = json.loads(line)
+        pat = patients.get(item.get('patient_id'), {})
+        vis = visits.get(item.get('visit_id'), {})
+        score = None
+        for ans in item.get('answers') or []:
+            val = ans.get('value')
+            sc = ans.get('score')
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and isinstance(sc, dict) and sc.get('counted') is True:
+                if ans.get('item_id') in ('moca.raw', 'scd.q9', 'cdr.sb', 'moca.delayed.score'):
+                    score = val
+                    break
+        pat_sites = pat.get('site_ids') if isinstance(pat.get('site_ids'), list) else []
+        records.append({
+            'patient_code': pat.get('local_identifier') or pat.get('local_code') or item.get('patient_id'),
+            'site_id': vis.get('site_id') or pat.get('site_id') or (pat_sites[0] if pat_sites else 'SITE-A'),
+            'visit_date': vis.get('date') or vis.get('visit_date') or '2026-12-01',
+            'scale': item.get('instrument'),
+            'assessment_id': item.get('assessment_id'),
+            'version': item.get('instrument_version'),
+            'status': status_map.get(item.get('completion_status'), 'unknown'),
+            'score': score,
+            'details': {
+                'scenario': item.get('scenario'),
+                'answer_count': len(item.get('answers') or []),
+                'answer_statuses': sorted({a.get('status') for a in (item.get('answers') or []) if a.get('status')}),
+            },
+        })
+    return {
+        'schema': SCHEMA,
+        'package_id': 'official-golden-g01-g10',
+        'source_group': 'official-golden',
+        'created': _now(),
+        'records': records,
+    }
 
 def seed(c, sync_fn):
     """Reset and insert three synthetic walkthrough cases using server.sync."""
@@ -251,11 +382,11 @@ def seed(c, sync_fn):
         es=[{**base,'id':assessment+'-meta','key':'@assessment','value':{'patient':patient_record,'assessment':assessment_record},'base':None}]
         if kind=='MoCA-B':
             values={'exec':'完全按顺序','fluency':9,'ori.0':'正确','ori.1':'正确','ori.2':'正确','ori.3':'正确','ori.4':'正确','ori.5':'正确','pay':2,'abstract.0':'命中','abstract.1':'命中','abstract.2':'命中'}
-            values.update({'delay.'+x:('自由找回' if i==0 else '分类提示后找回') for i,x in enumerate(('桃花','萝卜','沙发','蓝色','筷子'))})
-            values.update({'visual.'+str(i):'命中' for i in range(10)});values.update({'name.'+str(i):'命中' for i in range(4)});values.update({'att.white':1,'att.black':2})
+            values.update({'delay.'+str(i):('自由找回' if i==0 else '分类提示后找回') for i in range(5)})
+            values.update({'visual.'+str(i):'命中' for i in range(10)});values.update({'name.'+str(i):'命中' for i in range(4)});values.update({'att.white':1,'att.black':2,'__score':24})
             for r in range(2): values.update({'imm'+str(r)+'.'+str(i):'命中' for i in range(5)})
-        elif kind=='CDR': values={'cdr.family':'近期账单管理出现变化','cdr.self':'认为日常安排正常'};values.update({'cdr.basis'+str(i):'近期功能变化证据' for i in range(6)});values.update({'cdr.'+str(i):v for i,v in enumerate((.5,1,0,1,.5,0))})
-        else: values={'exec':'完全按顺序','fluency':8,'delay.桃花':'自由找回','delay.萝卜':'分类提示后找回','delay.沙发':'未找回'}
+        elif kind=='CDR': values={'cdr.family':'近期账单管理出现变化','cdr.self':'认为日常安排正常','__score':3};values.update({'cdr.basis'+str(i):'近期功能变化证据' for i in range(6)});values.update({'cdr.'+str(i):v for i,v in enumerate((.5,1,0,1,.5,0))})
+        else: values={'exec':'完全按顺序','fluency':8,'delay.0':'自由找回','delay.1':'分类提示后找回','delay.2':'未找回'}
         for i,(key,value) in enumerate(values.items()): es.append({**base,'id':f'{assessment}-e{i}','key':key,'value':value,'base':None,'time':_now()})
         if conflict:
             k='cdr.1' if kind=='CDR' else 'fluency';head=values.get(k,1);es.append({**base,'id':assessment+'-fork','key':k,'value':(0 if head else 2) if isinstance(head,(int,float)) else 12,'base':None,'device':'sandbox-phone','time':_now()})

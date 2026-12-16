@@ -200,6 +200,39 @@ def withdraw(c,x):
 def stats(c,x):
     p=projectof(x)
     return {'rows':[dict(r) for r in c.execute("select site,kind,count(*) assessments,count(distinct patient) patients,sum(status in ('signed','completed')) completed from research where project=? and not withdrawn group by site,kind order by site,kind",(p,))]}
+def audit(c,x):
+    s=siteof(x);a=x.get('assessment');require(string(a),'缺少评估编号')
+    meta=c.execute('select site,id,patient,visit,kind,at,status,score,consent from assessments where site=? and id=?',(s,a)).fetchone()
+    require(meta,'评估不存在')
+    ev_rows=list(c.execute('select seq,id,k,body,hash,state,canonical from events where site=? and assessment=? order by seq',(s,a)))
+    events=[]
+    for r in ev_rows:
+        body=json.loads(r['body'])
+        events.append({'seq':r['seq'],'id':r['id'],'key':r['k'],'value':body.get('value'),'base':body.get('base'),'device':body.get('device'),'time':body.get('time'),'state':r['state'],'hash':r['hash'],'canonical':r['canonical'],'reviewer':body.get('reviewer'),'reason':body.get('reason')})
+    sigs=[]
+    for r in c.execute('select event,hash,snapshot from signatures where site=? and assessment=? order by rowid',(s,a)):
+        snap=json.loads(r['snapshot'])
+        sigs.append({'event':r['event'],'hash':r['hash'],'item_count':len(snap),'verified':digest(snap)==r['hash']})
+    confs=[{'id':r['id'],'key':r['k'],'candidate':r['candidate'],'closed':r['closed'],'reviewer':r['reviewer'],'reason':r['reason'],'open':r['closed'] is None} for r in c.execute('select id,k,candidate,closed,reviewer,reason from conflicts where site=? and assessment=? order by rowid',(s,a))]
+    ev_ids=[e['id'] for e in events]
+    rejected_count=0
+    if ev_ids:
+        placeholders=','.join('?' for _ in ev_ids)
+        rejected_count=c.execute(f'select count(*) from rejected where site=? and id in ({placeholders})',(s,*ev_ids)).fetchone()[0]
+    return {
+        'assessment':dict(meta),
+        'events':events,
+        'signatures':sigs,
+        'conflicts':confs,
+        'summary':{
+            'event_count':len(events),
+            'conflict_count':len(confs),
+            'open_conflicts':sum(1 for item in confs if item['open']),
+            'signature_count':len(sigs),
+            'all_signatures_verified':all(item['verified'] for item in sigs) if sigs else None,
+            'rejected_count':rejected_count,
+        }
+    }
 class Server(ThreadingHTTPServer):
     request_queue_size=64
     daemon_threads=True
@@ -228,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
             x=json.loads(self.rfile.read(n));require(isinstance(x,dict),'需要对象')
             actions={'sync':sync,'resolve':resolve,'withdraw':withdraw,'export':lambda c,x:export(c,x,self.server.path.parent/'keys'),'import':lambda c,x:ingest(c,x,self.server.path.parent/'keys')}
         else:
-            x={k:v[-1] for k,v in parse_qs(u.query).items()};actions={'query':query,'pull':pull,'conflicts':conflicts,'stats':stats,'health':lambda c,x:{'ok':True}}
+            x={k:v[-1] for k,v in parse_qs(u.query).items()};actions={'query':query,'pull':pull,'conflicts':conflicts,'stats':stats,'audit':audit,'health':lambda c,x:{'ok':True}}
         if route=='/api/shared-dataset/import' and post:
             fn=lambda c,x:shared.import_data(c,x.get('content'),x.get('format'),str(x.get('dry_run','false')).lower()=='true' or x.get('dry_run') is True,x.get('source_group'))
         elif route=='/api/shared-dataset/export' and not post:
@@ -237,6 +270,10 @@ class Handler(BaseHTTPRequestHandler):
             def fn(c,x):
                 shared.ensure_tables(c)
                 return {'rows':[dict(r) for r in c.execute('select id,package_id,source_group,format,record_count,status,created from shared_dataset_imports order by created desc')]}
+        elif route=='/api/shared-dataset/summary' and not post:
+            fn=lambda c,x:shared.summary(c)
+        elif route=='/api/shared-dataset/golden' and not post:
+            fn=lambda c,x:shared.golden_package()
         elif route=='/api/reports/assessment' and not post:
             fn=lambda c,x:shared.report(c,x.get('assessment_id'),x.get('patient_code'),x.get('site_id'))
         elif route=='/api/sandbox/seed' and post:

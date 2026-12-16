@@ -126,5 +126,39 @@ class ServiceTests(unittest.TestCase):
         row=json.loads(crypt(self.keys,'open','A','course',pkg)['ndjson'])
         self.assertEqual(row['status'],'draft')
         self.assertIsNone(row['score'])
+
+    def test_audit_trail_and_signature_tamper_detection(self):
+        self.push(event('e1','q1',1),event('e2','q1',2,base=None,device='tablet.2'))
+        c_row=conflicts(self.c,{'site':'A'})['rows'][0]
+        resolve(self.c,dict(site='A',id=c_row['id'],choice='candidate',reviewer='审校员A',reason='核对原卷'))
+        self.push(event('e3','__score',24),event('e4','__status','signed'))
+        rep=audit(self.c,{'site':'A','assessment':'assessment.1'})
+        self.assertEqual(rep['assessment']['status'],'signed')
+        self.assertEqual(rep['summary']['conflict_count'],1)
+        self.assertEqual(rep['summary']['open_conflicts'],0)
+        self.assertEqual(rep['summary']['signature_count'],1)
+        self.assertTrue(rep['summary']['all_signatures_verified'])
+        self.assertTrue(rep['signatures'][0]['verified'])
+        self.assertEqual(rep['conflicts'][0]['reviewer'],'审校员A')
+        with self.c:
+            self.c.execute("update signatures set snapshot='[]' where site='A' and assessment='assessment.1'")
+        tampered=audit(self.c,{'site':'A','assessment':'assessment.1'})
+        self.assertFalse(tampered['summary']['all_signatures_verified'])
+        self.assertFalse(tampered['signatures'][0]['verified'])
+        with self.assertRaises(ValueError):
+            audit(self.c,{'site':'B','assessment':'assessment.1'})
+
+    def test_http_audit_route(self):
+        with Server(('127.0.0.1',0),self.path) as srv:
+            t=threading.Thread(target=srv.serve_forever,daemon=True);t.start()
+            try:
+                url='http://127.0.0.1:'+str(srv.server_port)
+                b=pack({'site':'A','events':[event('e1','q1',1),event('e2','__status','signed')]}).encode()
+                urllib.request.urlopen(urllib.request.Request(url+'/api/sync',data=b,headers={'Content-Type':'application/json'})).close()
+                with urllib.request.urlopen(url+'/api/audit?site=A&assessment=assessment.1') as res:
+                    data=json.load(res)
+                self.assertEqual(data['summary']['event_count'],2)
+                self.assertTrue(data['summary']['all_signatures_verified'])
+            finally:srv.shutdown();t.join()
 if __name__=='__main__':unittest.main()
 

@@ -152,4 +152,44 @@ class SharedDatasetTests(unittest.TestCase):
         self.assertEqual(by_code['assessment_id'],'same-id')
         self.assertEqual(by_code['scale'],'SCD')
 
+    def test_pii_stripping_transparency_and_summary_metrics(self):
+        raw='patient_code,visit_date,scale,score,status,姓名,phone,site_id\nP-10,2026-12-01,MoCA-B,24,completed,王五,13800138000,A\nP-11,2026-12-02,CDR,2,draft,李四,13900139000,B\n'
+        preview=shared.import_data(self.c,raw,'csv',True,'group-alpha')
+        self.assertEqual(set(preview['pii_stripped_fields']),{'姓名','phone'})
+        self.assertEqual(preview['pii_stripped_count'],2)
+        self.assertTrue(any('敏感/媒体字段' in w for w in preview['warnings']))
+        res=shared.import_data(self.c,raw,'csv',False,'group-alpha')
+        self.assertEqual(res['imported_count'],2)
+        metrics=shared.summary(self.c)
+        self.assertEqual(metrics['total_imports'],1)
+        self.assertEqual(metrics['total_records'],2)
+        self.assertEqual(metrics['scored_records'],2)
+        self.assertEqual(metrics['by_scale'],{'MoCA-B':1,'CDR':1})
+        self.assertEqual(metrics['by_site'],{'A':1,'B':1})
+        self.assertEqual(metrics['by_group']['group-alpha']['records'],2)
+
+    def test_golden_package_and_http_summary_endpoints(self):
+        golden=shared.golden_package()
+        self.assertEqual(golden['schema'],shared.SCHEMA)
+        self.assertEqual(len(golden['records']),10)
+        parsed=shared.parse(golden,'json')
+        self.assertEqual(parsed['valid_count'],10)
+        self.assertEqual(parsed['rejected_rows'],[])
+        with Server(('127.0.0.1',0),self.path) as srv:
+            thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()
+            try:
+                base='http://127.0.0.1:'+str(srv.server_port)
+                with urllib.request.urlopen(base+'/api/shared-dataset/golden') as res:
+                    gdata=json.load(res)
+                self.assertEqual(len(gdata['records']),10)
+                req=urllib.request.Request(base+'/api/shared-dataset/import',data=json.dumps({'format':'json','content':json.dumps(gdata),'source_group':'official-golden'}).encode(),headers={'Content-Type':'application/json'})
+                with urllib.request.urlopen(req) as res:
+                    imp=json.load(res)
+                self.assertEqual(imp['imported_count'],10)
+                with urllib.request.urlopen(base+'/api/shared-dataset/summary') as res:
+                    sdata=json.load(res)
+                self.assertEqual(sdata['total_records'],10)
+                self.assertGreaterEqual(sdata['by_scale'].get('MoCA-B',0),4)
+            finally:srv.shutdown();thread.join()
+
 if __name__=='__main__': unittest.main(verbosity=2)
