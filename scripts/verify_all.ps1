@@ -30,6 +30,11 @@ Invoke-Check 'Dataset validation' {
     & $python.Source @pythonArgs (Join-Path $repoRoot 'scripts/validate_datasets.py')
     if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" }
 }
+Invoke-Check 'Unified result database contract' {
+    if (-not $python) { throw 'Python 3.10+ is required; configure py or python.' }
+    & $python.Source @pythonArgs (Join-Path $PSScriptRoot 'verify_unified_results.py')
+    if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" }
+}
 Invoke-Check 'Shared dataset interoperability' {
     if (-not $python) { throw 'Python 3.10+ is required; configure py or python.' }
     Push-Location $appDir

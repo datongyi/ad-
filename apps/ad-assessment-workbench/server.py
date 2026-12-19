@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import shared_dataset as shared
 
 ROOT = Path(__file__).resolve().parent
+UNIFIED_SCHEMA = ROOT.parent.parent / 'docs' / 'database' / 'sql' / 'schema.sql'
 KINDS = ('SCD','MoCA-B','CDR','ADAS')
 STATES = ('draft','completed','signed')
 WEB = {'index.html','style.css','app.js','exchange.js','clinical.js','offline.js','media.js','patient.html','sw.js','ux_enhancements.js','ux_enhancements.css'}
@@ -49,6 +50,9 @@ def init(path):
         CREATE TABLE IF NOT EXISTS packages(id TEXT PRIMARY KEY,site TEXT,project TEXT,seq INTEGER,hash TEXT);
         CREATE TABLE IF NOT EXISTS research(site TEXT,project TEXT,id TEXT,patient TEXT,kind TEXT,status TEXT,score REAL,seq INTEGER,withdrawn INTEGER,PRIMARY KEY(site,project,id));
         """)
+        # Keep the public result contract available in every local teaching DB.
+        # Clinical/event tables remain the source of truth for workflow history.
+        c.executescript(UNIFIED_SCHEMA.read_text(encoding='utf-8'))
 def gethead(c,s,a,k):
     return c.execute('select * from heads where site=? and assessment=? and k=?',(s,a,k)).fetchone()
 def validate(e,s):

@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 | 入口 | 内容 |
 |---|---|
 | [工作台](apps/ad-assessment-workbench/README.md) | 启动、操作路线、存储说明 |
-| [数据库与架构总览](docs/database/01-数据库与架构总览.md) | 13 张表结构、Mermaid ER 图、状态机、可执行 SQL（`docs/database/sql/`）与接口契约 |
+| [数据库与架构总览](docs/database/01-数据库与架构总览.md) | 15 张表结构、Mermaid ER 图、状态机、可执行 SQL（`docs/database/sql/`）与接口契约 |
 | [量表字段总表](scales/field-dictionary.csv) | 四类量表全部 225 个已实现字段、原卷页码、条件门控、计分角色与疑点映射 |
 | [需求与架构审计](docs/requirements/00_量表审计与产品架构.md) | 来源范围、系统边界和逐页证据入口 |
 | [数据字典](docs/requirements/数据字典.md) | 核心实体、状态和字段语义 |
