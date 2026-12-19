@@ -6,6 +6,7 @@
 *.json text eol=lf
 *.ndjson text eol=lf
 *.csv text eol=lf
+docs/database/v1.0.0/* -text
 datasets/** text eol=lf
 *.js text eol=lf
 *.cjs text eol=lf

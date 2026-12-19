@@ -33,6 +33,11 @@ jobs:
         working-directory: apps/ad-assessment-workbench
         run: python -B shared_dataset_tests.py
 
+      - name: Verify public results and transactional projection
+        run: |
+          python -B scripts/verify_unified_results.py
+          python -B apps/ad-assessment-workbench/projection_tests.py
+
       - name: Install browser test dependencies
         run: |
           python -m pip install playwright

@@ -1,0 +1,155 @@
+"""Integration tests exercise the ledger, never INSERT public test answers directly."""
+import json
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import server
+from result_checks import verify_database, CHECKS
+from result_dictionary import SCALES, result
+
+
+class ProjectionTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / 'workbench.sqlite3'
+        server.init(self.path)
+        self.c = server.db(self.path)
+        self.addCleanup(self.c.close)
+        self.serial = 0
+
+    def event(self, key, value, kind='SCD', assessment='a', site='A', base=None):
+        self.serial += 1
+        return dict(id=f'e{self.serial}', site=site, patient='synthetic', assessment=assessment,
+                    visit='v', kind=kind, key=key, value=value, base=base, device='course',
+                    time='2026-12-17T18:30:00Z')
+
+    def push(self, *events):
+        with self.c:
+            self.c.execute('BEGIN IMMEDIATE')
+            return server.sync(self.c, {'site': events[0]['site'], 'events': list(events)})
+
+    def rows(self, table='scale_response'):
+        return [tuple(row) for row in self.c.execute(f'SELECT * FROM {table} ORDER BY 1,2,3')]
+
+    def answers(self, sheet):
+        return {k: json.loads(v) if v is not None else None for k, v in self.c.execute(
+            'SELECT field_code,value FROM scale_result WHERE response_id=?', (sheet,))}
+
+    def test_registered_to_signed_exported_and_verified(self):
+        cases = {
+            'SCD': {**{f's{i}': '偶尔' if i in (3, 4, 6) else '否' for i in range(9)},
+                    'initial0': '是', 'inter0': '是', 'inter0.e': 'NA', '__score': 1.5},
+            'MoCA-B': {'exec': '未完全按顺序', 'abstract.0': '命中', 'abstract.1': '未命中',
+                       'abstract.2': '命中', 'pay': 1, '__score': 20},
+            'CDR': {**{f'cdr.{i}': i / 2 if i < 3 else 0 for i in range(6)}, '__score': 1.5},
+            'ADAS': {'q1.0.0': '能回忆', 'q7.0.0': '回答正确', 'q7.0.1': '回答正确', '__score': None},
+        }
+        for kind, values in cases.items():
+            def event(key, value):
+                return self.event(key, value, kind, kind)
+            profile = {'patient': {'id': 'synthetic'}, 'assessment': {
+                'id': kind, 'kind': kind, 'patient': 'synthetic', 'visit': 'v', 'researchConsent': True}}
+            self.push(event('@assessment', profile))
+            self.assertFalse(self.answers(kind))
+            self.push(*(event(k, v) for k, v in values.items()))
+            completed = event('__status', 'completed')
+            self.push(completed)
+            self.push(event('__review', {'by': 'course'}), self.event(
+                '__status', 'signed', kind, kind, base=completed['id']))
+            self.assertTrue(server.audit(self.c, dict(site='A', assessment=kind))['summary']['all_signatures_verified'])
+        with self.c:
+            package = server.export(self.c, dict(site='A', authorized=True), self.path.parent / 'keys')
+        self.assertEqual(server.crypt(self.path.parent / 'keys', 'open', 'A', 'course', package)['manifest']['count'], 4)
+        self.assertEqual({row[3] for row in self.rows()}, {'scd_q9', 'structured_interview', 'cdr', 'mocab', 'adas_cog'})
+        self.assertEqual({row[4] for row in self.rows()}, {'2026-12-18'})
+        self.assertNotIn('synthetic', str(self.rows()))
+        self.assertEqual(self.answers('SCD')['q4'], '2')
+        self.assertEqual(self.answers('SCD')['total'], 1.5)
+        self.assertEqual(self.answers('MoCA-B')['abstraction_correct'], ['transport', 'direction'])
+        self.assertEqual(self.answers('MoCA-B')['executive_score'], 0)
+        self.assertEqual(self.answers('CDR')['cdr_sb'], 1.5)
+        self.assertNotIn('global_cdr', self.answers('CDR'))
+        self.assertEqual(self.answers('ADAS')['q7_r1[w02].seen'], '0')
+        self.assertNotIn('total_score', self.answers('ADAS'))
+        self.assertEqual(verify_database(self.path), dict.fromkeys(CHECKS, 0))
+
+    def test_replay_correction_conflict_and_cli_repair(self):
+        first = self.event('s0', '否')
+        self.push(first, self.event('__score', 0), self.event('__status', 'signed'))
+        self.push(first)
+        fork = self.push(self.event('s0', '是', base=first['id']))
+        self.assertEqual(self.rows()[0][-1], 1)
+        self.assertEqual(self.answers('a'), {'q1': '2', 'total': 0})
+        with self.c:
+            server.resolve(self.c, dict(site='A', id=fork['conflicts'][0]['id'], choice='candidate',
+                                        reviewer='course', reason='check', expectedHead=first['id']))
+        self.assertEqual(self.answers('a'), {'q1': '1'})
+        self.assertEqual(self.rows()[0][-1], 2)
+        self.push(self.event('s0', '否', assessment='repeat'))
+        self.push(self.event('s0', '否', site='B'))
+        sheets, rows = self.rows(), self.rows('scale_result')
+        self.assertEqual(len(sheets), 3)
+        with self.c:
+            self.c.execute('DELETE FROM scale_response')
+        self.assertEqual(self.rows('scale_result'), [])
+        with self.assertRaises(ValueError):
+            verify_database(self.path)
+        for _ in range(2):
+            subprocess.run([sys.executable, '-B', server.__file__, '--db', str(self.path),
+                            '--rebuild-results'], check=True)
+            self.assertEqual(self.rows(), sheets)
+            self.assertEqual(self.rows('scale_result'), rows)
+        with self.c:
+            self.c.execute("UPDATE scale_result SET value='\"invalid\"'")
+        with self.assertRaisesRegex(ValueError, "'invalid_option': 3"):
+            verify_database(self.path)
+
+    def test_failed_projection_rolls_back_event_heads_signature_and_public_rows(self):
+        self.push(self.event('s0', '是'))
+        self.c.execute("""CREATE TRIGGER inject_failure BEFORE INSERT ON scale_result
+                          BEGIN SELECT RAISE(ABORT, 'write failed'); END""")
+        tables = ('events', 'heads', 'assessments', 'signatures', 'scale_response', 'scale_result', 'result_projection')
+        before = [self.rows(t) for t in tables]
+        with self.assertRaisesRegex(sqlite3.IntegrityError, 'write failed'):
+            self.push(self.event('s0', '否', base='e1'), self.event('__status', 'signed'))
+        self.assertEqual([self.rows(t) for t in tables], before)
+
+    def test_core_withdrawal_and_conditional_fields(self):
+        self.push(self.event('initial0', '是'), self.event('inter0', '是'), self.event('inter0.a', '是'))
+        self.push(self.event('inter0', '否', base='e2'))
+        self.assertFalse(any(row[2] == 'patient_memory.worry' for row in self.rows('scale_result')))
+        self.push(self.event('__score', 4))
+        self.push(self.event('__score', None, base='e5'))
+        self.assertEqual([r[3] for r in self.rows()], ['structured_interview'])
+        self.push(self.event('__score', 3, base='e6'))
+        self.assertEqual(next(r[-1] for r in self.rows() if r[3] == 'scd_q9'), 3)
+
+    def test_field_dictionary_and_invalid_batch(self):
+        self.assertEqual((len(SCALES), sum(map(len, SCALES.values()))), (26, 943))
+        for scale, fields in SCALES.items():
+            for key in fields:
+                self.assertIsNone(result(scale, key, {'answer_state': 'blank', 'value': None})[4])
+        self.assertEqual(result('ecog', 'q1', {'answer_state': 'na', 'option_code': 'NA', 'value': None})[-1], 'NA')
+        for kind, key, value in [
+            ('SCD', 's0', True), ('SCD', 'total', 9.5), ('SCD', 'q4', 1),
+            ('MoCA-B', 'q1', '1'), ('MoCA-B', 'exec', False), ('MoCA-B', 'total_score', 0.5),
+            ('MoCA-B', 'orientation_correct', ['city', 'time']), ('MoCA-B', 'naming_correct', ['tiger'] * 2),
+            ('MoCA-B', 'fruits[fruit_1].words', [' ']), ('MoCA-B', 'timing.started_at', '29:00:00'),
+            ('CDR', 'cdr.0', 1.5), ('CDR', 'global_cdr', True),
+            ('ADAS', 'q7.3.1', '回答正确'), ('ADAS', 'q1_score', 2.111),
+            ('SCD', 'q1', {'answer_state': 'absent', 'value': None}),
+            ('SCD', 'q1', {'answer_state': 'blank', 'value': '1'}),
+            ('SCD', 'q1', {'answer_state': 'na', 'value': None, 'option_code': '1'}),
+        ]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.push(self.event('s0', '是'), self.event(key, value, kind, 'b'))
+        self.assertEqual(self.rows('events'), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

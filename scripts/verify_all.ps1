@@ -32,7 +32,7 @@ Invoke-Check 'Dataset validation' {
 }
 Invoke-Check 'Unified result database contract' {
     if (-not $python) { throw 'Python 3.10+ is required; configure py or python.' }
-    & $python.Source @pythonArgs (Join-Path $PSScriptRoot 'verify_unified_results.py')
+    & $python.Source @pythonArgs -B (Join-Path $PSScriptRoot 'verify_unified_results.py')
     if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" }
 }
 Invoke-Check 'Shared dataset interoperability' {
@@ -49,6 +49,10 @@ Invoke-Check 'Server tests' {
     if (-not $python) { throw 'Python 3.10+ is required; configure py or python.' }
     Push-Location $appDir
     try { & $python.Source @pythonArgs -B server_tests.py; if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" } } finally { Pop-Location }
+}
+Invoke-Check 'Transactional projection and v1.0.0 release SQL' {
+    Push-Location $appDir
+    try { & $python.Source @pythonArgs -B projection_tests.py; if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" } } finally { Pop-Location }
 }
 Invoke-Check 'Offline tests' {
     if (-not $python) { throw 'Python 3.10+ is required; configure py or python.' }

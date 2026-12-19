@@ -448,7 +448,9 @@ def seed(c, sync_fn):
     cases=[('DEMO-MOCA','MoCA-B','完整低教育 MoCA-B 与提示找回',False),('DEMO-CDR','CDR','六域冲突待裁决',True),('DEMO-SYNC','MoCA-B','跨端同步与同题冲突',True)]
     for code,kind,title,conflict in cases:
         patient='sandbox-'+code; assessment='sandbox-'+code.lower(); visit='sandbox-visit-'+code.lower()
-        c.execute('delete from conflicts where assessment=?',(assessment,));c.execute('delete from signatures where assessment=?',(assessment,));c.execute('delete from heads where assessment=?',(assessment,));c.execute('delete from events where assessment=?',(assessment,));c.execute('delete from assessments where id=?',(assessment,))
+        for table in ('conflicts','signatures','heads','events'):
+            c.execute(f"delete from {table} where site='A' and assessment=?",(assessment,))
+        c.execute("delete from assessments where site='A' and id=?",(assessment,))
         base={'site':'A','patient':patient,'visit':visit,'assessment':assessment,'kind':kind,'device':'sandbox-tablet','time':_now()}
         patient_record={'id':patient,'code':code,'education':'文盲/小学','years':'6','created':_now()}
         assessment_record={'id':assessment,'patient':patient,'visit':visit,'kind':kind,'created':_now(),'version':kind+' / 课程演示','staff':'演示评估员','informant':'','researchConsent':False}
@@ -460,6 +462,7 @@ def seed(c, sync_fn):
             for r in range(2): values.update({'imm'+str(r)+'.'+str(i):'命中' for i in range(5)})
         elif kind=='CDR': values={'cdr.family':'近期账单管理出现变化','cdr.self':'认为日常安排正常','__score':3};values.update({'cdr.basis'+str(i):'近期功能变化证据' for i in range(6)});values.update({'cdr.'+str(i):v for i,v in enumerate((.5,1,0,1,.5,0))})
         else: values={'exec':'完全按顺序','fluency':8,'delay.0':'自由找回','delay.1':'分类提示后找回','delay.2':'未找回'}
+        if '__score' in values:values['__score']=values.pop('__score')
         for i,(key,value) in enumerate(values.items()): es.append({**base,'id':f'{assessment}-e{i}','key':key,'value':value,'base':None,'time':_now()})
         if conflict:
             k='cdr.1' if kind=='CDR' else 'fluency';head=values.get(k,1);es.append({**base,'id':assessment+'-fork','key':k,'value':(0 if head else 2) if isinstance(head,(int,float)) else 12,'base':None,'device':'sandbox-phone','time':_now()})

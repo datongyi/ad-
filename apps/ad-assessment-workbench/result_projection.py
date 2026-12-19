@@ -1,0 +1,78 @@
+"""Project accepted heads within the caller's SQLite transaction. No commits here."""
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+
+from result_adapters import INTERVIEW, TOTAL, sheets
+
+LOCAL = timezone(timedelta(hours=8))
+
+
+def fingerprint(value):
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False).encode()).hexdigest()
+
+
+def write_sheet(c, site, response, patient, scale, day, rows, repair):
+    key = site, response
+    owner = c.execute('SELECT revision, content FROM result_projection WHERE site=? AND response=?',
+                      key).fetchone()
+    content = fingerprint([patient, scale, day, rows]) if rows else None
+    previous = owner['revision'] if owner else 0
+    if not owner and not rows:
+        return
+    unchanged = owner and content == owner['content']
+    if unchanged and not repair:
+        return
+    revision = previous if unchanged else previous + 1
+    if repair and owner:
+        # Only remove rows owned by this projector. Preserve other writers' sheets.
+        c.execute('DELETE FROM scale_response WHERE hospital_id=? AND response_id=?', key)
+    elif owner and owner['content']:
+        where = ' WHERE hospital_id=? AND response_id=? AND revision=?'
+        if rows:
+            updated = c.execute('UPDATE scale_response SET assessment_date=?, revision=?' + where,
+                                (day, revision, *key, previous))
+        else:
+            updated = c.execute('DELETE FROM scale_response' + where, (*key, previous))
+        if updated.rowcount != 1:
+            raise ValueError('公共答卷修订冲突，请核对后重建投影')
+        c.execute('DELETE FROM scale_result WHERE hospital_id=? AND response_id=?', key)
+    if rows:
+        if repair or not owner or not owner['content']:
+            c.execute('INSERT INTO scale_response VALUES(?,?,?,?,?,?)',
+                      (*key, patient, scale, day, revision))
+        c.executemany('INSERT INTO scale_result VALUES(?,?,?,?,?,?,?,?,?)',
+                      [(*key, *row) for row in rows])
+    c.execute('''INSERT INTO result_projection VALUES(?,?,?,?)
+                 ON CONFLICT(site,response) DO UPDATE SET
+                 revision=excluded.revision, content=excluded.content''', (*key, revision, content))
+
+
+def project(c, site, assessment, repair=False):
+    meta = c.execute('SELECT * FROM assessments WHERE site=? AND id=?', (site, assessment)).fetchone()
+    answers = {}
+    for row in c.execute('''SELECT h.k, h.v FROM heads h JOIN events e ON e.site=h.site AND e.id=h.id
+                            WHERE h.site=? AND h.assessment=? ORDER BY e.seq''', (site, assessment)):
+        key = row['k']
+        # A correction invalidates a previously recorded total, even after replay.
+        if not key.startswith(('@', '__')) and key != TOTAL.get(meta['kind']):
+            answers.pop('__score', None)
+            answers.pop(TOTAL.get(meta['kind']), None)
+        answers[key] = json.loads(row['v'])
+    created = answers.get('@assessment', {}).get('assessment', {}).get('created') or meta['at']
+    instant = datetime.fromisoformat(created.replace('Z', '+00:00'))
+    if instant.tzinfo is None:
+        raise ValueError('评估时间必须带时区')
+    day = instant.astimezone(LOCAL).date().isoformat()
+    patient = fingerprint([site, meta['patient']])
+    for scale, rows in sheets(meta['kind'], answers):
+        response = 'interview-' + fingerprint(assessment) if scale == INTERVIEW else assessment
+        write_sheet(c, site, response, patient, scale, day, rows, repair)
+
+
+def rebuild(c):
+    count = 0
+    for row in c.execute('SELECT site, id FROM assessments ORDER BY site, id'):
+        project(c, *row, repair=True)
+        count += 1
+    return count

@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from server import Server
+from result_checks import verify_database
 from playwright.sync_api import sync_playwright
 import json, os
 
@@ -69,5 +70,6 @@ def run():
         assert '29' in p.locator('#result').inner_text()
         assert not errors, errors
         browser.close();server.shutdown()
+        verify_database(server.path)
         print('PASS: site A registration / offline keyboard entry / close and reopen / nine questions / signed review / sync / query / encrypted package imported twice / site B same code / MoCA-B 29 out of 30 / both sites counted')
 if __name__=='__main__':run()

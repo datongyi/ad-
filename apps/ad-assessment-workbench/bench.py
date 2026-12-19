@@ -55,7 +55,7 @@ def run():
                 def mixed(i):
                     for j in range(6):
                         if i==9:
-                            e=dict(id=str(j),site='A',patient='p',visit='v',assessment='mixed-a',kind='SCD',key=str(j),value=1,base=None,time='2026-11-24T00:00:00Z',device='test')
+                            e=dict(id=str(j),site='A',patient='p',visit='v',assessment='mixed-a',kind='SCD',key='s'+str(j),value='经常' if j in (3,4) else '是',base=None,time='2026-11-24T00:00:00Z',device='test')
                             record('mixed_sync',i,'sync',body=dict(site='A',events=[e]))
                         elif i==8:record('mixed_stats',i,'stats')
                         else:record('mixed_read',i,params=dict(site='A',kind='CDR'))

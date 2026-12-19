@@ -209,3 +209,12 @@ CREATE TABLE IF NOT EXISTS scale_result (
 CREATE INDEX IF NOT EXISTS scale_response_patient_idx ON scale_response (hospital_id, patient_id, assessment_date);
 CREATE INDEX IF NOT EXISTS scale_response_scale_idx ON scale_response (scale_code, assessment_date);
 CREATE INDEX IF NOT EXISTS scale_result_field_idx ON scale_result (field_code, answer_state);
+
+-- Keep ownership and monotonic revisions even after the last core answer is cleared.
+CREATE TABLE IF NOT EXISTS result_projection (
+    site TEXT NOT NULL,
+    response TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    content TEXT,
+    PRIMARY KEY (site, response)
+) STRICT;

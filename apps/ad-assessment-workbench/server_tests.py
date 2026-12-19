@@ -4,8 +4,8 @@ from contextlib import closing
 from pathlib import Path
 from server import *
 
-def event(id='v1',key='q1',value=1,base=None,**kwargs):
-    return dict(dict(id=id,site='A',patient='test-patient-100',visit='visit.1',assessment='assessment.1',kind='SCD',key=key,value=value,base=base,device='tablet.1',time='2026-11-24T06:00:00.000Z'),**kwargs)
+def event(id='v1',key='fluency',value=1,base=None,**kwargs):
+    return dict(dict(id=id,site='A',patient='test-patient-100',visit='visit.1',assessment='assessment.1',kind='MoCA-B',key=key,value=value,base=base,device='tablet.1',time='2026-11-24T06:00:00.000Z'),**kwargs)
 class ServiceTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.path=Path(self.temp.name)/'test.db';init(self.path);self.c=db(self.path);self.keys=self.path.parent/'keys'
@@ -13,9 +13,9 @@ class ServiceTests(unittest.TestCase):
     def push(self,*es):
         with self.c:return sync(self.c,{'site':es[0]['site'],'events':list(es)})
     def test_replay_quarantine_and_partial_ack(self):
-        e=event();self.push(e);out=self.push(event(value=99),event('v2','q2',0))
+        e=event();self.push(e);out=self.push(event(value=99),event('v2','pay',0))
         self.assertEqual(out['acked'],['v2']);self.assertEqual(len(out['rejected']),1);self.push(e)
-        self.assertEqual(gethead(self.c,'A',e['assessment'],'q1')['v'],'1')
+        self.assertEqual(gethead(self.c,'A',e['assessment'],'fluency')['v'],'1')
         self.assertEqual(len(pull(self.c,{'site':'A'})['events']),2)
     def test_concurrent_equal_then_descendant_and_different(self):
         self.push(event(),event('same'),event('next',value=2,base='same'),event('fork',value=3,base='v1',device='tablet.2'))
@@ -25,15 +25,15 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(r['value'],3);self.assertEqual(r['status'],'resolved');self.assertFalse(conflicts(self.c,{'site':'A'})['rows'])
     def test_signed_revision(self):
         self.push(event(),event('sign','__status','signed'));snapshot=self.c.execute('select hash from signatures').fetchone()[0]
-        self.push(event('late',value=7,base='v1'));self.assertEqual(gethead(self.c,'A','assessment.1','q1')['v'],'1')
+        self.push(event('late',value=7,base='v1'));self.assertEqual(gethead(self.c,'A','assessment.1','fluency')['v'],'1')
         row=conflicts(self.c,{'site':'A'})['rows'][0]
         resolve(self.c,dict(site='A',id=row['id'],choice='candidate',reviewer='r',reason='verified'))
         self.assertEqual(self.c.execute('select status from assessments').fetchone()[0],'draft')
-        self.assertEqual(gethead(self.c,'A','assessment.1','q1')['v'],'7')
+        self.assertEqual(gethead(self.c,'A','assessment.1','fluency')['v'],'7')
         self.assertEqual(self.c.execute('select hash from signatures').fetchone()[0],snapshot)
     def test_scope_and_visit_identity(self):
         self.push(event());self.push(event(site='B'));self.assertEqual(len(query(self.c,{'site':'B'})['rows']),1)
-        with self.assertRaises(ValueError):self.push(event('wrong','q2',2,patient='other'))
+        with self.assertRaises(ValueError):self.push(event('wrong','pay',2,patient='other'))
         self.assertEqual(len(pull(self.c,{'site':'A','cursor':1})['events']),0)
     def test_cursor_ties(self):
         for i in range(60):self.push(event(str(i),assessment='a'+str(i)))
@@ -41,8 +41,8 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual((len(x['rows']),len(y['rows'])),(50,10))
         self.assertFalse(set(r['id'] for r in x['rows'])&set(r['id'] for r in y['rows']))
     def test_exchange_consent_idempotency_tamper_revocation(self):
-        self.push(event(key='text',value='private transcript'),event('score','__score',3),event('consent','__researchConsent',True))
-        self.push(event('other','q',1,assessment='not-allowed'))
+        self.push(event(key='pay.note',value='private transcript'),event('score','__score',3),event('consent','__researchConsent',True))
+        self.push(event('other','pay',1,assessment='not-allowed'))
         grant=dict(site='A',authorized=True,assessments=['assessment.1','not-allowed']);p1=export(self.c,grant,self.keys)
         raw=crypt(self.keys,'open','A','course',p1);self.assertEqual(raw['manifest']['count'],1)
         self.assertFalse(any(v in pack(raw) for v in ('private transcript','test-patient','assessment.1','not-allowed')))
@@ -98,13 +98,13 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.c.execute('select status from assessments where id=?',('assessment.1',)).fetchone()[0],'signed')
 
     def test_signing_blocked_while_open_conflicts_exist(self):
-        self.push(event('v1','q1',1),event('v2','q1',2,base=None,device='tablet.2'))
+        self.push(event('v1','fluency',1),event('v2','fluency',2,base=None,device='tablet.2'))
         out=self.push(event('sign','__status','signed'))
         self.assertEqual(len(out['conflicts']),1)
         self.assertEqual(self.c.execute('select status from assessments where id=?',('assessment.1',)).fetchone()[0],'draft')
         rows=conflicts(self.c,{'site':'A'})['rows']
         status_row=next(r for r in rows if r['key']=='__status')
-        item_row=next(r for r in rows if r['key']=='q1')
+        item_row=next(r for r in rows if r['key']=='fluency')
         with self.assertRaises(ValueError):
             resolve(self.c,dict(site='A',id=status_row['id'],choice='candidate',reviewer='r',reason='too early'))
         resolve(self.c,dict(site='A',id=item_row['id'],choice='candidate',reviewer='r',reason='pick v2'))
@@ -120,15 +120,15 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):sync(self.c,{'site':'A','events':[event(id=f'e{i}') for i in range(1001)]})
 
     def test_export_withholds_score_and_marks_draft_when_conflict_open(self):
-        self.push(event('v1','q1',1),event('s1','__score',26),event('st1','__status','completed'),event('c1','__researchConsent',True))
-        self.push(event('v2','q1',2,base=None,device='tablet.2'))
+        self.push(event('v1','fluency',1),event('s1','__score',26),event('st1','__status','completed'),event('c1','__researchConsent',True))
+        self.push(event('v2','fluency',2,base=None,device='tablet.2'))
         pkg=export(self.c,dict(site='A',authorized=True),self.keys)
         row=json.loads(crypt(self.keys,'open','A','course',pkg)['ndjson'])
         self.assertEqual(row['status'],'draft')
         self.assertIsNone(row['score'])
 
     def test_audit_trail_and_signature_tamper_detection(self):
-        self.push(event('e1','q1',1),event('e2','q1',2,base=None,device='tablet.2'))
+        self.push(event('e1','fluency',1),event('e2','fluency',2,base=None,device='tablet.2'))
         c_row=conflicts(self.c,{'site':'A'})['rows'][0]
         resolve(self.c,dict(site='A',id=c_row['id'],choice='candidate',reviewer='审校员A',reason='核对原卷'))
         self.push(event('e3','__score',24),event('e4','__status','signed'))
@@ -153,7 +153,7 @@ class ServiceTests(unittest.TestCase):
             t=threading.Thread(target=srv.serve_forever,daemon=True);t.start()
             try:
                 url='http://127.0.0.1:'+str(srv.server_port)
-                b=pack({'site':'A','events':[event('e1','q1',1),event('e2','__status','signed')]}).encode()
+                b=pack({'site':'A','events':[event('e1','fluency',1),event('e2','__status','signed')]}).encode()
                 urllib.request.urlopen(urllib.request.Request(url+'/api/sync',data=b,headers={'Content-Type':'application/json'})).close()
                 with urllib.request.urlopen(url+'/api/audit?site=A&assessment=assessment.1') as res:
                     data=json.load(res)

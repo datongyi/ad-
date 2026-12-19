@@ -7,6 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import shared_dataset as shared
+from result_adapters import validate_answer
+from result_projection import project, rebuild
 
 ROOT = Path(__file__).resolve().parent
 UNIFIED_SCHEMA = ROOT.parent.parent / 'docs' / 'database' / 'sql' / 'schema.sql'
@@ -26,6 +28,7 @@ def projectof(x):
     p=x.get('project','course');require(p=='course','仅支持 course 课程项目');return p
 def db(path):
     c=sqlite3.connect(path,timeout=15);c.row_factory=sqlite3.Row
+    c.execute('PRAGMA foreign_keys=ON')
     return c
 def init(path):
     Path(path).parent.mkdir(parents=True,exist_ok=True)
@@ -60,6 +63,15 @@ def validate(e,s):
     require(e.get('site')==s and e.get('kind') in KINDS,'院区或量表类型不匹配')
     require('value' in e and 'base' in e and (e['base'] is None or string(e['base'])),'缺少作答或基线版本')
     k,v=e['key'],e['value']
+    require(len(e['assessment'])<=128 and e['assessment']==e['assessment'].strip()
+            and not e['assessment'].startswith('interview-') and e['assessment'].isprintable(),'无效答卷标识')
+    if k=='@assessment':
+        require(isinstance(v,dict) and isinstance(v.get('patient'),dict) and isinstance(v.get('assessment'),dict),'建档信息无效')
+        person,record=v['patient'],v['assessment']
+        require(person.get('id')==e['patient'] and record.get('id')==e['assessment']
+                and all(record.get(f)==e[f] for f in ('patient','visit','kind'))
+                and all(item.get('site',s)==s for item in (person,record)),'建档信息与事件不符')
+        require(record.get('created') is None or string(record['created']),'评估时间无效')
     if k=='__score':require(v is None or type(v) in (int,float) and math.isfinite(v),'分数必须为有限数值或空值')
     if k=='__status':require(v in STATES,'状态无效')
     if k=='__researchConsent':require(isinstance(v,bool),'研究授权必须为布尔值')
@@ -83,6 +95,7 @@ def apply(c,e):
 def sync(c,x):
     s=siteof(x);es=x.get('events');require(isinstance(es,list) and len(es)<=1000,'每批最多 1000 条')
     out={'acked':[],'conflicts':[],'rejected':[]}
+    changed=set()
     for e in es:
         validate(e,s);a,k=e['assessment'],e['key'];h=digest(e)
         prior=c.execute('select * from events where site=? and id=?',(s,e['id'])).fetchone()
@@ -91,6 +104,7 @@ def sync(c,x):
             c.execute('insert or ignore into rejected values(?,?,?,?,?)',(s,e['id'],h,pack(e),reason))
             out['rejected'].append({'id':e['id'],'reason':reason});continue
         if not prior:
+            validate_answer(e['kind'],k,e['value'])
             c.execute('insert or ignore into assessments(site,id,patient,visit,kind,at) values(?,?,?,?,?,?)',(s,a,e['patient'],e['visit'],e['kind'],e['time']))
             meta=c.execute('select * from assessments where site=? and id=?',(s,a)).fetchone()
             require(all(e[f]==meta[f] for f in ('kind','patient','visit')),'同一评估的患者、访视或量表不一致')
@@ -101,12 +115,16 @@ def sync(c,x):
             state='apply' if hid==base and meta['status']!='signed' else 'same' if head and head['v']==pack(e['value']) else 'conflict'
             if k=='__status' and e['value'] in ('signed','completed') and c.execute('select 1 from conflicts where site=? and assessment=? and closed is null',(s,a)).fetchone():state='conflict'
             persist(c,e,state,hid if state=='same' else e['id'])
-            if state=='apply':apply(c,e)
+            if state=='apply':
+                apply(c,e)
+                changed.add(a)
             elif state=='conflict':
                 c.execute('insert into conflicts(id,site,assessment,k,candidate) values(?,?,?,?,?)',(uid(),s,a,k,e['id']))
         out['acked'].append(e['id'])
         row=c.execute('select id from conflicts where site=? and candidate=? and closed is null',(s,e['id'])).fetchone()
         if row:out['conflicts'].append({'id':row[0],'candidate':e['id'],'assessment':a,'key':k})
+    for a in sorted(changed):
+        project(c,s,a)
     return out
 def conflicts(c,x):
     s=siteof(x);rows=[]
@@ -123,7 +141,7 @@ def resolve(c,x):
     e.update(id=uid(),base=old,device='review:'+x['reviewer'],time=now(),reviewer=x['reviewer'],reason=x['reason'],candidate=row['candidate'])
     if x['choice']=='head':e['value']=json.loads(head['v']) if head else None
     # Keeping a signed projection does not open a revision; accepting a change does.
-    preserve=x['choice']=='head' and not head
+    preserve=x['choice']=='head'
     if e['key']=='__status' and e['value'] in ('signed','completed'):
         require(not c.execute('select 1 from conflicts where site=? and assessment=? and closed is null and id<>?',(s,e['assessment'],row['id'])).fetchone(),'请先处理该评估的其他分歧')
     if x['choice']=='candidate' and e['key']!='__status':
@@ -132,7 +150,10 @@ def resolve(c,x):
             oldstatus=gethead(c,s,e['assessment'],'__status');rev={**e,'id':uid(),'key':'__status','value':'draft','base':oldstatus['id'] if oldstatus else None}
             persist(c,rev,'resolved',rev['id']);apply(c,rev)
     seq=persist(c,e,'same' if preserve else 'resolved',old if preserve else e['id'])
-    if not preserve:apply(c,e)
+    if not preserve:
+        validate_answer(e['kind'],e['key'],e['value'])
+        apply(c,e)
+        project(c,s,e['assessment'])
     c.execute('update conflicts set closed=?,reviewer=?,reason=? where id=?',(e['id'],x['reviewer'],x['reason'],row['id']))
     return {**e,'status':'same' if preserve else 'resolved','cursor':seq}
 def pull(c,x):
@@ -297,7 +318,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):self.run_request(False)
     def do_POST(self):self.run_request(True)
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8765);parser.add_argument('--db',default=str(ROOT/'data'/'demo.sqlite3'));args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8765);parser.add_argument('--db',default=str(ROOT/'data'/'demo.sqlite3'))
+    parser.add_argument('--rebuild-results',action='store_true',help='Rebuild unified results from accepted clinical heads and exit')
+    args=parser.parse_args()
+    if args.rebuild_results:
+        if not Path(args.db).is_file():parser.error('Existing workbench database required')
+        init(args.db)
+        with closing(db(args.db)) as c, c:
+            c.execute('BEGIN IMMEDIATE')
+            count=rebuild(c)
+        print(f'Rebuilt unified results for {count} assessments')
+        return
     with Server(('127.0.0.1',args.port),args.db) as server:
         print(f'http://127.0.0.1:{server.server_port}/',flush=True)
         try:server.serve_forever()

@@ -24,12 +24,12 @@ def run(base):
         a.evaluate("""async()=>{await Store.addPatient('A',{id:'p1',code:'DEMO-1',education:'大学'});
           await Store.addPatient('B',{id:'p2',code:'DEMO-1'});
           await Store.addAssessment('A',{id:'a1',patient:'p1',visit:'v1',kind:'MoCA-B'});
-          await Store.save('A','a1','free',3);await Store.save('A','a1','cue',1);}""")
+          await Store.save('A','a1','fluency',3);await Store.save('A','a1','pay',1);}""")
         ctx.set_offline(True)
         a.close()
         a=ctx.new_page();a.goto(base+"/")
         a.wait_for_function("typeof Store==='object'")
-        data=a.evaluate("Store.load('A')");assert data['answers']['a1']['free']==3 and data['pending']==3
+        data=a.evaluate("Store.load('A')");assert data['answers']['a1']['fluency']==3 and data['pending']==3
         a.goto(base+"/patient.html?s=assets/s01.png");a.wait_for_function("document.querySelector('img').naturalWidth>0")
         assert a.locator("#guide").is_visible()
         assert not a.locator("#draw-note").is_visible()
@@ -64,13 +64,13 @@ def run(base):
         ctx.set_offline(False)
         ack=a.evaluate("Store.sync('A')");assert len(ack['acked'])==3 and ack['pending']==0,ack
         ctx2,b=device()
-        b.evaluate("Store.sync('A')");assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.free)()")==3
-        b.evaluate("Store.save('A','a1','free',4)");a.evaluate("Store.save('A','a1','free',2)")
+        b.evaluate("Store.sync('A')");assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.fluency)()")==3
+        b.evaluate("Store.save('A','a1','fluency',4)");a.evaluate("Store.save('A','a1','fluency',2)")
         a.evaluate("Store.sync('A')");ack=b.evaluate("Store.sync('A')")
         assert len(ack['conflicts'])==1 and ack['pending']==0,ack
-        assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.free)()")==2
+        assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.fluency)()")==2
         b.evaluate("""async()=>{const r=await(await fetch('/api/conflicts?site=A')).json();await fetch('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({site:'A',id:r.rows[0].id,choice:'candidate',reviewer:'模拟复核',reason:'核对记录'})});await Store.sync('A');}""")
-        assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.free)()")==4
+        assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.fluency)()")==4
         assert b.evaluate("(async()=>(await Store.listMedia('A','a1')).length)()")==0
         ctx3,c=device();c.evaluate("s=>Store.restore('A',new Blob([s]))",backup)
         assert c.evaluate("(async()=>(await Store.listMedia('A','a1')).length)()")==4
@@ -79,7 +79,7 @@ def run(base):
         except Exception as err:assert '已有数据' in str(err)
         else:raise AssertionError("non-empty restore must fail")
         ack=c.evaluate("Store.sync('A')");assert ack['pending']==0
-        assert c.evaluate("(async()=>(await Store.load('A')).answers.a1.free)()")==4
+        assert c.evaluate("(async()=>(await Store.load('A')).answers.a1.fluency)()")==4
         assert c.evaluate("async()=>(await (await fetch('/api/query?site=A')).json()).rows.length")==1
         c.evaluate("Store.save('A','a1','__status','signed')")
         try:c.evaluate("Store.putMedia('A','a1',{type:'trace',paths:[]})")
