@@ -12,6 +12,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 
 浏览器打开工作台首页，点击 **“3 分钟快速验收”**，依次体验医患双屏、分值溯源、断网容灾、冲突裁决、共享数据导入导出和打印临床报告。路线使用模拟患者与模拟证据；断网场景需按页面提示在浏览器开发者工具中切换 Offline。也可跳过浏览器自动打开：`.\scripts\start.ps1 -NoBrowser`。
 
+**分角色验收**可在仓库根目录运行 `python -B apps/ad-assessment-workbench/server.py --port 8766`。从本机终端获取本次启动的临时登录码，用 `clinician-A` 提交、退出后换 `reviewer-A` 签核，再换 `researcher` 查看统计。快速启动脚本显式启用 `--demo`，自动登录仅限该演示服务。两种模式默认分库。详见[会话、权限与审计](docs/database/03_接口契约清单.md)和[统一结果、重建及验收](docs/database/01-数据库与架构总览.md)。
+
 ## 工程证据
 
 - 六份原件共 90 个 PDF 物理页，页码、题号、素材摘要和计分规则可回溯到审计稿及逐页来源材料。
@@ -27,7 +29,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 | 入口 | 内容 |
 |---|---|
 | [工作台](apps/ad-assessment-workbench/README.md) | 启动、操作路线、存储说明 |
-| [数据库与架构总览](docs/database/01-数据库与架构总览.md) | 15 张表结构、Mermaid ER 图、状态机、可执行 SQL（`docs/database/sql/`）与接口契约 |
+| [数据库与架构总览](docs/database/01-数据库与架构总览.md) | 17 张表结构、Mermaid ER 图、状态机、可执行 SQL（`docs/database/sql/`）与接口契约 |
 | [量表字段总表](scales/field-dictionary.csv) | 四类量表全部 225 个已实现字段、原卷页码、条件门控、计分角色与疑点映射 |
 | [需求与架构审计](docs/requirements/00_量表审计与产品架构.md) | 来源范围、系统边界和逐页证据入口 |
 | [数据字典](docs/requirements/数据字典.md) | 核心实体、状态和字段语义 |

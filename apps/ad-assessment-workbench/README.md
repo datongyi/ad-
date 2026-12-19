@@ -1,6 +1,6 @@
 # 知衡 · AD 评估工作台
 
-在 Windows 上双击 **启动工作台.cmd**，等窗口显示服务地址，在 Chrome 或 Edge 打开 http://127.0.0.1:8765/ 。也可以在本目录执行 `python -B server.py`。需要 Python 3.10+ 和 Windows PowerShell。无需安装数据库或前端依赖。停止服务按 Ctrl+C；下次继续使用同一浏览器和地址。
+在 Windows 上双击 **启动工作台.cmd**，等窗口显示服务地址，在 Chrome 或 Edge 打开 http://127.0.0.1:8765/ 。等效命令为 `python -B server.py --demo`。分角色登录时改用 `python -B server.py --port 8766`，按终端显示的临时登录码进入，操作步骤见[服务说明](服务说明.md)。需要 Python 3.10+ 和 Windows PowerShell。无需安装数据库或前端依赖。停止服务按 Ctrl+C；下次继续使用同一浏览器和地址。
 
 ## 第一次演示
 
@@ -23,4 +23,4 @@
 
 开发复跑：`node clinical-tests.cjs`、`python -B server_tests.py`、`python -B offline-tests.py`、`python -B browser_test.py`、`python -B bench.py`。浏览器测试使用本机 Playwright 与 Chrome/Edge；测试在临时数据库执行。基准脚本重写基准结果目录中的报告。
 
-**数据分别保存在哪里？** 未传作答与全部原始附件在该浏览器的 IndexedDB。院内收据、答案事件、分歧、签署快照与研究投影在 data/demo.sqlite3。课程交换密钥由服务创建；跨院研究包与“备份本院到本机”用途不同，后者含原始材料，只在本机安全保存，恢复要选同一院区的空浏览器配置。首次未缓存的设备不能从断网状态启动。服务仅监听回环地址，课程模式不提供医院身份认证。
+**数据分别保存在哪里？** 未传作答与全部原始附件在该浏览器的 IndexedDB。院内收据、答案事件、分歧、签署快照与研究投影在演示库 `data/demo.sqlite3` 或账号库 `data/accounts/workbench.sqlite3`。课程交换密钥由服务创建；跨院研究包与“备份本院到本机”用途不同，后者含原始材料，只在本机安全保存，恢复要选同一院区的空浏览器配置。首次未缓存的设备不能从断网状态启动。服务仅监听回环地址，课程模式不提供医院身份认证。
