@@ -1,5 +1,6 @@
 """Real HTTP/read-projection benchmark. Run python -B bench.py, no external packages."""
 from server import Server,ROOT,db,init,query_sql,pack
+from local_client import LocalClient
 import csv,os,platform,sys,sqlite3,threading,time,tempfile,json,http.client,ctypes,math
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -29,10 +30,11 @@ def run():
                 sql,p=query_sql(dict(site='A',**x));plans[k]=[r[3] for r in c.execute('explain query plan '+sql,p)]
         with Server(('127.0.0.1',0),path) as srv:
             t=threading.Thread(target=srv.serve_forever,daemon=True);t.start()
+            headers=LocalClient(srv,'admin').headers
             def record(name,i,route='query',params=None,body=None):
                 client=http.client.HTTPConnection('127.0.0.1',srv.server_port,timeout=20);b=pack(body).encode() if body else None;n=time.perf_counter_ns();code=0;res={}
                 try:
-                    client.request('POST' if b else 'GET','/api/'+route+'?'+urlencode(params or {}),body=b,headers={'Content-Type':'application/json'})
+                    client.request('POST' if b else 'GET','/api/'+route+'?'+urlencode(params or {}),body=b,headers=headers)
                     r=client.getresponse();code=r.status;res=json.loads(r.read())
                 except OSError:pass
                 finally:ms=round((time.perf_counter_ns()-n)/1e6,3);client.close()

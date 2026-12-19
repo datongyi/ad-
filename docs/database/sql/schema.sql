@@ -1,6 +1,6 @@
 -- AD 认知评估工作台 SQLite 建库脚本
--- 适用版本：SQLite 3.35+（WAL 模式）
--- 共 15 张表：院内临床与溯源 6 张、跨院研究交换 5 张、共享数据集 2 张、公共统一结果 2 张。
+-- 需要支持 STRICT、JSON 的 SQLite（WAL 模式）
+-- 共 17 张表，含院内临床与溯源 6 张、跨院研究交换 5 张、共享数据集 2 张、公共统一结果 2 张、投影与审计 2 张。
 
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -217,4 +217,15 @@ CREATE TABLE IF NOT EXISTS result_projection (
     revision INTEGER NOT NULL,
     content TEXT,
     PRIMARY KEY (site, response)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS access_audit (
+    seq INTEGER PRIMARY KEY,
+    at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actor TEXT,
+    role TEXT,
+    site TEXT,
+    action TEXT NOT NULL,
+    status INTEGER NOT NULL,
+    target TEXT
 ) STRICT;

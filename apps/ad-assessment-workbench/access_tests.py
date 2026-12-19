@@ -1,0 +1,132 @@
+"""Exercise the same HTTP entry point used by the browser against a private DB."""
+from contextlib import closing
+from dataclasses import replace
+import json
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from urllib.error import HTTPError
+
+from local_client import LocalClient
+from server import Server, db
+from server_tests import event
+from result_checks import verify_database
+
+
+class AccessTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.server = Server(('127.0.0.1', 0), Path(tmp.name) / 'http.sqlite3')
+        self.addCleanup(self.server.server_close)
+        thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(self.server.shutdown)
+
+    def denied(self, status, client, path, body=None, headers=None):
+        with self.assertRaises(HTTPError) as caught:
+            client.request('/api/' + path, body, headers)
+        with caught.exception as error:
+            self.assertEqual(error.code, status)
+            self.assertIn('error', json.load(error))
+
+    def test_session_login_logout_rotation_and_expiry(self):
+        client = LocalClient(self.server)
+        self.denied(401, client, 'query?site=A')
+        self.denied(401, client, 'sync', {'site': 'A', 'events': []})
+        with client.open('/api/session') as res:
+            self.assertIn('HttpOnly', res.getheader('Set-Cookie'))
+            self.assertIn('SameSite=Strict', res.getheader('Set-Cookie'))
+        info = client.request('/api/session')
+        self.assertIsNone(info['account'])
+        self.assertFalse(info['demo'])
+        self.denied(401, client, 'login', {'account': 'demo'})
+        self.denied(401, client, 'login', {'account': 'admin', 'code': 'invalid'})
+        self.denied(403, client, 'login', {'account': 'admin'}, {**client.headers, 'X-CSRF-Token': ''})
+        anon = client.headers.copy()
+        client.login(self.server, 'clinician-A')
+        self.assertNotEqual(anon['Cookie'], client.headers['Cookie'])
+        self.assertNotEqual(anon['X-CSRF-Token'], client.headers['X-CSRF-Token'])
+        old = client.headers.copy()
+        client.request('/api/logout', {})
+        self.denied(401, client, 'query?site=A', headers=old)
+        client.login(self.server, 'reviewer-A')
+        sessions = self.server.sessions.sessions
+        sid = client.headers['Cookie'].partition('=')[2]
+        sessions[sid] = replace(sessions[sid], expires=0)
+        self.denied(401, client, 'audit?site=A&assessment=a')
+
+    def test_csrf_and_audit_are_enforced_before_any_write(self):
+        client = LocalClient(self.server, 'admin')
+        missing = client.headers.copy()
+        del missing['X-CSRF-Token']
+        for path in ('logout', 'sync', 'resolve', 'withdraw', 'export', 'import',
+                     'shared-dataset/import', 'sandbox/seed'):
+            self.denied(403, client, path, {}, missing)
+        for extra in ({'X-CSRF-Token': 'wrong'}, {'Origin': 'http://example.invalid'}):
+            self.denied(403, client, 'sandbox/seed', {}, {**client.headers, **extra})
+        other = LocalClient(self.server, 'admin')
+        self.denied(403, client, 'sandbox/seed', {}, {**client.headers, 'X-CSRF-Token': other.headers['X-CSRF-Token']})
+        with closing(db(self.server.path)) as c:
+            self.assertEqual(c.execute('select count(*) from events').fetchone()[0], 0)
+            self.assertEqual(c.execute('select count(*) from access_audit where status=403').fetchone()[0], 11)
+        client.request('/api/sandbox/seed', {})
+        client.request('/api/logout', {})
+        with closing(db(self.server.path)) as c:
+            logs = [tuple(row) for row in c.execute('select actor,action,status,target from access_audit')]
+            self.assertIn(('admin', 'sandbox/seed', 200, None), logs)
+            self.assertIn(('admin', 'logout', 200, None), logs)
+            self.assertNotIn(other.headers['X-CSRF-Token'], str(logs))
+            self.assertNotIn(self.server.sessions.accounts['admin'][1], str(logs))
+
+    def test_roles_sites_reports_and_atomic_batch_denial(self):
+        doctor = LocalClient(self.server, 'clinician-A')
+        reviewer = LocalClient(self.server, 'reviewer-A')
+        researcher = LocalClient(self.server, 'researcher')
+        self.assertEqual(researcher.request('/api/stats')['rows'], [])
+        for path in ('query?site=A', 'pull?site=A', 'audit?site=A', 'reports/assessment?site_id=A',
+                     'conflicts?site=A', 'shared-dataset/export', 'shared-dataset/imports'):
+            self.denied(403, researcher, path)
+        for path in ('sync', 'resolve', 'withdraw', 'export', 'sandbox/seed', 'shared-dataset/import'):
+            self.denied(403, researcher, path, {'role': 'admin', 'site': 'A'})
+        self.denied(403, doctor, 'query?site=B')
+        self.denied(403, doctor, 'reports/assessment?site_id=B&assessment_id=a')
+        self.denied(403, doctor, 'sync', {'site': 'A', 'events': [event(site='B')]})
+        self.denied(403, doctor, 'resolve', {'site': 'A', 'reviewer': 'admin'})
+        self.denied(403, doctor, 'sync', {'site': 'A', 'events': [event(), event('e2', '__status', 'signed')]})
+        self.denied(403, reviewer, 'sync', {'site': 'A', 'events': [event()]})
+        self.denied(403, reviewer, 'sync', {'site': 'A', 'events': [event('s', '__status', 'signed')]})
+        self.assertEqual(doctor.request('/api/query')['rows'], [])
+
+    def test_authenticated_entry_review_resolution_export_and_original_sql(self):
+        doctor = LocalClient(self.server, 'clinician-A')
+        reviewer = LocalClient(self.server, 'reviewer-A')
+        profile = {'patient': {'id': 'test-patient-100'}, 'assessment': {
+            'patient': 'test-patient-100', 'id': 'assessment.1', 'visit': 'visit.1',
+            'kind': 'MoCA-B', 'researchConsent': True}}
+        def send(client, *events):
+            return client.request('/api/sync', {'site': 'A', 'events': events})
+        send(doctor, event('meta', '@assessment', profile), event('one', 'exec', '完全按顺序'))
+        send(doctor, event('two', 'exec', '未完全按顺序', device='tablet.2'))
+        conflict = reviewer.request('/api/conflicts?site=A')['rows'][0]
+        reviewer.request('/api/resolve', {'site': 'A', 'id': conflict['id'], 'choice': 'candidate',
+                         'expectedHead': 'one', 'reason': 'checked', 'reviewer': 'forged'})
+        send(doctor, event('rating', '__score', 22), event('done', '__status', 'completed'))
+        send(reviewer, event('review', '__review', {'by': 'forged'}),
+             event('sign', '__status', 'signed', base='done'))
+        report = reviewer.request('/api/audit?site=A&assessment=assessment.1')
+        self.assertEqual(report['conflicts'][0]['reviewer'], 'reviewer-A')
+        self.assertEqual(report['events'][-2]['value']['by'], 'reviewer-A')
+        self.assertTrue(report['summary']['all_signatures_verified'])
+        self.assertEqual(doctor.request('/api/export', {'site': 'A', 'authorized': True})['format'], 'ad-exchange/1')
+        with closing(db(self.server.path)) as c:
+            self.assertEqual(c.execute("SELECT value FROM scale_result WHERE field_code='executive_score'").fetchone()[0], '0')
+            self.assertEqual(c.execute("SELECT actor FROM access_audit WHERE action='export'").fetchone()[0], 'clinician-A')
+            self.assertEqual(c.execute("SELECT actor FROM access_audit WHERE action='sync' AND target LIKE '%sign%'").fetchone()[0], 'reviewer-A')
+        verify_database(self.server.path)
+
+
+if __name__ == '__main__':
+    unittest.main()

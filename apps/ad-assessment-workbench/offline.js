@@ -15,7 +15,9 @@ async function trans(ns,mode,fn){
 }
 function init(){
   if(!opening)opening=new Promise((ok,no)=>{
-    const r=indexedDB.open('ad-course-terminal-v1',1);
+    const user=window.ADSession?.user;
+    const scope=user && !user.demo ? '-'+user.account : '';
+    const r=indexedDB.open('ad-course-terminal-v1'+scope,1);
     r.onupgradeneeded=()=>{const d=r.result;
       for(const n of names){
         const opts=n==='queue'?{keyPath:'seq',autoIncrement:true}:n==='meta'?{keyPath:'id'}:n==='heads'?{keyPath:['site','assessment','key']}:{keyPath:['site','id']};
@@ -72,7 +74,7 @@ async function save(site,assessment,key,value){
   });
 }
 async function json(url,body){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);
-  try{const res=await fetch(url,{cache:'no-store',signal:controller.signal,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});if(!res.ok)throw Error('院内同步失败：'+res.status+' '+(await res.text()).slice(0,140));return await res.json();}finally{clearTimeout(timeout);}
+  try{const res=await ADSession.request(url,{cache:'no-store',signal:controller.signal,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});if(!res.ok)throw Error('院内同步失败：'+res.status+' '+(await res.text()).slice(0,140));return await res.json();}finally{clearTimeout(timeout);}
 }
 async function absorb(site,packet){
   if(!Array.isArray(packet.events)||!Number.isInteger(packet.next))throw Error('服务器游标格式错误。');

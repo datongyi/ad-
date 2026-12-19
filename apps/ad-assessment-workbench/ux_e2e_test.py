@@ -18,7 +18,7 @@ def run():
     assert MESSY_CSV.is_file(), f"Missing dataset fixture: {MESSY_CSV}"
     with TemporaryDirectory(prefix="ad-ux-e2e-") as tmp:
         db_path = Path(tmp) / "ux-e2e.sqlite3"
-        with Server(("127.0.0.1", 0), db_path) as server, sync_playwright() as pw:
+        with Server(("127.0.0.1", 0), db_path, demo=True) as server, sync_playwright() as pw:
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
             base = f"http://127.0.0.1:{server.server_port}"

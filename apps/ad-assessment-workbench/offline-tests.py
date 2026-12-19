@@ -14,6 +14,8 @@ def run(base):
             ctx=browser.new_context()
             page=ctx.new_page()
             page.goto(base+"/patient.html")
+            page.add_script_tag(url="/session.js")
+            page.evaluate("ADSession.connect()")
             page.add_script_tag(url="/offline.js")
             page.add_script_tag(url="/media.js")
             page.evaluate("Store.init()")
@@ -62,6 +64,8 @@ def run(base):
         backup=a.evaluate("async()=>(await Store.backup('A',false)).text()")
         assert a.evaluate("(async()=>(await Store.load('A')).pending)()")==3
         ctx.set_offline(False)
+        a.add_script_tag(url="/session.js")
+        a.evaluate("ADSession.connect()")
         ack=a.evaluate("Store.sync('A')");assert len(ack['acked'])==3 and ack['pending']==0,ack
         ctx2,b=device()
         b.evaluate("Store.sync('A')");assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.fluency)()")==3
@@ -69,7 +73,7 @@ def run(base):
         a.evaluate("Store.sync('A')");ack=b.evaluate("Store.sync('A')")
         assert len(ack['conflicts'])==1 and ack['pending']==0,ack
         assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.fluency)()")==2
-        b.evaluate("""async()=>{const r=await(await fetch('/api/conflicts?site=A')).json();await fetch('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({site:'A',id:r.rows[0].id,choice:'candidate',reviewer:'模拟复核',reason:'核对记录'})});await Store.sync('A');}""")
+        b.evaluate("""async()=>{const r=await(await fetch('/api/conflicts?site=A')).json();await ADSession.request('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({site:'A',id:r.rows[0].id,choice:'candidate',reviewer:'模拟复核',reason:'核对记录'})});await Store.sync('A');}""")
         assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.fluency)()")==4
         assert b.evaluate("(async()=>(await Store.listMedia('A','a1')).length)()")==0
         ctx3,c=device();c.evaluate("s=>Store.restore('A',new Blob([s]))",backup)
@@ -90,7 +94,7 @@ def run(base):
 
 if __name__=="__main__":
     with TemporaryDirectory() as tmp:
-        with Server(('127.0.0.1',0),Path(tmp)/'demo.db') as server:
+        with Server(('127.0.0.1',0),Path(tmp)/'demo.db',demo=True) as server:
             thread=Thread(target=server.serve_forever,daemon=True);thread.start()
             try:run('http://127.0.0.1:'+str(server.server_port))
             finally:server.shutdown();thread.join()

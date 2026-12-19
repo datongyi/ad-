@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import shared_dataset as shared
+import access
 from result_adapters import validate_answer
 from result_projection import project, rebuild
 
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 UNIFIED_SCHEMA = ROOT.parent.parent / 'docs' / 'database' / 'sql' / 'schema.sql'
 KINDS = ('SCD','MoCA-B','CDR','ADAS')
 STATES = ('draft','completed','signed')
-WEB = {'index.html','style.css','app.js','exchange.js','clinical.js','offline.js','media.js','patient.html','sw.js','ux_enhancements.js','ux_enhancements.css'}
+WEB = {'index.html','style.css','app.js','session.js','exchange.js','clinical.js','offline.js','media.js','patient.html','sw.js','ux_enhancements.js','ux_enhancements.css'}
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
 def pack(o): return json.dumps(o, ensure_ascii=False, sort_keys=True, separators=(',',':'),allow_nan=False)
 def digest(o): return hashlib.sha256(pack(o).encode()).hexdigest()
@@ -261,13 +262,17 @@ def audit(c,x):
 class Server(ThreadingHTTPServer):
     request_queue_size=64
     daemon_threads=True
-    def __init__(self,addr,path):
+    def __init__(self,addr,path,*,demo=False):
+        self.sessions=access.Sessions(demo)
         self.path=Path(path).resolve();init(self.path);super().__init__(addr,Handler)
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
-    def send(self,code,data,mime='application/json; charset=utf-8'):
+    def send(self,code,data,mime='application/json; charset=utf-8',session=None):
         if not isinstance(data,bytes):data=pack(data).encode()
-        self.send_response(code);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(data)));self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
+        self.send_response(code)
+        if session:
+            self.send_header('Set-Cookie',f'ad_session_{self.server.server_port}={session.sid}; Path=/api/; HttpOnly; SameSite=Strict')
+        self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(data)));self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
     def handle_request(self,post):
         u=urlsplit(self.path);route=unquote(u.path)
         host=self.headers.get('Host','');allowed={f'{h}:{self.server.server_port}' for h in ('127.0.0.1','localhost')}
@@ -279,14 +284,20 @@ class Handler(BaseHTTPRequestHandler):
             source=name in ('sources/index.html','sources/pages.json','sources/assets.json') or re.fullmatch(r'sources/pages/F[1-6]-[0-9]{2}\.webp',name)
             if not ((name in WEB or asset or source) and p.resolve().is_relative_to(ROOT) and '..' not in p.parts and p.is_file()):return self.send(404,{'error':'文件不存在'})
             return self.send(200,p.read_bytes(),mimetypes.guess_type(name)[0] or 'application/octet-stream')
+        sessions=self.server.sessions
+        action=route[5:]
+        if not post and action=='session':
+            session=sessions.lookup(self.headers,self.server.server_port) or sessions.rotate()
+            return self.send(200,sessions.describe(session),session=session)
+        if not post and action=='health':
+            return self.send(200,{'ok':True})
         if post:
-            origin=self.headers.get('Origin');require(origin is None or origin=='http://'+host,'请求来源不符')
             require(self.headers.get_content_type()=='application/json','需要 JSON 请求')
             n=int(self.headers.get('Content-Length',0));require(0<n<=32*1024*1024,'请求长度无效')
             x=json.loads(self.rfile.read(n));require(isinstance(x,dict),'需要对象')
             actions={'sync':sync,'resolve':resolve,'withdraw':withdraw,'export':lambda c,x:export(c,x,self.server.path.parent/'keys'),'import':lambda c,x:ingest(c,x,self.server.path.parent/'keys')}
         else:
-            x={k:v[-1] for k,v in parse_qs(u.query).items()};actions={'query':query,'pull':pull,'conflicts':conflicts,'stats':stats,'audit':audit,'health':lambda c,x:{'ok':True}}
+            x={k:v[-1] for k,v in parse_qs(u.query).items()};actions={'query':query,'pull':pull,'conflicts':conflicts,'stats':stats,'audit':audit}
         if route=='/api/shared-dataset/import' and post:
             fn=lambda c,x:shared.import_data(c,x.get('content'),x.get('format'),str(x.get('dry_run','false')).lower()=='true' or x.get('dry_run') is True,x.get('source_group'))
         elif route=='/api/shared-dataset/export' and not post:
@@ -305,11 +316,30 @@ class Handler(BaseHTTPRequestHandler):
             fn=lambda c,x:shared.seed(c,sync)
         else:
             fn=actions.get(route[5:])
-        if not fn:return self.send(404,{'error':'接口不存在'})
+        if not fn and not (post and action in ('login','logout')):
+            return self.send(404,{'error':'接口不存在'})
+        status,cookie=200,None
         with closing(db(self.server.path)) as c, c:
-            if post:c.execute('BEGIN IMMEDIATE')
-            result=fn(c,x)
-        self.send(200,result)
+            sensitive=post or action in access.SENSITIVE_READS
+            if sensitive:c.execute('BEGIN IMMEDIATE')
+            session=sessions.lookup(self.headers,self.server.server_port)
+            try:
+                access.authorize(session,action,x,self.headers,host,post)
+                if action=='sync':
+                    access.authorize_events(c,session.account,x)
+                if action=='login':
+                    session=cookie=sessions.login(session,x)
+                    result=sessions.describe(session)
+                elif action=='logout':
+                    cookie=sessions.rotate(session)
+                    result=sessions.describe(cookie)
+                else:
+                    result=fn(c,x)
+            except access.Denied as e:
+                status,result=e.status,{'error':str(e)}
+            if sensitive or status!=200:
+                access.log(c,session,action,status,x)
+        self.send(status,result,session=cookie)
     def run_request(self,post):
         try:self.handle_request(post)
         except (ValueError,KeyError,TypeError,UnicodeError) as e:self.send(400,{'error':str(e)})
@@ -318,9 +348,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):self.run_request(False)
     def do_POST(self):self.run_request(True)
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8765);parser.add_argument('--db',default=str(ROOT/'data'/'demo.sqlite3'))
+    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8765);parser.add_argument('--db')
+    parser.add_argument('--demo',action='store_true',help='Allow one-click login for local synthetic cases')
     parser.add_argument('--rebuild-results',action='store_true',help='Rebuild unified results from accepted clinical heads and exit')
     args=parser.parse_args()
+    args.db=args.db or str(ROOT/'data'/('demo.sqlite3' if args.demo else 'accounts/workbench.sqlite3'))
     if args.rebuild_results:
         if not Path(args.db).is_file():parser.error('Existing workbench database required')
         init(args.db)
@@ -329,8 +361,12 @@ def main():
             count=rebuild(c)
         print(f'Rebuilt unified results for {count} assessments')
         return
-    with Server(('127.0.0.1',args.port),args.db) as server:
+    with Server(('127.0.0.1',args.port),args.db,demo=args.demo) as server:
         print(f'http://127.0.0.1:{server.server_port}/',flush=True)
+        if not args.demo:
+            print('Local course accounts and temporary login codes (valid until shutdown):')
+            for name,(_,code) in server.sessions.accounts.items():
+                print(name,code,flush=True)
         try:server.serve_forever()
         except KeyboardInterrupt:pass
 if __name__=='__main__':main()

@@ -4,7 +4,7 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const el=(tag,text,parent)=>{const node=document.createElement(tag);if(text!==undefined&&text!==null)node.textContent=text;if(parent)parent.append(node);return node;};
 const button=(label,fn,parent,cls='')=>{const b=el('button',label,parent);b.type='button';if(cls)b.className=cls;b.onclick=fn;return b;};
 const apiUrl=(base,path)=>String(base||'').replace(/\/$/,'')+'/'+path.replace(/^\//,'');
-const request=async(url,options)=>{const res=await fetch(url,options);let data;try{data=await res.json();}catch{data={error:res.statusText};}if(!res.ok)throw Error(data.error||('服务返回 '+res.status));return data;};
+const request=async(url,options)=>{const res=await ADSession.request(url,options);let data;try{data=await res.json();}catch{data={error:res.statusText};}if(!res.ok)throw Error(data.error||('服务返回 '+res.status));return data;};
 const jsonPost=(url,data)=>request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
 const status=(parent,message,role='status')=>{let node=parent.querySelector('[data-ux-status]');if(!node){node=el('p',null,parent);node.dataset.uxStatus='';node.setAttribute('role',role);node.setAttribute('aria-live','polite');}node.textContent=message;return node;};
 const shortDate=value=>{if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?String(value).slice(0,10):d.toLocaleDateString('zh-CN');};
@@ -13,6 +13,7 @@ const fullDate=value=>{if(!value)return '—';const d=new Date(value);return Num
 function mountTopStatusBar(container,getState,actions={}){
  const root=typeof container==='string'?document.querySelector(container):container;if(!root)throw Error('未找到状态条容器');root.classList.add('ux-topbar');root.replaceChildren();
  const led=el('span','',root);led.className='ux-led';const online=el('strong','',root);const cache=el('span','',root);const pending=el('span','',root);const conflicts=el('span','',root);const sync=button('立即同步',()=>actions.sync?.(),root);const guide=button('3分钟快速验收',()=>{actions.openSandboxGuide?.();root.dispatchEvent(new CustomEvent('ux:open-sandbox-guide',{bubbles:true}));},root,'ux-primary');
+ guide.hidden=!!ADSession.user.site;
  let alive=true;
  async function refresh(){try{const s=await getState?.()||{};if(!alive)return;const on=navigator.onLine;led.classList.toggle('is-online',on);led.classList.toggle('is-offline',!on);online.textContent=on?'在线':'离线';const ready=Boolean(s.offlineReady??s.cacheReady??s.localReady);cache.textContent=ready?'本地缓存：就绪':'本地缓存：未就绪';pending.textContent='待同步事件：'+Number(s.pending??0);const count=s.pendingConflicts??s.conflicts?.filter?.(x=>!x.resolved)?.length??0;conflicts.textContent='待裁决冲突：'+Number(count);sync.disabled=!on||!actions.sync;sync.title=on?'同步本院记录':'联网后可同步';}catch(error){status(root,'状态暂不可用：'+error.message);}}
  const onlineEvent=()=>refresh();window.addEventListener('online',onlineEvent);window.addEventListener('offline',onlineEvent);refresh();

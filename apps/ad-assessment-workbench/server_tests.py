@@ -3,6 +3,7 @@ import json, tempfile, threading, unittest, urllib.request, urllib.error
 from contextlib import closing
 from pathlib import Path
 from server import *
+from local_client import LocalClient
 
 def event(id='v1',key='fluency',value=1,base=None,**kwargs):
     return dict(dict(id=id,site='A',patient='test-patient-100',visit='visit.1',assessment='assessment.1',kind='MoCA-B',key=key,value=value,base=base,device='tablet.1',time='2026-11-24T06:00:00.000Z'),**kwargs)
@@ -58,13 +59,11 @@ class ServiceTests(unittest.TestCase):
         with Server(('127.0.0.1',0),self.path) as srv:
             t=threading.Thread(target=srv.serve_forever,daemon=True);t.start()
             try:
-                url='http://127.0.0.1:'+str(srv.server_port)
-                b=pack({'site':'A','events':[event()]}).encode()
-                def req(path,body=None):return urllib.request.urlopen(urllib.request.Request(url+path,data=body,headers={'Content-Type':'application/json'}))
-                with req('/api/sync',b) as res:self.assertEqual(json.load(res)['acked'],['v1'])
-                with req('/api/query?site=A') as res:self.assertEqual(json.load(res)['rows'][0]['id'],'assessment.1')
+                client=LocalClient(srv,'clinician-A')
+                self.assertEqual(client.request('/api/sync',{'site':'A','events':[event()]})['acked'],['v1'])
+                self.assertEqual(client.request('/api/query?site=A')['rows'][0]['id'],'assessment.1')
                 for path in ('/data/demo.sqlite3','/server.py','/assets/../keys/key.png'):
-                    with self.assertRaises(urllib.error.HTTPError) as exc:req(path)
+                    with self.assertRaises(urllib.error.HTTPError) as exc:client.open(path)
                     self.assertEqual(exc.exception.code,404)
                     exc.exception.close()
             finally:srv.shutdown();t.join()
@@ -152,11 +151,9 @@ class ServiceTests(unittest.TestCase):
         with Server(('127.0.0.1',0),self.path) as srv:
             t=threading.Thread(target=srv.serve_forever,daemon=True);t.start()
             try:
-                url='http://127.0.0.1:'+str(srv.server_port)
-                b=pack({'site':'A','events':[event('e1','fluency',1),event('e2','__status','signed')]}).encode()
-                urllib.request.urlopen(urllib.request.Request(url+'/api/sync',data=b,headers={'Content-Type':'application/json'})).close()
-                with urllib.request.urlopen(url+'/api/audit?site=A&assessment=assessment.1') as res:
-                    data=json.load(res)
+                client=LocalClient(srv,'admin')
+                client.request('/api/sync',{'site':'A','events':[event('e1','fluency',1),event('e2','__status','signed')]})
+                data=client.request('/api/audit?site=A&assessment=assessment.1')
                 self.assertEqual(data['summary']['event_count'],2)
                 self.assertTrue(data['summary']['all_signatures_verified'])
             finally:srv.shutdown();t.join()

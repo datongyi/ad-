@@ -29,6 +29,10 @@ jobs:
         working-directory: apps/ad-assessment-workbench
         run: python -B server_tests.py
 
+      - name: Verify sessions, grants and request audit
+        working-directory: apps/ad-assessment-workbench
+        run: python -B access_tests.py
+
       - name: Test shared dataset interoperability
         working-directory: apps/ad-assessment-workbench
         run: python -B shared_dataset_tests.py
@@ -50,3 +54,9 @@ jobs:
       - name: Test UX end-to-end flow
         working-directory: apps/ad-assessment-workbench
         run: python -B ux_e2e_test.py
+
+      - name: Test browser sessions and signed workbench projections
+        working-directory: apps/ad-assessment-workbench
+        run: |
+          python -B role_browser_test.py
+          python -B browser_test.py

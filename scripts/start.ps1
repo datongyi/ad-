@@ -58,15 +58,15 @@ if ($Background) {
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $stdout = Join-Path $logDir "server-$selectedPort.log"
     $stderr = Join-Path $logDir "server-$selectedPort.err.log"
-    $argumentList = @($pythonArgs + @('-B', 'server.py', '--port', "$selectedPort"))
-    $process = Start-Process -FilePath $python.Source -ArgumentList $argumentList -WorkingDirectory $appDir -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $argumentList = @($pythonArgs + @('-B', 'server.py', '--demo', '--port', "$selectedPort"))
+    $process = Start-Process -FilePath $python.Source -ArgumentList $argumentList -WorkingDirectory $appDir -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden
     Write-Host "后台服务 PID：$($process.Id)；日志：$stdout；错误日志：$stderr"
     exit 0
 }
 
 Push-Location $appDir
 try {
-    & $python.Source @pythonArgs -B server.py --port $selectedPort
+    & $python.Source @pythonArgs -B server.py --demo --port $selectedPort
     if ($LASTEXITCODE -ne 0) {
         throw "服务以退出码 $LASTEXITCODE 结束。请检查端口占用、Python 版本和 apps/ad-assessment-workbench/server.py。"
     }

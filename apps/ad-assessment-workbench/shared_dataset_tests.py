@@ -5,7 +5,7 @@ import json
 import tempfile
 import threading
 import unittest
-import urllib.request
+from local_client import LocalClient
 from pathlib import Path
 
 import shared_dataset as shared
@@ -65,11 +65,7 @@ class SharedDatasetTests(unittest.TestCase):
         with Server(('127.0.0.1',0),self.path) as srv:
             thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()
             try:
-                base='http://127.0.0.1:'+str(srv.server_port)
-                def request(path,body=None):
-                    data=None if body is None else json.dumps(body,ensure_ascii=False).encode()
-                    req=urllib.request.Request(base+path,data=data,headers={'Content-Type':'application/json'})
-                    with urllib.request.urlopen(req) as res:return json.load(res)
+                request=LocalClient(srv,'admin').request
                 record={'patient':'P-HTTP','visit_date':'2026-12-01','scale':'SCD','score':3}
                 preview=request('/api/shared-dataset/import',{'format':'json','content':json.dumps([record]),'dry_run':True})
                 self.assertEqual(preview['valid_count'],1)
@@ -178,16 +174,12 @@ class SharedDatasetTests(unittest.TestCase):
         with Server(('127.0.0.1',0),self.path) as srv:
             thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()
             try:
-                base='http://127.0.0.1:'+str(srv.server_port)
-                with urllib.request.urlopen(base+'/api/shared-dataset/golden') as res:
-                    gdata=json.load(res)
+                request=LocalClient(srv,'admin').request
+                gdata=request('/api/shared-dataset/golden')
                 self.assertEqual(len(gdata['records']),10)
-                req=urllib.request.Request(base+'/api/shared-dataset/import',data=json.dumps({'format':'json','content':json.dumps(gdata),'source_group':'official-golden'}).encode(),headers={'Content-Type':'application/json'})
-                with urllib.request.urlopen(req) as res:
-                    imp=json.load(res)
+                imp=request('/api/shared-dataset/import',{'format':'json','content':json.dumps(gdata),'source_group':'official-golden'})
                 self.assertEqual(imp['imported_count'],10)
-                with urllib.request.urlopen(base+'/api/shared-dataset/summary') as res:
-                    sdata=json.load(res)
+                sdata=request('/api/shared-dataset/summary')
                 self.assertEqual(sdata['total_records'],10)
                 self.assertGreaterEqual(sdata['by_scale'].get('MoCA-B',0),4)
             finally:srv.shutdown();thread.join()

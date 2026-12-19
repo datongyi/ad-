@@ -54,12 +54,20 @@ Invoke-Check 'Transactional projection and v1.0.0 release SQL' {
     Push-Location $appDir
     try { & $python.Source @pythonArgs -B projection_tests.py; if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" } } finally { Pop-Location }
 }
+Invoke-Check 'HTTP session, role, CSRF and audit' {
+    Push-Location $appDir
+    try { & $python.Source @pythonArgs -B access_tests.py; if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" } } finally { Pop-Location }
+}
 Invoke-Check 'Offline tests' {
     if (-not $python) { throw 'Python 3.10+ is required; configure py or python.' }
     Push-Location $appDir
     try { & $python.Source @pythonArgs -B offline-tests.py; if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" } } finally { Pop-Location }
 }
 if ($IncludeBrowser) {
+    Invoke-Check 'Authenticated role workflow' {
+        Push-Location $appDir
+        try { & $python.Source @pythonArgs -B role_browser_test.py; if ($LASTEXITCODE -ne 0) { throw "退出码 $LASTEXITCODE" } } finally { Pop-Location }
+    }
     Invoke-Check 'Browser tests' {
         if (-not $python) { throw 'Python 3.10+ is required; configure py or python.' }
         Push-Location $appDir

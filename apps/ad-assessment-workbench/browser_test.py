@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 import json, os
 
 def run():
-    with TemporaryDirectory() as tmp, Server(('127.0.0.1',0),Path(tmp)/'test.sqlite3') as server, sync_playwright() as pw:
+    with TemporaryDirectory() as tmp, Server(('127.0.0.1',0),Path(tmp)/'test.sqlite3',demo=True) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever,daemon=True).start()
         base='http://127.0.0.1:'+str(server.server_port)
         exe=os.getenv('AD_TEST_BROWSER') or next((x for x in [r'C:\Program Files\Google\Chrome\Application\chrome.exe',r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'] if Path(x).exists()),None)
