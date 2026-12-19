@@ -89,6 +89,8 @@ class ProjectionTests(unittest.TestCase):
             server.resolve(self.c, dict(site='A', id=fork['conflicts'][0]['id'], choice='candidate',
                                         reviewer='course', reason='check', expectedHead=first['id']))
         self.assertEqual(self.answers('a'), {'q1': '1'})
+        self.assertIsNone(server.query(self.c, {'site': 'A'})['rows'][0]['score'])
+        self.assertIsNone(server.shared.report(self.c, 'a', site_id='A')['total_score'])
         self.assertEqual(self.rows()[0][-1], 2)
         self.push(self.event('s0', '否', assessment='repeat'))
         self.push(self.event('s0', '否', site='B'))
@@ -128,6 +130,20 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual([r[3] for r in self.rows()], ['structured_interview'])
         self.push(self.event('__score', 3, base='e6'))
         self.assertEqual(next(r[-1] for r in self.rows() if r[3] == 'scd_q9'), 3)
+
+    def test_independent_interview_and_corrected_score_export(self):
+        self.push(self.event('s0', '是'), self.event('__score', 4), self.event('__researchConsent', True))
+        self.push(self.event('initial0', '否'))
+        self.assertEqual(self.answers('a')['total'], 4)
+        self.push(self.event('s0', '否', base='e1'))
+        self.assertNotIn('total', self.answers('a'))
+        with self.c:
+            package = server.export(self.c, dict(site='A', authorized=True), self.path.parent / 'keys')
+        payload = server.crypt(self.path.parent / 'keys', 'open', 'A', 'course', package)
+        self.assertIsNone(json.loads(payload['ndjson'])['score'])
+        self.push(self.event('__score', 3, base='e2'))
+        self.assertEqual(self.answers('a')['total'], 3)
+        self.assertEqual(server.shared.report(self.c, 'a', site_id='A')['total_score'], 3)
 
     def test_field_dictionary_and_invalid_batch(self):
         self.assertEqual((len(SCALES), sum(map(len, SCALES.values()))), (26, 943))

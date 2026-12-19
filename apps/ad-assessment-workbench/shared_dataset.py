@@ -13,6 +13,7 @@ import math
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from result_adapters import active
 
 SCHEMA = 'ad-shared-dataset/1.0.0'
 ALIASES = {
@@ -267,7 +268,7 @@ def _clinical_records(c, site_id=None):
         patient=a['patient'];code='院内-'+hashlib.sha256(patient.encode()).hexdigest()[:10]
         heads={r['k']:json.loads(r['v']) for r in c.execute('select k,v from heads where site=? and assessment=?',(a['site'],a['id']))}
         # Free-text narratives can contain identifying details; keep coded answers only.
-        details={k:v for k,v in heads.items() if not k.startswith('__') and not any(t in k.lower() for t in ('.note','.basis','.family','.self'))}
+        details={k:v for k,v in heads.items() if not k.startswith(('@','__')) and active(heads,k) and not any(t in k.lower() for t in ('.note','.basis','.family','.self'))}
         out.append(_clean({'patient_code':code,'visit_date':a['visit'],'scale':a['kind'],'score':a['score'],'status':a['status'],'site_id':a['site'],'assessment_id':a['id'],'version':details.pop('version',None),'details':details}))
     try:
         for r in c.execute('select record_json from shared_dataset_records order by id'):
@@ -309,12 +310,12 @@ def report(c, assessment_id=None, patient_code=None, site_id=None):
     else: raise ValueError('需要 assessment_id 或 patient_code')
     if not a: raise ValueError('评估不存在')
     answers={r['k']:json.loads(r['v']) for r in c.execute('select k,v from heads where site=? and assessment=?',(a['site'],a['id']))}
-    clean_answers=_clean({k:v for k,v in answers.items() if not k.startswith('__')})
+    clean_answers=_clean({k:v for k,v in answers.items() if not k.startswith(('@','__')) and active(answers,k)})
     details=[{'key':k,'value':v,'explanation':_explain(a['kind'],k,v),'source':_source(a['kind'],k)} for k,v in clean_answers.items()]
     incomplete=[x['key'] for x in details if x['value'] in (None,'','待核对')]
     refused=[x['key'] for x in details if str(x['value']).strip().lower() in ('refused','拒答','受访者不希望知情者提供信息')]
     interrupted=[x['key'] for x in details if str(x['value']).strip().lower() in ('interrupted','中断')]
-    status=answers.get('__status','draft');score=answers.get('__score',a['score'])
+    status=answers.get('__status','draft');score=a['score']
     return {'assessment_id':a['id'],'deidentified_profile':{'patient_code':'院内-'+hashlib.sha256(a['patient'].encode()).hexdigest()[:10],'site_id':a['site']},'scale':a['kind'],'scale_version':a['kind']+' / '+str(a['at'][:4]),'administered_at':a['at'],'visit_date':a['visit'],'status':status,'total_score':score,'subscale_details':details,'reminders':{'missing_items':incomplete,'refused_items':refused,'interrupted_items':interrupted},'clinical_signoff':{'required':True,'signed':status=='signed','boundary':'课程系统摘要仅整理已记录数据；由有资质临床人员核对原卷、计分规则及冲突后签核。'},'disclaimer':'不构成诊断或治疗建议；纸本来源页码仅供核验，需结合当前适用版本。'}
 
 def _source(kind,key):

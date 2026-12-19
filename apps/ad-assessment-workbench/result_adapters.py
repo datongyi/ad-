@@ -114,6 +114,16 @@ def validate_answer(kind, key, value):
         result(*mapped)
 
 
+def affects_total(kind, key):
+    if key.startswith(('@', '__')) or key == TOTAL.get(kind):
+        return False
+    if kind == 'SCD':
+        return bool(re.fullmatch('s[0-8]|q[1-9]', key))
+    if kind == 'CDR':
+        return key.endswith('_level') or bool(re.fullmatch(r'cdr\.[0-5]', key))
+    return kind == 'MoCA-B' and not key.endswith('.note')
+
+
 def moca_groups(answers):
     for prefix, (field, subtotal) in GROUPS.items():
         options = [opt[0] for opt in SCALES['mocab'][field]['options']]

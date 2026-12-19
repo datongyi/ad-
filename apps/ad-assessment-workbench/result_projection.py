@@ -3,7 +3,7 @@ import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
-from result_adapters import INTERVIEW, TOTAL, sheets
+from result_adapters import INTERVIEW, TOTAL, affects_total, sheets
 
 LOCAL = timezone(timedelta(hours=8))
 
@@ -51,14 +51,25 @@ def write_sheet(c, site, response, patient, scale, day, rows, repair):
 def project(c, site, assessment, repair=False):
     meta = c.execute('SELECT * FROM assessments WHERE site=? AND id=?', (site, assessment)).fetchone()
     answers = {}
+    total = TOTAL.get(meta['kind'])
+    recorded_score = False
     for row in c.execute('''SELECT h.k, h.v FROM heads h JOIN events e ON e.site=h.site AND e.id=h.id
                             WHERE h.site=? AND h.assessment=? ORDER BY e.seq''', (site, assessment)):
         key = row['k']
         # A correction invalidates a previously recorded total, even after replay.
-        if not key.startswith(('@', '__')) and key != TOTAL.get(meta['kind']):
+        if affects_total(meta['kind'], key):
             answers.pop('__score', None)
-            answers.pop(TOTAL.get(meta['kind']), None)
+            answers.pop(total, None)
+        if key in ('__score', total):
+            recorded_score = True
         answers[key] = json.loads(row['v'])
+    # The query index, report and research export must not retain invalidated scores.
+    if recorded_score:
+        score = answers.get('__score', answers.get(total))
+        if isinstance(score, dict):
+            score = score['value']
+        if score != meta['score']:
+            c.execute('UPDATE assessments SET score=? WHERE site=? AND id=?', (score, site, assessment))
     created = answers.get('@assessment', {}).get('assessment', {}).get('created') or meta['at']
     instant = datetime.fromisoformat(created.replace('Z', '+00:00'))
     if instant.tzinfo is None:
