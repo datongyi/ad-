@@ -62,7 +62,8 @@
       "case_id": "G04",
       "coverage": [
         "cdr_six_domains",
-        "mild_ad_demo"
+        "mild_ad_demo",
+        "manual_global"
       ],
       "completion_status": "complete",
       "answer_count": 8,

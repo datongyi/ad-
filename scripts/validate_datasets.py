@@ -68,8 +68,9 @@ def build_fixtures():
         ("G04", "轻度 AD（CDR 六域 + SB）", "mild_ad", "CDR", [
             *[ans("cdr."+k, "answered", v, num=int(v*2), den=2, counted=True, source=[ref("F5", "8", k)]) for k,v in zip(("memory","orientation","judgment","community","home_hobbies","personal_care"), (1,.5,.5,.5,1,0))],
             ans("cdr.sb", "answered", 3.5, num=7, den=2, counted=True, source=[ref("F5", "7-8", "six-domain sum")]),
-            ans("cdr.global", "answered", 1, counted=True, source=[ref("F5", "7-8", "Global CDR")]),
-        ], ["cdr_six_domains", "mild_ad_demo"]),
+            ans("cdr.global", "answered", 1, counted=True, source=[ref("F5", "7-8", "Global CDR")],
+                note="合成病例人工给定 Global 为 1。工作台按规则 4.1 得到候选 0.5，单独记录，待临床核对。"),
+        ], ["cdr_six_domains", "mild_ad_demo", "manual_global"]),
         ("G05", "中度 AD（中断/不能完成与错答分离）", "moderate_ad", "MoCA-B", [
             ans("moca.naming.zebra", "answered", "错误", num=0, den=1, counted=True, source=[ref("F1", "30", "命名")]),
             ans("moca.attention.black", "unable", note="患者无法完成本题；不记作错答。", source=[ref("F1", "30", "注意")]),
@@ -90,8 +91,8 @@ def build_fixtures():
         ("G08", "CDR 六域冲突待裁决", "cdr_conflict", "CDR", [
             *[ans("cdr."+k, "answered", v, source=[ref("F5", "7-8", k)]) for k,v in zip(("memory","orientation","judgment","community","home_hobbies","personal_care"), (1,0,0,0,1,2))],
             ans("cdr.sb", "answered", 4, num=8, den=2, counted=True, source=[ref("F5", "7-8", "six-domain sum")]),
-            ans("cdr.global.candidates", "answered", [1,0,0.5], source=[ref("F5", "7-8", "rules 3.2/4.1/4.4")], note="课程决策表分别给出 1、0、0.5 三个候选。"),
-            ans("cdr.global", "unknown", "needs_review", source=[ref("F5", "7-8", "rules 3.2/4.1/4.4")], note="多条课程规则给出冲突候选；Global 暂缓，保留原六域和 SB。"),
+            ans("cdr.global.candidates", "answered", [0,0.5], source=[ref("F5", "7-8", "rules 4.1/4.4")], note="工作台规则 4.1 给出 0，规则 4.4 给出 0.5。"),
+            ans("cdr.global", "unknown", "needs_review", source=[ref("F5", "7-8", "rules 4.1/4.4")], note="候选值冲突，Global 暂缓，保留原六域和 SB。"),
         ], ["cdr_six_domains", "global_needs_review", "rule_conflict"]),
         ("G09", "施测中途中断与续测恢复", "interruption_resume", "ADAS", [
             ans("adas.q1.trial1", "answered", 2, num=2, den=10, counted=True, source=[ref("F6", "1", "Q1 round 1")]),

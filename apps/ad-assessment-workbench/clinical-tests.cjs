@@ -42,6 +42,39 @@ const a=Object.fromEntries([0,0,0,0,1,1].map((v,i)=>['cdr.'+i,v]));
 const r=summary('CDR',a);assert.equal(r.global,null);assert.equal(r.score,2);assert.deepEqual(r.matches,[{rule:'3.1',value:0},{rule:'4.3',value:.5}]);assert.equal(r.complete,false);
 for(const f of fields('CDR'))if(f.text)a[f.id]='模拟观察';assert.equal(summary('CDR',a).complete,true);
 });
+function goldenCdr(id){
+ const cases=fs.readFileSync(path.join(repoRoot,'datasets/golden/assessments.ndjson'),'utf8').trim().split(/\r?\n/).map(line=>JSON.parse(line));
+ const record=cases.find(a=>a.scenario.id===id);
+ const items=Object.fromEntries(record.answers.map(a=>[a.item_id,a]));
+ const domains=['memory','orientation','judgment','community','home_hobbies','personal_care'].map(k=>items['cdr.'+k].value);
+ const result=summary('CDR',Object.fromEntries(domains.map((v,i)=>['cdr.'+i,v])));
+ assert.equal(result.score,items['cdr.sb'].value);
+ return {record,items,domains,result};
+}
+test('黄金 G08 六域按规则 4.1 和 4.4 得出不同候选，保留 SB 并暂缓 Global',()=>{
+ const {record,items,domains,result}=goldenCdr('G08');
+ assert.deepEqual(domains,[1,0,0,0,1,2]);
+ assert.equal(result.score,4);
+ assert.deepEqual(result.matches,[{rule:'4.1',value:0},{rule:'4.4',value:.5}]);
+ assert.deepEqual(items['cdr.global.candidates'].value,result.matches.map(m=>m.value));
+ for(const key of ['cdr.global.candidates','cdr.global']){
+  assert.equal(items[key].source_refs[0].item,'rules '+result.matches.map(m=>m.rule).join('/'));
+ }
+ assert.equal(result.global,null);
+ assert.equal(record.completion_status,'needs_review');
+ assert.equal(items['cdr.global'].status,'unknown');
+ assert.equal(items['cdr.global'].value,'needs_review');
+});
+test('黄金 G04 保留人工给定的 Global，单独核对工作台候选',()=>{
+ const {record,items,domains,result}=goldenCdr('G04');
+ assert.deepEqual(domains,[1,.5,.5,.5,1,0]);
+ assert.equal(result.score,3.5);
+ assert.deepEqual(result.matches,[{rule:'4.1',value:.5}]);
+ assert.equal(result.global,.5);
+ assert.equal(items['cdr.global'].value,1);
+ assert.ok(record.scenario.coverage.includes('manual_global'));
+ assert.match(items['cdr.global'].note,/人工/);
+});
 test('ADAS Q1 精确 5/3；Q7 仅计漏认目标；Q8 来自同次 Q7；缺轮不出分',()=>{
 const a=fill('ADAS',f=>f.number?0:f.opts[0]);for(const [r,n] of [1,2,2].entries())for(let i=0;i<n;i++)a['q1.'+r+'.'+i]='未回忆';
 a['q7.0.0']='回答错误';a['q7.0.1']='回答错误';a['remind.0']=4;
