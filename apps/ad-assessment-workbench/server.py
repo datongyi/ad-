@@ -35,28 +35,7 @@ def db(path):
 def init(path):
     Path(path).parent.mkdir(parents=True,exist_ok=True)
     with closing(db(path)) as c:
-        c.executescript("""
-        PRAGMA journal_mode=WAL;
-        CREATE TABLE IF NOT EXISTS assessments(site TEXT,id TEXT,patient TEXT,visit TEXT,kind TEXT,at TEXT,status TEXT DEFAULT 'draft',score REAL,consent INTEGER DEFAULT 0,PRIMARY KEY(site,id));
-        CREATE INDEX IF NOT EXISTS idx_time ON assessments(site,at DESC,id DESC);
-        CREATE INDEX IF NOT EXISTS idx_patient ON assessments(site,patient,at DESC,id DESC);
-        CREATE INDEX IF NOT EXISTS idx_kind ON assessments(site,kind,at DESC,id DESC);
-        CREATE INDEX IF NOT EXISTS idx_score ON assessments(site,kind,score,at DESC,id DESC);
-        CREATE INDEX IF NOT EXISTS idx_status ON assessments(site,status,at DESC,id DESC);
-        CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY,site TEXT,id TEXT,assessment TEXT,k TEXT,body TEXT,hash TEXT,state TEXT,canonical TEXT,UNIQUE(site,id));
-        CREATE INDEX IF NOT EXISTS idx_pull ON events(site,seq);
-        CREATE TABLE IF NOT EXISTS heads(site TEXT,assessment TEXT,k TEXT,id TEXT,v TEXT,PRIMARY KEY(site,assessment,k));
-        CREATE TABLE IF NOT EXISTS conflicts(id TEXT PRIMARY KEY,site TEXT,assessment TEXT,k TEXT,candidate TEXT,closed TEXT,reviewer TEXT,reason TEXT);
-        CREATE TABLE IF NOT EXISTS signatures(site TEXT,assessment TEXT,event TEXT,hash TEXT,snapshot TEXT,PRIMARY KEY(site,event));
-        CREATE TABLE IF NOT EXISTS rejected(site TEXT,id TEXT,hash TEXT,body TEXT,reason TEXT,PRIMARY KEY(site,id,hash));
-        CREATE TABLE IF NOT EXISTS aliases(site TEXT,project TEXT,typ TEXT,local TEXT,alias TEXT UNIQUE,PRIMARY KEY(site,project,typ,local));
-        CREATE TABLE IF NOT EXISTS withdrawn(site TEXT,project TEXT,assessment TEXT,PRIMARY KEY(site,project,assessment));
-        CREATE TABLE IF NOT EXISTS exports(seq INTEGER PRIMARY KEY,site TEXT,project TEXT);
-        CREATE TABLE IF NOT EXISTS packages(id TEXT PRIMARY KEY,site TEXT,project TEXT,seq INTEGER,hash TEXT);
-        CREATE TABLE IF NOT EXISTS research(site TEXT,project TEXT,id TEXT,patient TEXT,kind TEXT,status TEXT,score REAL,seq INTEGER,withdrawn INTEGER,PRIMARY KEY(site,project,id));
-        """)
-        # Keep the public result contract available in every local teaching DB.
-        # Clinical/event tables remain the source of truth for workflow history.
+        # Retain existing tables and data. Fresh databases use the public DDL.
         c.executescript(UNIFIED_SCHEMA.read_text(encoding='utf-8'))
 def gethead(c,s,a,k):
     return c.execute('select * from heads where site=? and assessment=? and k=?',(s,a,k)).fetchone()
@@ -78,8 +57,8 @@ def validate(e,s):
     if k=='__status':require(v in STATES,'状态无效')
     if k=='__researchConsent':require(isinstance(v,bool),'研究授权必须为布尔值')
     require(datetime.fromisoformat(e['time'].replace('Z','+00:00')).tzinfo is not None,'事件时间必须带时区')
-def persist(c,e,state,canonical):
-    return c.execute('insert into events(site,id,assessment,k,body,hash,state,canonical) values(?,?,?,?,?,?,?,?)',(e['site'],e['id'],e['assessment'],e['key'],pack(e),digest(e),state,canonical)).lastrowid
+def persist(c,e,state,canonical,seq=None):
+    return c.execute('insert into events(seq,site,id,assessment,k,body,hash,state,canonical) values(?,?,?,?,?,?,?,?,?)',(seq,e['site'],e['id'],e['assessment'],e['key'],pack(e),digest(e),state,canonical)).lastrowid
 def apply(c,e):
     s,a,k,v=e['site'],e['assessment'],e['key'],e['value']
     c.execute('insert into heads values(?,?,?,?,?) on conflict(site,assessment,k) do update set id=excluded.id,v=excluded.v',(s,a,k,e['id'],pack(v)))
@@ -94,29 +73,116 @@ def apply(c,e):
         old_consent=c.execute('select consent from assessments where site=? and id=?',(s,a)).fetchone()[0]
         c.execute('update assessments set consent=? where site=? and id=?',(int(consent),s,a))
         if not consent and (old_consent or k=='__researchConsent'):c.execute('insert or ignore into withdrawn values(?,?,?)',(s,'course',a))
-def sync(c,x):
+class InvalidEvent(ValueError):
+    def __init__(self, event, message):
+        super().__init__(message)
+        self.event_id = event.get('id') if isinstance(event, dict) else None
+
+
+def duplicate_code(c, e):
+    code = e['value']['patient'].get('code')
+    if code is None:
+        return False
+    require(string(code) and code == code.strip(), '院内编号无效')
+    return c.execute("""SELECT 1 FROM heads WHERE site=? AND k='@assessment' AND json_valid(v)
+                        AND json_extract(v,'$.patient.code')=? AND json_extract(v,'$.patient.id')<>?""",
+                     (e['site'], code, e['patient'])).fetchone() is not None
+
+
+def matches_submission(c, e):
+    # Bind the displayed version of every field, including the registration and previous review.
+    site, assessment = e['site'], e['assessment']
+    versions = e.get('submission', {}).get('versions')
+    if versions is None:
+        return False
+    heads = dict(c.execute('SELECT k,id FROM heads WHERE site=? AND assessment=?', (site, assessment)))
+    if heads.keys() != versions.keys():
+        return False
+    for key, version in versions.items():
+        if heads[key] != version and not c.execute(
+                """SELECT 1 FROM events WHERE site=? AND assessment=? AND k=? AND id=?
+                   AND state='same' AND canonical=?""", (site, assessment, key, version, heads[key])).fetchone():
+            return False
+    return True
+
+
+def submission_parts(c, e):
+    # One queue item and receipt. Only an accepted submission generates score/review heads.
+    data = e['submission']
+    values = [('__score', data['score'])]
+    if e['value'] == 'signed':
+        values.append(('__review', data['review']))
+    for key, value in values:
+        head = gethead(c, e['site'], e['assessment'], key)
+        part = {k: v for k, v in e.items() if k != 'submission'}
+        part.update(id=uid(), key=key, value=value, base=head['id'] if head else None, parent=e['id'])
+        persist(c, part, 'apply', part['id'])
+        apply(c, part)
+
+
+def validate_new(c, e):
+    k = e['key']
+    validate_answer(e['kind'], k, e['value'])
+    if k == '@assessment':
+        duplicate_code(c, e)
+    elif e['assessment'].startswith('sandbox-'):
+        head = gethead(c, e['site'], e['assessment'], '@assessment')
+        if head:
+            generation = json.loads(head['v'])['assessment'].get('generation')
+            require(not generation or e.get('generation') == generation, '病例已重置，旧改动已另存，请核对')
+    if 'submission' in e:
+        data = e['submission']
+        require(k == '__status' and e['value'] in ('completed','signed') and isinstance(data, dict)
+                and isinstance(data.get('versions'), dict) and all(map(string, data['versions'].values()))
+                and 'score' in data, '提交缺少作答版本或分值')
+        require(data['score'] is None or type(data['score']) in (int, float), '提交分值无效')
+        validate_answer(e['kind'], '__score', data['score'])
+        if e['value'] == 'signed':
+            require(isinstance(data.get('review'), dict) and string(data['review'].get('by')), '缺少复核人')
+
+
+def sync(c,x,*,first_seq=None):
     s=siteof(x);es=x.get('events');require(isinstance(es,list) and len(es)<=1000,'每批最多 1000 条')
     out={'acked':[],'conflicts':[],'rejected':[]}
     changed=set()
     for e in es:
-        validate(e,s);a,k=e['assessment'],e['key'];h=digest(e)
+        try:
+            validate(e,s)
+            a,k=e['assessment'],e['key'];h=digest(e)
+        except (ValueError, TypeError) as err:
+            raise InvalidEvent(e, str(err)) from err
         prior=c.execute('select * from events where site=? and id=?',(s,e['id'])).fetchone()
         if prior and prior['hash']!=h:
             reason='同一事件编号的内容不一致，已隔离'
             c.execute('insert or ignore into rejected values(?,?,?,?,?)',(s,e['id'],h,pack(e),reason))
             out['rejected'].append({'id':e['id'],'reason':reason});continue
         if not prior:
-            validate_answer(e['kind'],k,e['value'])
+            try:
+                validate_new(c,e)
+            except (ValueError, TypeError) as err:
+                raise InvalidEvent(e, str(err)) from err
             c.execute('insert or ignore into assessments(site,id,patient,visit,kind,at) values(?,?,?,?,?,?)',(s,a,e['patient'],e['visit'],e['kind'],e['time']))
             meta=c.execute('select * from assessments where site=? and id=?',(s,a)).fetchone()
-            require(all(e[f]==meta[f] for f in ('kind','patient','visit')),'同一评估的患者、访视或量表不一致')
+            if not all(e[f]==meta[f] for f in ('kind','patient','visit')):
+                raise InvalidEvent(e,'同一评估的患者、访视或量表不一致')
             head=gethead(c,s,a,k);hid=head['id'] if head else None;base=e['base']
             if base:
                 alias=c.execute("select canonical from events where site=? and id=? and assessment=? and k=? and state='same'",(s,base,a,k)).fetchone()
                 if alias:base=alias[0]
-            state='apply' if hid==base and meta['status']!='signed' else 'same' if head and head['v']==pack(e['value']) else 'conflict'
-            if k=='__status' and e['value'] in ('signed','completed') and c.execute('select 1 from conflicts where site=? and assessment=? and closed is null',(s,a)).fetchone():state='conflict'
-            persist(c,e,state,hid if state=='same' else e['id'])
+            closing_record = k=='__status' and e['value'] in ('signed','completed')
+            editable = meta['status']=='draft' or (meta['status']=='completed' and
+                       (k=='__researchConsent' or (closing_record and e['value']=='signed')))
+            state='apply' if hid==base and editable else 'same' if head and head['v']==pack(e['value']) else 'conflict'
+            if k=='@assessment' and duplicate_code(c,e):
+                state='conflict'
+            if closing_record:
+                if (state!='apply' or not matches_submission(c,e)
+                        or c.execute('select 1 from conflicts where site=? and assessment=? and closed is null',(s,a)).fetchone()):
+                    state='conflict'
+                else:
+                    submission_parts(c,e)
+            persist(c,e,state,hid if state=='same' else e['id'],first_seq)
+            first_seq=None
             if state=='apply':
                 apply(c,e)
                 changed.add(a)
@@ -124,7 +190,9 @@ def sync(c,x):
                 c.execute('insert into conflicts(id,site,assessment,k,candidate) values(?,?,?,?,?)',(uid(),s,a,k,e['id']))
         out['acked'].append(e['id'])
         row=c.execute('select id from conflicts where site=? and candidate=? and closed is null',(s,e['id'])).fetchone()
-        if row:out['conflicts'].append({'id':row[0],'candidate':e['id'],'assessment':a,'key':k})
+        if row:
+            reason = '同院编号重复，请人工核对' if k=='@assessment' and duplicate_code(c,e) else '版本或状态有分歧，请重新核对'
+            out['conflicts'].append({'id':row[0],'candidate':e['id'],'assessment':a,'key':k,'reason':reason})
     for a in sorted(changed):
         project(c,s,a)
     return out
@@ -144,14 +212,20 @@ def resolve(c,x):
     if x['choice']=='head':e['value']=json.loads(head['v']) if head else None
     # Keeping a signed projection does not open a revision; accepting a change does.
     preserve=x['choice']=='head'
-    if e['key']=='__status' and e['value'] in ('signed','completed'):
+    if not preserve and e['key']=='__status' and e['value'] in ('signed','completed'):
         require(not c.execute('select 1 from conflicts where site=? and assessment=? and closed is null and id<>?',(s,e['assessment'],row['id'])).fetchone(),'请先处理该评估的其他分歧')
+        require(matches_submission(c,e),'作答版本已改变，请保留院内版本并重新复核')
+        submission_parts(c,e)
+    if not preserve and e['key']=='@assessment':
+        if string(x.get('patientCode')):
+            e['value']['patient']['code']=x['patientCode'].strip()
+        require(not duplicate_code(c,e),'同院编号重复，请核对后填写未使用的编号')
     if x['choice']=='candidate' and e['key']!='__status':
         meta=c.execute('select status from assessments where site=? and id=?',(s,e['assessment'])).fetchone()
         if meta[0] in ('signed','completed'):
             oldstatus=gethead(c,s,e['assessment'],'__status');rev={**e,'id':uid(),'key':'__status','value':'draft','base':oldstatus['id'] if oldstatus else None}
             persist(c,rev,'resolved',rev['id']);apply(c,rev)
-    seq=persist(c,e,'same' if preserve else 'resolved',old if preserve else e['id'])
+    seq=persist(c,e,'same' if preserve else 'resolved',(old or e['id']) if preserve else e['id'])
     if not preserve:
         validate_answer(e['kind'],e['key'],e['value'])
         apply(c,e)
@@ -159,9 +233,21 @@ def resolve(c,x):
     c.execute('update conflicts set closed=?,reviewer=?,reason=? where id=?',(e['id'],x['reviewer'],x['reason'],row['id']))
     return {**e,'status':'same' if preserve else 'resolved','cursor':seq}
 def pull(c,x):
-    s=siteof(x);cursor=int(x.get('cursor',0));r=list(c.execute('select seq,body,state from events where site=? and seq>? order by seq limit 201',(s,cursor)))
+    s=siteof(x);cursor=int(x.get('cursor',0));r=list(c.execute('select seq,body,state from events where site=? and seq>? order by seq limit 1201',(s,cursor)))
     es=[{**json.loads(t[1]),'cursor':t[0],'status':t[2]} for t in r[:200]]
-    return {'events':es,'next':es[-1]['cursor'] if es else cursor,'more':len(r)>200}
+    # Extend a page when its limit would split one atomic signature or reset.
+    for i,event in enumerate(es):
+        size=event.get('resetSize',0) if event['key']=='@assessment' else 0
+        if size and i+size>len(es):
+            es=[{**json.loads(t[1]),'cursor':t[0],'status':t[2]} for t in r[:i+size]]
+            break
+    while es and es[-1].get('parent') and not any(item['id']==es[-1]['parent'] for item in es):
+        parent=es[-1]['parent']
+        pos=next((i for i,t in enumerate(r[len(es):],len(es))
+                  if json.loads(t[1]).get('id')==parent),None)
+        if pos is None:raise ValueError('签核提交事件组不完整')
+        es=[{**json.loads(t[1]),'cursor':t[0],'status':t[2]} for t in r[:pos+1]]
+    return {'events':es,'next':es[-1]['cursor'] if es else cursor,'more':len(r)>len(es)}
 def query_sql(x):
     s=siteof(x);w=['site=?'];p=[s]
     for k in ('patient','kind','status'):
@@ -380,6 +466,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(status,result,session=cookie)
     def run_request(self,post):
         try:self.handle_request(post)
+        except InvalidEvent as e:self.send(400,{'error':str(e),'eventId':e.event_id})
         except (ValueError,KeyError,TypeError,UnicodeError) as e:self.send(400,{'error':str(e)})
         except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
         except (OSError,sqlite3.Error,subprocess.TimeoutExpired):self.send(503,{'error':'本机数据库或加密服务当前不可用'})

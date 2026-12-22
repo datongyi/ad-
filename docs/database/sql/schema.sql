@@ -55,6 +55,10 @@ CREATE TABLE IF NOT EXISTS heads (
     PRIMARY KEY (site, assessment, k)
 );
 
+-- 同院编号映射从生效建档头读取，旧库同号不强行合并。
+CREATE INDEX IF NOT EXISTS idx_patient_code ON heads(site, json_extract(v,'$.patient.code'))
+    WHERE k='@assessment' AND json_valid(v);
+
 -- 4. 同题异值冲突队列（保留候选版本并记录人工裁决留痕）
 CREATE TABLE IF NOT EXISTS conflicts (
     id         TEXT PRIMARY KEY,

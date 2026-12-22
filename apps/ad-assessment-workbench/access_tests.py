@@ -117,11 +117,14 @@ class AccessTests(unittest.TestCase):
         send(doctor, event('meta', '@assessment', profile), event('one', 'exec', '完全按顺序'))
         send(doctor, event('two', 'exec', '未完全按顺序', device='tablet.2'))
         conflict = reviewer.request('/api/conflicts?site=A')['rows'][0]
-        reviewer.request('/api/resolve', {'site': 'A', 'id': conflict['id'], 'choice': 'candidate',
+        answer = reviewer.request('/api/resolve', {'site': 'A', 'id': conflict['id'], 'choice': 'candidate',
                          'expectedHead': 'one', 'reason': 'checked', 'reviewer': 'forged'})
-        send(doctor, event('rating', '__score', 22), event('done', '__status', 'completed'))
-        send(reviewer, event('review', '__review', {'by': 'forged'}),
-             event('sign', '__status', 'signed', base='done'))
+        versions = {'@assessment': 'meta', 'exec': answer['id']}
+        send(doctor, event('done', '__status', 'completed', submission=dict(versions=versions,score=22)))
+        score_id = reviewer.request('/api/audit?site=A&assessment=assessment.1')['events'][-2]['id']
+        versions.update(__status='done', __score=score_id)
+        send(reviewer, event('sign', '__status', 'signed', base='done',
+             submission=dict(versions=versions, score=22, review={'by': 'forged'})))
         report = reviewer.request('/api/audit?site=A&assessment=assessment.1')
         self.assertEqual(report['conflicts'][0]['reviewer'], 'reviewer-A')
         self.assertEqual(report['events'][-2]['value']['by'], 'reviewer-A')

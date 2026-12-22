@@ -24,21 +24,29 @@ def write_sheet(c, site, response, patient, scale, day, rows, repair):
     if unchanged and not repair:
         return
     revision = previous if unchanged else previous + 1
-    if repair and owner:
-        # Only remove rows owned by this projector. Preserve other writers' sheets.
-        c.execute('DELETE FROM scale_response WHERE hospital_id=? AND response_id=?', key)
-    elif owner and owner['content']:
-        where = ' WHERE hospital_id=? AND response_id=? AND revision=?'
+    current = c.execute('''SELECT patient_id, scale_code, assessment_date, revision
+                           FROM scale_response WHERE hospital_id=? AND response_id=?''', key).fetchone()
+    if current:
+        if not owner or not owner['content'] or (current['patient_id'], current['scale_code'],
+                                                  current['revision']) != (patient, scale, previous):
+            raise ValueError('公共答卷归属或修订冲突，已保留原卷')
+        existing = [tuple(r) for r in c.execute('''SELECT field_code, occurrence_key, purpose,
+                    value_type, value, answer_state, option_code FROM scale_result
+                    WHERE hospital_id=? AND response_id=? ORDER BY field_code, occurrence_key''', key)]
+        if fingerprint([patient, scale, current['assessment_date'], existing]) != owner['content']:
+            raise ValueError('公共答卷内容冲突，已保留原卷')
+        if unchanged:
+            return
         if rows:
-            updated = c.execute('UPDATE scale_response SET assessment_date=?, revision=?' + where,
-                                (day, revision, *key, previous))
+            c.execute('UPDATE scale_response SET assessment_date=?, revision=? WHERE hospital_id=? AND response_id=?',
+                      (day, revision, *key))
+            c.execute('DELETE FROM scale_result WHERE hospital_id=? AND response_id=?', key)
         else:
-            updated = c.execute('DELETE FROM scale_response' + where, (*key, previous))
-        if updated.rowcount != 1:
-            raise ValueError('公共答卷修订冲突，请核对后重建投影')
-        c.execute('DELETE FROM scale_result WHERE hospital_id=? AND response_id=?', key)
+            c.execute('DELETE FROM scale_response WHERE hospital_id=? AND response_id=?', key)
+    elif owner and owner['content'] and not repair:
+        raise ValueError('公共答卷缺失，请核对后重建投影')
     if rows:
-        if repair or not owner or not owner['content']:
+        if not current:
             c.execute('INSERT INTO scale_response VALUES(?,?,?,?,?,?)',
                       (*key, patient, scale, day, revision))
         c.executemany('INSERT INTO scale_result VALUES(?,?,?,?,?,?,?,?,?)',

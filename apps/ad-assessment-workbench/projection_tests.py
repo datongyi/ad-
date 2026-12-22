@@ -36,6 +36,12 @@ class ProjectionTests(unittest.TestCase):
     def rows(self, table='scale_response'):
         return [tuple(row) for row in self.c.execute(f'SELECT * FROM {table} ORDER BY 1,2,3')]
 
+    def submit(self, kind, assessment, score, status='signed', **updates):
+        versions = dict(self.c.execute("SELECT k,id FROM heads WHERE site='A' AND assessment=?", (assessment,)))
+        versions.update(updates)
+        e = self.event('__status', status, kind, assessment, base=versions.get('__status'))
+        return {**e, 'submission': dict(score=score, versions=versions, review=dict(by='course'))}
+
     def answers(self, sheet):
         return {k: json.loads(v) if v is not None else None for k, v in self.c.execute(
             'SELECT field_code,value FROM scale_result WHERE response_id=?', (sheet,))}
@@ -57,10 +63,8 @@ class ProjectionTests(unittest.TestCase):
             self.push(event('@assessment', profile))
             self.assertFalse(self.answers(kind))
             self.push(*(event(k, v) for k, v in values.items()))
-            completed = event('__status', 'completed')
-            self.push(completed)
-            self.push(event('__review', {'by': 'course'}), self.event(
-                '__status', 'signed', kind, kind, base=completed['id']))
+            self.push(self.submit(kind, kind, values['__score'], 'completed'))
+            self.push(self.submit(kind, kind, values['__score']))
             self.assertTrue(server.audit(self.c, dict(site='A', assessment=kind))['summary']['all_signatures_verified'])
         with self.c:
             package = server.export(self.c, dict(site='A', authorized=True), self.path.parent / 'keys')
@@ -80,7 +84,7 @@ class ProjectionTests(unittest.TestCase):
 
     def test_replay_correction_conflict_and_cli_repair(self):
         first = self.event('s0', '否')
-        self.push(first, self.event('__score', 0), self.event('__status', 'signed'))
+        self.push(first, self.submit('SCD', 'a', 0, s0=first['id']))
         self.push(first)
         fork = self.push(self.event('s0', '是', base=first['id']))
         self.assertEqual(self.rows()[0][-1], 1)
@@ -118,7 +122,7 @@ class ProjectionTests(unittest.TestCase):
         tables = ('events', 'heads', 'assessments', 'signatures', 'scale_response', 'scale_result', 'result_projection')
         before = [self.rows(t) for t in tables]
         with self.assertRaisesRegex(sqlite3.IntegrityError, 'write failed'):
-            self.push(self.event('s0', '否', base='e1'), self.event('__status', 'signed'))
+            self.push(self.event('s0', '否', base='e1'), self.submit('SCD', 'a', 0, s0='e2'))
         self.assertEqual([self.rows(t) for t in tables], before)
 
     def test_core_withdrawal_and_conditional_fields(self):
@@ -130,6 +134,23 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual([r[3] for r in self.rows()], ['structured_interview'])
         self.push(self.event('__score', 3, base='e6'))
         self.assertEqual(next(r[-1] for r in self.rows() if r[3] == 'scd_q9'), 3)
+
+    def test_rebuild_protects_external_sheets_even_after_withdrawal(self):
+        self.push(self.event('__score', 3))
+        with self.c:
+            self.c.execute("UPDATE scale_response SET patient_id='other'")
+        with self.assertRaisesRegex(ValueError,'冲突'), self.c:
+            server.rebuild(self.c)
+        with self.c:
+            self.c.execute("UPDATE scale_response SET patient_id=?", (server.shared.fingerprint(['A','synthetic']),))
+        self.push(self.event('__score', None, base='e1'))
+        with self.c:
+            self.c.execute("INSERT INTO scale_response VALUES('A','a','other','scd_q9','2026-12-18',7)")
+            self.c.execute("INSERT INTO scale_result VALUES('A','a','total','default','derived','number','5','answered',NULL)")
+        before = self.rows(), self.rows('scale_result')
+        with self.assertRaisesRegex(ValueError,'冲突'), self.c:
+            server.rebuild(self.c)
+        self.assertEqual((self.rows(), self.rows('scale_result')), before)
 
     def test_independent_interview_and_corrected_score_export(self):
         self.push(self.event('s0', '是'), self.event('__score', 4), self.event('__researchConsent', True))

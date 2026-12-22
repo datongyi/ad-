@@ -136,8 +136,12 @@ def authorize_events(c, account, data):
             if not isinstance(event.get('value'), dict):
                 raise ValueError('复核记录无效')
             event['value']['by'] = account.name
+        if key == '__status' and isinstance(event.get('submission'), dict):
+            review_data = event['submission'].get('review')
+            if isinstance(review_data, dict):
+                review_data['by'] = account.name
         # These attributes can only originate from a server-side resolution.
-        for name in ('reviewer', 'reason', 'candidate'):
+        for name in ('reviewer', 'reason', 'candidate', 'parent', 'resetSize'):
             event.pop(name, None)
 
 

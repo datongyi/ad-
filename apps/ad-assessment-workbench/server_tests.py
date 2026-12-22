@@ -7,6 +7,9 @@ from local_client import LocalClient
 
 def event(id='v1',key='fluency',value=1,base=None,**kwargs):
     return dict(dict(id=id,site='A',patient='test-patient-100',visit='visit.1',assessment='assessment.1',kind='MoCA-B',key=key,value=value,base=base,device='tablet.1',time='2026-11-24T06:00:00.000Z'),**kwargs)
+def submission(versions,score=None):
+    return dict(versions=versions,score=score,review=dict(by='course',detail=str(score)))
+
 class ServiceTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.path=Path(self.temp.name)/'test.db';init(self.path);self.c=db(self.path);self.keys=self.path.parent/'keys'
@@ -25,7 +28,7 @@ class ServiceTests(unittest.TestCase):
         r=resolve(self.c,dict(site='A',id=rows[0]['id'],choice='candidate',reviewer='r',reason='compare records'))
         self.assertEqual(r['value'],3);self.assertEqual(r['status'],'resolved');self.assertFalse(conflicts(self.c,{'site':'A'})['rows'])
     def test_signed_revision(self):
-        self.push(event(),event('sign','__status','signed'));snapshot=self.c.execute('select hash from signatures').fetchone()[0]
+        self.push(event(),event('sign','__status','signed',submission=submission({'fluency':'v1'})));snapshot=self.c.execute('select hash from signatures').fetchone()[0]
         self.push(event('late',value=7,base='v1'));self.assertEqual(gethead(self.c,'A','assessment.1','fluency')['v'],'1')
         row=conflicts(self.c,{'site':'A'})['rows'][0]
         resolve(self.c,dict(site='A',id=row['id'],choice='candidate',reviewer='r',reason='verified'))
@@ -78,7 +81,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual([(r['site'],r['patients'],r['assessments']) for r in stats(self.c,{})['rows']],[('A',1,1),('B',1,1)])
 
     def test_query_filters_by_kind_status_score_and_inclusive_date(self):
-        self.push(event('e1',assessment='a1',kind='MoCA-B',key='__score',value=22,time='2026-11-20T08:00:00.000Z'),event('e2',assessment='a1',kind='MoCA-B',key='__status',value='signed',base=None,time='2026-11-20T08:01:00.000Z'))
+        self.push(event('e1',assessment='a1',kind='MoCA-B',key='__score',value=22,time='2026-11-20T08:00:00.000Z'),event('e2',assessment='a1',kind='MoCA-B',key='__status',value='signed',base=None,time='2026-11-20T08:01:00.000Z',submission=submission({'__score':'e1'},22)))
         self.push(event('e3',assessment='a2',kind='MoCA-B',key='__score',value=15,time='2026-11-24T23:30:00.000Z'))
         self.push(event('e4',assessment='a3',kind='CDR',key='__score',value=4,time='2026-11-25T00:05:00.000Z'))
         self.assertEqual([r['id'] for r in query(self.c,{'site':'A','kind':'MoCA-B','min':'20','max':'25'})['rows']],['a1'])
@@ -87,7 +90,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual([r['id'] for r in query(self.c,{'site':'A','from':'2026-11-25'})['rows']],['a3'])
 
     def test_resolve_head_preserves_signed_state_and_enforces_expected_head(self):
-        self.push(event(),event('sign','__status','signed'))
+        self.push(event(),event('sign','__status','signed',submission=submission({'fluency':'v1'})))
         self.push(event('late',value=9,base='v1'))
         row=conflicts(self.c,{'site':'A'})['rows'][0]
         with self.assertRaises(ValueError):
@@ -98,7 +101,7 @@ class ServiceTests(unittest.TestCase):
 
     def test_signing_blocked_while_open_conflicts_exist(self):
         self.push(event('v1','fluency',1),event('v2','fluency',2,base=None,device='tablet.2'))
-        out=self.push(event('sign','__status','signed'))
+        out=self.push(event('sign','__status','signed',submission=submission({'fluency':'v1'})))
         self.assertEqual(len(out['conflicts']),1)
         self.assertEqual(self.c.execute('select status from assessments where id=?',('assessment.1',)).fetchone()[0],'draft')
         rows=conflicts(self.c,{'site':'A'})['rows']
@@ -106,7 +109,7 @@ class ServiceTests(unittest.TestCase):
         item_row=next(r for r in rows if r['key']=='fluency')
         with self.assertRaises(ValueError):
             resolve(self.c,dict(site='A',id=status_row['id'],choice='candidate',reviewer='r',reason='too early'))
-        resolve(self.c,dict(site='A',id=item_row['id'],choice='candidate',reviewer='r',reason='pick v2'))
+        resolve(self.c,dict(site='A',id=item_row['id'],choice='head',reviewer='r',reason='keep v1'))
         resolve(self.c,dict(site='A',id=status_row['id'],choice='candidate',reviewer='r',reason='now ready'))
         self.assertEqual(self.c.execute('select status from assessments where id=?',('assessment.1',)).fetchone()[0],'signed')
 
@@ -119,7 +122,7 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):sync(self.c,{'site':'A','events':[event(id=f'e{i}') for i in range(1001)]})
 
     def test_export_withholds_score_and_marks_draft_when_conflict_open(self):
-        self.push(event('v1','fluency',1),event('s1','__score',26),event('st1','__status','completed'),event('c1','__researchConsent',True))
+        self.push(event('v1','fluency',1),event('st1','__status','completed',submission=submission({'fluency':'v1'},26)),event('c1','__researchConsent',True))
         self.push(event('v2','fluency',2,base=None,device='tablet.2'))
         pkg=export(self.c,dict(site='A',authorized=True),self.keys)
         row=json.loads(crypt(self.keys,'open','A','course',pkg)['ndjson'])
@@ -129,8 +132,8 @@ class ServiceTests(unittest.TestCase):
     def test_audit_trail_and_signature_tamper_detection(self):
         self.push(event('e1','fluency',1),event('e2','fluency',2,base=None,device='tablet.2'))
         c_row=conflicts(self.c,{'site':'A'})['rows'][0]
-        resolve(self.c,dict(site='A',id=c_row['id'],choice='candidate',reviewer='审校员A',reason='核对原卷'))
-        self.push(event('e3','__score',24),event('e4','__status','signed'))
+        rep_id=resolve(self.c,dict(site='A',id=c_row['id'],choice='candidate',reviewer='审校员A',reason='核对原卷'))['id']
+        self.push(event('e4','__status','signed',submission=submission({'fluency':rep_id},24)))
         rep=audit(self.c,{'site':'A','assessment':'assessment.1'})
         self.assertEqual(rep['assessment']['status'],'signed')
         self.assertEqual(rep['summary']['conflict_count'],1)
@@ -147,14 +150,72 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit(self.c,{'site':'B','assessment':'assessment.1'})
 
+    def test_stale_review_cannot_be_signed_even_by_resolution(self):
+        answers=[event('a'+str(i),'s'+str(i),'经常' if i in (3,4,6) else '是',kind='SCD') for i in range(9)]
+        self.push(*answers)
+        versions={e['key']:e['id'] for e in answers}
+        self.push(event('changed','s0','否','a0',kind='SCD'))
+        for status in ('completed','signed'):
+            out=self.push(event(status,'__status',status,kind='SCD',submission=submission(versions,9)))
+            args=dict(site='A',id=out['conflicts'][0]['id'],reviewer='a',reason='check')
+            with self.assertRaisesRegex(ValueError,'版本'):resolve(self.c,dict(args,choice='candidate'))
+            resolve(self.c,dict(args,choice='head'))
+        self.assertEqual(tuple(self.c.execute('select status,score from assessments').fetchone()),('draft',None))
+        self.assertFalse(self.c.execute("select 1 from heads where k glob '__*'").fetchone())
+        self.assertFalse(self.c.execute("select 1 from signatures").fetchone())
+        self.assertFalse(self.c.execute("select 1 from scale_result where field_code='total'").fetchone())
+        versions['s0']='changed'
+        sign=event('retry','__status','signed',kind='SCD',submission=submission(versions,8))
+        self.push(sign);self.push(sign)
+        snapshot,=self.c.execute('select snapshot from signatures').fetchall()
+        values={r['k']:json.loads(r['v']) for r in json.loads(snapshot[0])}
+        self.assertEqual((values['s0'],values['__score'],values['__review']['detail'],values['__status']),('否',8,'8','signed'))
+        self.assertEqual(self.c.execute("select value from scale_result where field_code='total'").fetchone()[0],'8')
+
+    def test_repeated_status_conflicts_after_late_completed_edit(self):
+        self.push(event(),event('done','__status','completed',submission=submission({'fluency':'v1'},23)))
+        late=self.push(event('late',value=2,base='v1'))
+        self.assertEqual(tuple(self.c.execute('select status,score from assessments').fetchone()),('completed',23))
+        versions=dict(self.c.execute('select k,id from heads'))
+        def close(row,choice):
+            return resolve(self.c,dict(site='A',id=row['id'],choice=choice,reviewer='r',reason='verified'))
+        rows=[self.push(event(k,'__status','signed','done',submission=submission(versions,23)))['conflicts'][0] for k in ('s1','s2')]
+        close(late['conflicts'][0],'head')
+        with self.assertRaisesRegex(ValueError,'其他分歧'):close(rows[0],'candidate')
+        close(rows[0],'head');close(rows[1],'candidate')
+        self.assertFalse(conflicts(self.c,{'site':'A'})['rows'])
+        self.assertEqual(tuple(self.c.execute('select status,score from assessments').fetchone()),('signed',23))
+
+    def test_pull_keeps_reset_and_signature_groups_together(self):
+        for i in range(198):
+            self.push(event(f'plain-{i}',assessment=f'plain-{i}'))
+        self.push(event('a0','s0','是',assessment='group',kind='SCD'))
+        self.push(event('group-sign','__status','signed',assessment='group',kind='SCD',
+                        submission=submission({'s0':'a0'},2)))
+        self.push(event('after-group'))
+        first=pull(self.c,{'site':'A','cursor':0})
+        self.assertEqual(first['events'][-1]['id'],'group-sign')
+        self.assertGreaterEqual(len(first['events']),202)
+        self.assertTrue(first['more'])
+        second=pull(self.c,{'site':'A','cursor':first['next']})
+        self.assertFalse(any(item.get('parent')=='group-sign' for item in second['events']))
+
+    def test_sandbox_reset_pull_group_crossing_page_boundary(self):
+        for i in range(199):
+            self.push(event(f'plain-{i}',assessment=f'plain-{i}'))
+        shared.seed(self.c,sync)
+        page=pull(self.c,{'site':'A','cursor':0})
+        i=next(i for i,e in enumerate(page['events']) if e['key']=='@assessment' and e.get('resetSize'))
+        self.assertEqual(len(page['events'])-i,page['events'][i]['resetSize'])
+
     def test_http_audit_route(self):
         with Server(('127.0.0.1',0),self.path) as srv:
             t=threading.Thread(target=srv.serve_forever,daemon=True);t.start()
             try:
                 client=LocalClient(srv,'admin')
-                client.request('/api/sync',{'site':'A','events':[event('e1','fluency',1),event('e2','__status','signed')]})
+                client.request('/api/sync',{'site':'A','events':[event('e1','fluency',1),event('e2','__status','signed',submission=submission({'fluency':'e1'}))]})
                 data=client.request('/api/audit?site=A&assessment=assessment.1')
-                self.assertEqual(data['summary']['event_count'],2)
+                self.assertEqual(data['summary']['event_count'],4)
                 self.assertTrue(data['summary']['all_signatures_verified'])
             finally:srv.shutdown();t.join()
 
@@ -169,6 +230,14 @@ class ServiceTests(unittest.TestCase):
             dc.executescript(schema_sql)
             doc_tables={r[0] for r in dc.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'")}
             self.assertEqual(doc_tables,runtime_tables)
+            def definition(conn, table):
+                def pragma(name, target):
+                    return [tuple(row) for row in conn.execute(f'PRAGMA {name}("{target}")')]
+                indexes = sorted((row[1:], pragma('index_xinfo',row[1])) for row in pragma('index_list',table))
+                return pragma('table_info',table), pragma('foreign_key_list',table), indexes
+            for table in sorted(doc_tables):
+                with self.subTest(table=table):
+                    self.assertEqual(definition(dc,table),definition(self.c,table))
             dc.executescript(seed_sql)
             aud=audit(dc,{'site':'A','assessment':'A-SYN-MOCA-1'})
             self.assertTrue(aud['summary']['all_signatures_verified'])
