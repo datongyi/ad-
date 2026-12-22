@@ -68,8 +68,10 @@ async function addPatient(site,p){if(!p.id||!p.code)throw Error('缺少患者标
   return rq(s.patients.add({...p,site}));
 });
 }
-async function enqueue(s,site,a,key,value,submission){
+async function enqueue(s,site,a,key,value,submission,displayed){
   const hk=[site,a.id,key],head=await rq(s.heads.get(hk))||{site,assessment:a.id,key};
+  if(displayed!==undefined&&displayed!==(head.localId??null))
+    throw Error('本题作答已改变，请刷新页面核对后再保存。');
   let dev=await rq(s.meta.get('device'));if(!dev){dev={id:'device',value:uuid()};await rq(s.meta.add(dev));}
   const event={id:uuid(),site,patient:a.patient,visit:a.visit,assessment:a.id,kind:a.kind,key,value,base:head.localId??null,device:dev.value,time:new Date().toISOString()};
   if(a.generation)event.generation=a.generation;
@@ -86,19 +88,23 @@ async function addAssessment(site,a){
     await rq(s.assessments.add({...a,site})); return enqueue(s,site,a,'@assessment',{patient:p,assessment:{...a,site}});
   });
 }
-async function save(site,assessment,key,value){
+async function save(site,assessment,key,value,displayed){
   if(typeof key!=='string'||!key||['@assessment','__status','__review'].includes(key)||value===undefined)throw Error('无法保存未定义的题项。');
   return trans(eventStores,'readwrite',async s=>{
     const a=await rq(s.assessments.get([site,typeof assessment==='string'?assessment:assessment.id]));
     if(!a)throw Error('该院区没有对应的评估。');
-    return enqueue(s,site,a,key,value);
+    if(typeof assessment==='object'&&a.generation!==assessment.generation)throw Error('病例已重置，请刷新后再保存。');
+    return enqueue(s,site,a,key,value,undefined,displayed);
   });
 }
 async function submit(site,id,versions,score,review){
   return trans(eventStores,'readwrite',async s=>{
     const a=await rq(s.assessments.get([site,id]));
     if(!a||await rq(s.queue.index('item').count([site,id,'__status'])))throw Error('请先同步本次记录');
-    const heads=(await rq(s.heads.getAll(IDBKeyRange.bound([site,id],[site,id,[]])))).filter(h=>h.localId);
+    const all=await rq(s.heads.getAll(assessmentRange(site,id)));
+    if(all.some(h=>h.key==='@assessment'&&(!h.localId||h.open?.length)))
+      throw Error('建档尚未生效，请先到数据中心核对院内编号。');
+    const heads=all.filter(h=>h.localId);
     if(heads.length!==Object.keys(versions).length||heads.some(h=>versions[h.key]!==h.localId))
       throw Error('本机作答已改变，请刷新后重新复核');
     // The envelope counts as one queue entry even at a page boundary.
@@ -127,7 +133,7 @@ async function quarantine(s,event,reason){
   const h=await rq(s.heads.get(hk))||{site,assessment,key};
   const last=pending.at(-1);
   h.localId=last?.id??h.remoteId;h.value=last?last.value:h.remoteValue;
-  if(!last)h.error=reason;
+  if(!last){h.error=reason;h.errorGeneration=event.generation??null;}
   await rq(s.heads.put(h));
 }
 async function absorb(site,packet){
@@ -152,6 +158,10 @@ async function absorb(site,packet){
       if(e.candidate&&h.open)h.open=h.open.filter(id=>id!==e.candidate);
       if(e.status==='apply'||e.status==='resolved'){
         h.remoteId=e.id;h.remoteValue=e.value;
+        if(e.key==='__status'&&['completed','signed'].includes(e.value)&&
+           (h.errorGeneration??null)===(e.generation??null)){
+          delete h.error;delete h.errorGeneration;
+        }
       }
       if(e.key==='@assessment'&&(h.remoteId===e.id||(!h.remoteId&&e.status==='conflict'))){
           const {patient:p,assessment:a}=e.value;
@@ -217,7 +227,24 @@ async function restore(site,file){
     await rq(s.meta.put({id:'cursor:'+site,value:b.cursor}));return {patients:b.patients.length,assessments:b.assessments.length,pending:b.queue.length};
   });
 }
-async function listMedia(site,id){return trans(['media'],'readonly',s=>rq(s.media.index('assessment').getAll([site,id])));}
-async function putMedia(site,id,record){return trans(['media','assessments','heads','queue'],'readwrite',async s=>{if(!await rq(s.assessments.get([site,id])))throw Error('当前院区没有该评估。');const status=await rq(s.heads.get([site,id,'__status']));if(await rq(s.queue.index('item').count([site,id,'__status']))||[status?.value,status?.remoteValue].some(v=>v==='signed'||v==='completed'))throw Error('该评估已复核，不能追加本机材料。');return rq(s.media.add({...record,site,assessment:id,id:uuid(),time:new Date().toISOString()}));});}
+async function listMedia(site,id){
+  return trans(['media','assessments'],'readonly',async s=>{
+    const a=await rq(s.assessments.get([site,id]));
+    if(!a)return [];
+    const items=await rq(s.media.index('assessment').getAll([site,id]));
+    return items.filter(m=>m.generation===a.generation);
+  });
+}
+async function putMedia(site,id,record){
+  return trans(['media','assessments','heads','queue'],'readwrite',async s=>{
+    const a=await rq(s.assessments.get([site,id]));
+    if(!a)throw Error('当前院区没有该评估。');
+    if(a.generation!==record.generation)throw Error('病例已重置，请重新打开本机材料或受试屏。');
+    const status=await rq(s.heads.get([site,id,'__status']));
+    if(await rq(s.queue.index('item').count([site,id,'__status']))||[status?.value,status?.remoteValue].some(v=>v==='signed'||v==='completed'))
+      throw Error('该评估已复核，不能追加本机材料。');
+    return rq(s.media.add({...record,site,assessment:id,id:uuid(),time:new Date().toISOString()}));
+  });
+}
 window.Store={init,load,addPatient,addAssessment,save,submit,sync,backup,restore,offlineReady,listMedia,putMedia,uuid,get currentSite(){return currentSite;}};
 })();

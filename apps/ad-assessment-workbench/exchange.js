@@ -17,7 +17,30 @@ if(restricted){
 }else{ADWorkbenchUX.mountSharedDatasetPanel(local('ux-shared-dataset'),'/api',{onImported:refreshImports});local('unified-verify').hidden=false;local('refresh-access-audit').hidden=false;}
 async function query(append=false){if(!append){params.delete('cursor');for(const [k,v] of new FormData(form))v?params.set(k,v):params.delete(k)}else params.set('cursor',cursor);const d=await api('query?'+params);if(!same())return;cursor=d.next;const rows=d.rows.map(r=>'<tr><td>'+esc(pname(r.patient))+'</td><td>'+esc(r.kind)+'</td><td>'+esc(fmtDate(r.at))+'</td><td>'+esc(({draft:'草稿',completed:'完成',signed:'已复核'})[r.status]||r.status)+'</td><td>'+esc(r.score??'—')+'</td><td><button type="button" data-audit="'+esc(r.id)+'" data-kind="'+esc(r.kind)+'">审计</button></td></tr>').join('');if(append)local('result').querySelector('tbody').insertAdjacentHTML('beforeend',rows);else local('result').innerHTML=rows?'<table><thead><tr><th>院内编号</th><th>量表</th><th>日期</th><th>状态</th><th>指标值</th><th>溯源</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p class="muted">没有符合条件的已同步评估。</p>';local('more').hidden=!cursor}
 local('result').onclick=e=>{const id=e.target.dataset?.audit;if(!id)return;const kind=e.target.dataset.kind||'';api('audit?site='+encodeURIComponent(site)+'&assessment='+encodeURIComponent(id)).then(data=>ADWorkbenchUX.openAuditTrailModal(data,window.fieldLabels?window.fieldLabels(kind):{})).catch(bad);};
-async function conflicts(){const {rows}=await api('conflicts?site='+site);if(!same())return;const host=local('conflicts');host.replaceChildren();if(!rows.length){host.textContent='本院目前没有待裁决记录。';return;}const reviewerAttr=ADSession.user.demo?'required':'readonly value="'+esc(ADSession.user.account)+'"';rows.forEach(r=>{const labels={};const assess=state.assessments.find(a=>a.id===r.assessment),stage=Clinical.stages[assess?.kind]||[];stage.flatMap(s=>s.fields).forEach(f=>labels[f.id]=f.label);host.append(ADWorkbenchUX.renderReadableConflictCard({...r,labels,localAt:r.candidate_device,remoteAt:'院内当前版本'},async(choice)=>{dialog('裁决两份作答','<p>当前版：</p><pre>'+esc(JSON.stringify(r.head_value))+'</pre><p>候选版：</p><pre>'+esc(JSON.stringify(r.candidate_value))+'</pre>'+sel('choice','采纳版本',[[choice,choice==='head'?'保留院内版本':'采纳本机提交值'],[choice==='head'?'candidate':'head',choice==='head'?'采纳本机提交值':'保留院内版本']])+(r.key==='@assessment'?txt('patientCode','同号档案请核对后填写新的院内编号','maxlength="40"'):'')+txt('reviewer','复核人',reviewerAttr)+txt('reason','裁决原因','required'),async f=>{await api('resolve',{site,id:r.id,expectedHead:r.head,...Object.fromEntries(f)});await Store.sync(site);await Promise.all([conflicts(),query(),refreshUnified()]);notice('裁决已记录')})}));});}
+async function conflicts(){
+ const {rows}=await api('conflicts?site='+site);if(!same())return;
+ const host=local('conflicts');host.replaceChildren();
+ if(!rows.length){host.textContent='本院目前没有待裁决记录。';return;}
+ const reviewerAttr=ADSession.user.demo?'required':'readonly value="'+esc(ADSession.user.account)+'"';
+ for(const r of rows){
+  const assess=state.assessments.find(a=>a.id===r.assessment);
+  const labels=fieldLabels(assess?.kind);
+  const unregistered=r.key==='@assessment'&&r.head===null;
+  host.append(ADWorkbenchUX.renderReadableConflictCard({...r,labels,localAt:r.candidate_device,remoteAt:'院内当前版本'},choice=>{
+   const options=[['candidate','采纳本机提交值']];
+   if(!unregistered)options.push(['head','保留院内版本']);
+   if(choice==='head')options.reverse();
+   const current=unregistered?'<p>建档尚未生效，请核对候选资料并填写本院未使用的编号。</p>':
+     '<p>当前版：</p><pre>'+esc(JSON.stringify(r.head_value))+'</pre>';
+   const code=r.key==='@assessment'?txt('patientCode','核对后的院内编号','maxlength="40"'+(unregistered?' required':'')):'';
+   dialog(unregistered?'核对候选档案':'裁决两份作答',current+'<p>候选版：</p><pre>'+esc(JSON.stringify(r.candidate_value))+'</pre>'+
+     sel('choice','采纳版本',options)+code+txt('reviewer','复核人',reviewerAttr)+txt('reason','裁决原因','required'),async f=>{
+      await api('resolve',{site,id:r.id,expectedHead:r.head,...Object.fromEntries(f)});
+      await Store.sync(site);await refresh();notice('裁决已记录');
+     });
+  }));
+ }
+}
 async function stats(){const {rows}=await api('stats?project=course');if(!same())return;local('research').innerHTML=rows.length?'<table><thead><tr><th>院区</th><th>量表</th><th>院内人数</th><th>评估数</th><th>已完成</th></tr></thead><tbody>'+rows.map(r=>'<tr>'+[r.site,r.kind,r.patients,r.assessments,r.completed].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table><small>按院、按量表计数；同一人可参与多个量表，不应跨行相加为独立人数。</small>':'暂无研究投影。先导出已授权记录，再导入交换包。'}
 async function initial(id,fn){try{await fn()}catch(e){if(same())local(id).textContent='暂不可用：'+e.message}}
 function file(accept,cb){const i=document.createElement('input');i.type='file';i.accept=accept;i.onchange=()=>{if(i.files[0]&&same())cb(i.files[0]).catch(bad)};i.click()}

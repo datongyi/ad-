@@ -1,21 +1,38 @@
 (() => {
 'use strict';
-let traceChannel;
-window.showStimulus=(url,assessmentId,site)=>{
+let stimulus;
+window.showStimulus=(url,assessmentId,site,generation)=>{
   const parsed=new URL(url,location.href),p=parsed.pathname.replace(/^\//,'');
   if(parsed.origin!==location.origin||!/^assets\/[A-Za-z0-9_-]+\.(png|jpg|webp)$/i.test(p))throw Error('只能向受试屏展示本机图版。');
   const dst=new URL('./patient.html',location.href);dst.searchParams.set('s',p);
-  traceChannel?.close();traceChannel=null;
+  if(stimulus&&!stimulus.window.closed){
+    if(stimulus.source===p&&stimulus.id===assessmentId&&stimulus.site===site&&
+       stimulus.generation===generation&&!stimulus.saved){
+      stimulus.window.focus();
+      return;
+    }
+    if(stimulus.saving){alert('正在保存笔迹，请收到回执后再切换图版。');return;}
+    if(stimulus.dirty&&!confirm('受试端有未保存的笔迹，确认放弃并切换图版吗？'))return;
+  }
+  // Changing only the fragment leaves the previous canvas and channel alive.
+  dst.searchParams.set('view',crypto.randomUUID());
+  const next={source:p,id:assessmentId,site,generation};
   if(p==='assets/s01.png'&&assessmentId&&site){
-    const token=crypto.randomUUID(),ch=new BroadcastChannel('ad-trace:'+token);traceChannel=ch;dst.hash=token;
-    let accepted=false;
-    ch.onmessage=async({data})=>{if(data?.type!=='save'||accepted)return;
-      accepted=true;
-      try{await Store.putMedia(site,assessmentId,{type:'trace',label:'MoCA-B 执行连线笔迹',source:p,version:1,unit:'normalized, ms',size:data.size,paths:data.paths});ch.postMessage({type:'saved'});}
-      catch(e){accepted=false;ch.postMessage({type:'error',message:e.message});}
+    const token=crypto.randomUUID(),ch=new BroadcastChannel('ad-trace:'+token);next.channel=ch;dst.hash=token;
+    ch.onmessage=async({data})=>{
+      if(data?.type==='stroke_submitted')next.dirty=!next.saved&&data.strokes>0;
+      if(data?.type!=='save'||next.saving||next.saved)return;
+      next.saving=true;
+      try{
+        await Store.putMedia(site,assessmentId,{generation,type:'trace',label:'MoCA-B 执行连线笔迹',source:p,version:1,unit:'normalized, ms',size:data.size,paths:data.paths});
+        next.saved=true;next.dirty=false;ch.postMessage({type:'saved'});
+      }catch(e){ch.postMessage({type:'error',message:e.message});}
+      finally{next.saving=false;}
     };
   }
-  const w=window.open(dst,'ADCourseStimulus','popup,width=900,height=700');if(!w){traceChannel?.close();throw Error('请允许此站点打开受试屏。');}
+  next.window=window.open(dst,'ADCourseStimulus','popup,width=900,height=700');
+  if(!next.window){next.channel?.close();throw Error('请允许此站点打开受试屏。');}
+  stimulus?.channel?.close();stimulus=next;
 };
 let active;
 const el=(tag,txt)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;return e;};
@@ -31,7 +48,7 @@ function setupCanvas(c,paths,source){
   }
   function redraw(){g.clearRect(0,0,c.width,c.height);paths.forEach(line);}redraw();return redraw;
 }
-async function open(assessmentId,site=Store.currentSite){
+async function open(assessmentId,site=Store.currentSite,generation){
   if(!site||!assessmentId)throw Error('请先选择院区和评估。');
   if(active)active.close();
   const d=el('dialog');active=d;d.setAttribute('aria-label','本机证据');d.style='border:1px solid #9db0a5;border-radius:14px;padding:24px;max-width:min(640px,90vw);max-height:85dvh;overflow:auto;color:#192d25';
@@ -57,7 +74,7 @@ async function open(assessmentId,site=Store.currentSite){
       if(preview)entry.append(preview);if(m.text)entry.append(el('p','医护确认原话：'+m.text));gallery.append(entry);
     }
   }
-  async function put(record){await Store.putMedia(site,assessmentId,record);if(alive){info.textContent='证据已存本机。';await refresh();}}
+  async function put(record){await Store.putMedia(site,assessmentId,{...record,generation});if(alive){info.textContent='证据已存本机。';await refresh();}}
   function panel(){halt();content.replaceChildren();info.textContent='';}
   function chooseFile(accept,label,fn){const l=el('label',label+' '),f=el('input');f.type='file';f.accept=accept;
     f.onchange=run(async()=>{const file=f.files[0];if(file)await fn(file);});l.append(f);return l;}

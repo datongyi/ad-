@@ -7,6 +7,7 @@
 <title>受试屏 · 刺激呈现</title>
 <style>
 :root{font-size:22px;color-scheme:light;--ink:#17291f;--paper:#fffdf6;--accent:#164e3d;--line:#405b4b;--focus:#b45600}*{box-sizing:border-box}body{font:1rem/1.65 system-ui,"Microsoft YaHei",sans-serif;margin:0;background:var(--paper);color:var(--ink);min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(16px,4vw,42px);text-align:center}body.high-contrast{--ink:#000;--paper:#fff;--accent:#003b22;--line:#000;--focus:#b00020}body.large-text{font-size:28px}.toolbar{position:fixed;top:12px;right:12px;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}.toolbar button{min-height:56px;padding:8px 16px;font-size:.8rem}.guide{font-size:1.35rem;font-weight:700;max-width:34em;margin:2rem auto}.sheet{position:relative;line-height:0;max-width:96vw;max-height:64dvh}.sheet img{display:block;max-width:96vw;max-height:64dvh;object-fit:contain}.sheet canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}.controls{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin:16px auto}.controls button,.toolbar button{font:inherit;font-weight:750;min-width:150px;min-height:64px;padding:12px 22px;color:white;background:var(--accent);border:3px solid var(--line);border-radius:14px;cursor:pointer}.controls button.secondary,.toolbar button{background:#fff;color:var(--ink)}button:focus-visible{outline:5px solid var(--focus);outline-offset:3px}button:disabled{opacity:.55;cursor:wait}[hidden]{display:none!important}.receipt{max-width:38em;padding:24px 30px;border:3px solid #34734d;border-radius:20px;background:#edf8ed;font-size:1.1rem}.receipt strong{display:block;font-size:1.35rem;margin-bottom:8px}.pause{max-width:38em;padding:30px;background:#fff5d9;border:3px solid #70551c;border-radius:20px;font-size:1.2rem}.note{font-size:.8rem;color:#33473a;margin-top:8px}@media(max-width:600px){body{padding:74px 14px 22px}.toolbar{left:8px;right:8px;top:8px;justify-content:center}.toolbar button{flex:1;min-width:0}.sheet{max-width:100%;max-height:54dvh}.sheet img{max-width:100%;max-height:54dvh}.controls button{flex:1;min-width:42%;}}
+body.paused .sheet,body.paused #draw-note,body.paused #receipt{display:none}
 </style>
 </head>
 <body>
@@ -29,17 +30,18 @@ const pauseText=pauseScreen.querySelector('p');
 function applyNotice(data){
  if(!data||typeof data!=='object')return;
  if(data.type==='break'){
-  externalPaused=true;interruptStroke?.();
+  externalPaused=true;document.body.classList.add('paused');interruptStroke?.();
   if(pauseText&&data.text)pauseText.textContent=data.text;
   controls.hidden=true;guide.hidden=true;pauseScreen.hidden=false;
  }else if(data.type==='resume'){
-  externalPaused=false;
+  externalPaused=false;document.body.classList.remove('paused');
   pauseScreen.hidden=true;
   if(receipt.hidden){guide.hidden=false;if(drawingActive&&!drawingLocked)controls.hidden=false;}
  }
 }
 if(noticeChannel)noticeChannel.onmessage=({data})=>applyNotice(data);
 window.addEventListener('storage',e=>{if(e.key==='patient-notice'&&e.newValue){try{applyNotice(JSON.parse(e.newValue));}catch{}}});
+applyNotice(JSON.parse(localStorage.getItem('patient-notice')||'null'));
 const token=location.hash.slice(1);
 const validToken=/^[a-f0-9-]{36}$/i.test(token);
 if(selected==='assets/s01.png'&&validToken){channel=new BroadcastChannel('ad-trace:'+token);channel.postMessage({type:'patient_ready',at:new Date().toISOString()});}
@@ -58,7 +60,7 @@ function drawing(){
  ctx.strokeStyle='#102d27';ctx.lineWidth=4;ctx.lineCap='round';
  function redraw(){ctx.clearRect(0,0,canvas.width,canvas.height);for(const stroke of paths){const pts=stroke.points;if(!pts.length)continue;ctx.beginPath();ctx.moveTo(pts[0][0]*canvas.width,pts[0][1]*canvas.height);if(pts.length===1)ctx.lineTo(pts[0][0]*canvas.width+.1,pts[0][1]*canvas.height+.1);for(const pt of pts.slice(1))ctx.lineTo(pt[0]*canvas.width,pt[1]*canvas.height);ctx.stroke();}}
  function capture(e){const rect=canvas.getBoundingClientRect(),x=Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width)),y=Math.min(1,Math.max(0,(e.clientY-rect.top)/rect.height)),last=path.points.at(-1),pt=[x,y,Math.round(performance.now()-started)];if(e.pointerType==='pen'&&e.pressure>0)pt.push(e.pressure);path.points.push(pt);ctx.beginPath();ctx.moveTo(last?last[0]*canvas.width:x*canvas.width-.1,last?last[1]*canvas.height:y*canvas.height);ctx.lineTo(x*canvas.width,y*canvas.height);ctx.stroke();}
- canvas.onpointerdown=e=>{if(locked||paused||externalPaused||path||e.button!==0)return;pointerId=e.pointerId;path={pointer:e.pointerType,points:[]};paths.push(path);canvas.setPointerCapture(pointerId);capture(e);};
+ canvas.onpointerdown=e=>{if(locked||paused||externalPaused||path||e.button!==0)return;pointerId=e.pointerId;path={pointer:e.pointerType,points:[]};paths.push(path);canvas.setPointerCapture(pointerId);capture(e);sendState('stroke_submitted',{strokes:paths.length});};
  interruptStroke=()=>{
   if(!path)return;
   const id=pointerId;

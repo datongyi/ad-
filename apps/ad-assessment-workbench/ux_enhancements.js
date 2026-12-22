@@ -113,7 +113,12 @@ function renderReadableConflictCard(conflict={},onResolve=()=>{}){
  const values=v=>typeof v==='string'?v:JSON.stringify(v??'未记录',null,2);
  const card=el('article');card.className='ux-conflict-card';const head=el('header',null,card);el('strong','待裁决：'+title,head);el('span','字段 '+key,head);const grid=el('div',null,card);grid.className='ux-conflict-grid';
  for(const [label,value,device,time] of [['本机提交值',local,localDevice,localAt],['院内版本值',remote,remoteDevice,remoteAt]]){const section=el('section',null,grid);el('h3',label,section);el('pre',values(value),section);el('p',device+' · '+time,section);}
- const impact=el('p','采纳版本会决定该题的当前临床记录；另一版仍应按系统冲突留痕保存，裁决后请复核相关分值。',card);impact.className='ux-impact';const buttons=el('div',null,card);buttons.className='ux-actions';button('采纳本机提交值',()=>onResolve('candidate',id,conflict),buttons);button('保留院内版本',()=>onResolve('head',id,conflict),buttons);return card;
+ const unregistered=key==='@assessment'&&conflict.head===null;
+ const impact=el('p',unregistered?'建档尚未生效，请核对患者资料，使用本院未占用的编号采纳候选。':'采纳版本会决定该题的当前临床记录。另一版保留在冲突记录中，裁决后请复核相关分值。',card);
+ impact.className='ux-impact';const buttons=el('div',null,card);buttons.className='ux-actions';
+ button('采纳本机提交值',()=>onResolve('candidate',id,conflict),buttons);
+ if(!unregistered)button('保留院内版本',()=>onResolve('head',id,conflict),buttons);
+ return card;
 }
 
 function openPrintableReportModal(reportData={}){
