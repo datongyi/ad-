@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from local_client import LocalClient
 from pathlib import Path
 
@@ -14,6 +15,12 @@ from server import db, init, sync, unified_export, Server
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(REPO_ROOT))
+
+def normative_package():
+    from scripts.validate_datasets import build_fixtures, SCHEMA_VERSION
+    patients,visits,assessments=build_fixtures()
+    return {'schema_version':SCHEMA_VERSION,'dataset_id':'golden-test','patients':patients,
+            'visits':visits,'assessments':assessments}
 
 class SharedDatasetTests(unittest.TestCase):
     def setUp(self):
@@ -218,12 +225,9 @@ class SharedDatasetTests(unittest.TestCase):
         parsed=shared.parse(golden,'json')
         self.assertEqual(parsed['valid_count'],10)
         self.assertEqual(parsed['rejected_rows'],[])
-        from scripts.validate_datasets import build_fixtures, SCHEMA_VERSION
-        patients,visits,assessments=build_fixtures()
-        normative=shared.parse({'schema_version':SCHEMA_VERSION,'dataset_id':'comparison',
-                                'patients':patients,'visits':visits,'assessments':assessments},'json')
+        normative=shared.parse(normative_package(),'json')
         fields=('patient_code','patient_id','site_id','visit_id','visit_date','scale',
-                'assessment_id','version','status','score')
+                'assessment_id','version','rules_version','status','score')
         by_id={r['assessment_id']:r for r in normative['records']}
         self.assertEqual(set(by_id),{r['assessment_id'] for r in parsed['records']})
         for record in parsed['records']:
@@ -235,9 +239,11 @@ class SharedDatasetTests(unittest.TestCase):
             try:
                 request=LocalClient(srv,'admin').request
                 gdata=request('/api/shared-dataset/golden')
-                self.assertEqual(len(gdata['records']),10)
+                self.assertEqual(gdata['records'],golden['records'])
                 imp=request('/api/shared-dataset/import',{'format':'json','content':json.dumps(gdata),'source_group':'official-golden'})
                 self.assertEqual(imp['imported_count'],10)
+                exported=request('/api/shared-dataset/export?format=json')['records']
+                self.assertEqual(exported,[{**r,'source':'共享导入'} for r in gdata['records']])
                 sdata=request('/api/shared-dataset/summary')
                 self.assertEqual(sdata['total_records'],10)
                 self.assertGreaterEqual(sdata['by_scale'].get('MoCA-B',0),4)
@@ -398,10 +404,7 @@ class SharedDatasetTests(unittest.TestCase):
             self.assertEqual(len(parsed['rejected_rows']),2)
 
     def test_normative_schema_package_links_visits_and_preserves_g07_details(self):
-        from scripts.validate_datasets import build_fixtures, SCHEMA_VERSION
-        patients,visits,assessments=build_fixtures()
-        package={'schema_version':SCHEMA_VERSION,'dataset_id':'golden-test','patients':patients,'visits':visits,'assessments':assessments}
-        parsed=shared.parse(package,'json')
+        parsed=shared.parse(normative_package(),'json')
         self.assertEqual(parsed['detected_format'],'ad_dataset_schema_json')
         self.assertEqual(parsed['valid_count'],10);self.assertEqual(parsed['rejected_rows'],[])
         g07=next(r for r in parsed['records'] if r['assessment_id']=='A-G07')
@@ -410,6 +413,169 @@ class SharedDatasetTests(unittest.TestCase):
         self.assertTrue(g07['details']['moca.delayed.word_1']['prompt_events'])
         with self.assertRaisesRegex(ValueError,'主版本'):
             shared.parse({'schema_version':'ad-shared-dataset/2.0.0','dataset_id':'bad','patients':[],'visits':[],'assessments':[]},'json')
+
+    def test_normative_duplicate_keys_reject_only_affected_assessments_in_either_order(self):
+        for duplicate in (('patients',), ('visits',), ('patients','visits')):
+            for first in (True,False):
+                with self.subTest(duplicate=duplicate,first=first):
+                    package=normative_package()
+                    for table in duplicate:
+                        rows=package[table]
+                        changes=({'local_identifier':'B-ALT','site_ids':['SITE-B']} if table=='patients'
+                                 else {'site_id':'SITE-B','date':'2024-08-03'})
+                        rows.insert(0 if first else len(rows),{**rows[0],**changes})
+                    result=shared.parse(package)
+                    self.assertEqual(result['valid_count'],9)
+                    self.assertNotIn('A-G01',[r['assessment_id'] for r in result['records']])
+                    error,=result['rejected_rows']
+                    self.assertEqual((error['row'],error['assessment_id']),(1,'A-G01'))
+                    for table in duplicate:
+                        self.assertIn(table,error['reason'])
+                        self.assertIn('重复',error['reason'])
+
+    def test_normative_wrong_visit_and_bad_answers_keep_original_rows(self):
+        package=normative_package()
+        rows=package['assessments']
+        rows[0]['answers'].append({'value':5})
+        rows[1]['visit_id']=rows[0]['visit_id']
+        rows[2]['answers']=5
+        rows[3]['answers']=[{'item_id':'   '}]
+        rows[4]['answers'].append(None)
+        rows[5]['answers'].append(rows[5]['answers'][0])
+        rows[6].pop('instrument')
+        result=shared.import_data(self.c,package)
+        self.assertEqual(result['imported_count'],3)
+        errors={e['row']:e['reason'] for e in result['rejected_rows']}
+        self.assertEqual(set(errors),set(range(1,8)))
+        self.assertIn('answers[3]',errors[1])
+        self.assertIn('item_id',errors[1])
+        self.assertIn('访视',errors[2])
+        self.assertIn('answers',errors[3])
+        self.assertIn('重复',errors[6])
+
+    def test_typed_scale_cannot_borrow_another_patients_date(self):
+        scale={'recordType':'scaleRecord','sourceAssessmentId':'E1','scaleCode':'SCD','score':5}
+        package={'records':[
+            {'recordType':'patient','sourcePatientId':'P1','patient':{'localNo':'001'}},
+            {'recordType':'patient','sourcePatientId':'P2','patient':{'localNo':'002'}},
+            {'recordType':'assessment','sourceAssessmentId':'E1','sourcePatientId':'P1','assessedAt':'2026-01-01'},
+            {**scale,'sourcePatientId':'P2','sourceRecordId':'wrong'},
+            {**scale,'sourceRecordId':'broken','answers':5},
+            {**scale,'sourceRecordId':'ok'},
+        ]}
+        parsed=shared.parse(package)
+        self.assertEqual([(r['row'],r['assessment_id']) for r in parsed['rejected_rows']],[(4,'wrong'),(5,'broken')])
+        self.assertIn('患者',parsed['rejected_rows'][0]['reason'])
+        record,=parsed['records']
+        self.assertEqual((record['patient_code'],record['visit_date']),('001','2026-01-01'))
+        duplicate={**package['records'][2],'sourcePatientId':'P2','assessedAt':'2026-01-02'}
+        for records in ([duplicate,*package['records']],[*package['records'],duplicate]):
+            result=shared.parse({'records':records})
+            self.assertEqual(result['valid_count'],0)
+            self.assertEqual(len(result['rejected_rows']),3)
+            self.assertTrue(all('重复' in e['reason'] for e in result['rejected_rows']))
+
+    def test_missing_answers_are_optional_but_malformed_values_reject_whole_row(self):
+        row={'patient_code':'p','visit_date':'2026-01-01','scale':'SCD'}
+        bad=[5,False,None,'','broken','5',[{}],[{'item_id':' '}]]
+        result=shared.parse([row,{**row,'answers':[]},{**row,'details':{}},
+                             *({**row,'answers':value} for value in bad)])
+        self.assertEqual([r['details'] for r in result['records']],[{},{},{}])
+        self.assertEqual([r['row'] for r in result['rejected_rows']],list(range(4,4+len(bad))))
+        self.assertEqual(shared.parse('patient_code,visit_date,scale,answers\np,2026-01-01,SCD,','csv')['valid_count'],1)
+
+    def test_all_golden_sources_and_rules_survive_both_imports_and_reexport(self):
+        package=normative_package()
+        expected={a['assessment_id']:a for a in package['assessments']}
+        for data in (package,shared.golden_package()):
+            result=shared.import_data(self.c,data)
+            self.assertEqual(result['imported_count'],10)
+            self.assertNotIn('document_id',result['pii_stripped_fields'])
+        exported=shared.export_data(self.c)
+        self.assertEqual(shared.parse(exported)['records'],exported['records'])
+        self.assertEqual(len(exported['records']),20)
+        self.assertEqual(sum(len(a['source_refs']) for r in expected.values() for a in r['answers']),48)
+        for row in exported['records']:
+            original=expected[row['assessment_id']]
+            self.assertEqual(row['rules_version'],original['rules_version'])
+            self.assertEqual(row['source_refs'],original['source_refs'])
+            answers=row['details'].get('items',row['details'])
+            self.assertEqual({key:a['source_refs'] for key,a in answers.items()},
+                             {a['item_id']:a['source_refs'] for a in original['answers']})
+            if row['assessment_id']=='A-G07':
+                refs=answers['moca.delayed.word_1']['source_refs']
+                self.assertEqual([(s['document_id'],s['physical_pages']) for s in refs],[('F1','30'),('F4','11')])
+
+    def test_document_id_exception_is_limited_to_valid_source_references(self):
+        item={'status':'answered','value':{'document_id':'F1','source_refs':[{'document_id':'F4','physical_pages':'11'}]},
+              'source_refs':[{'document_id':'F1','physical_pages':'30','phone':'private'},
+                             {'document_id':'private','physical_pages':'30'},{'document_id':'F1'}]}
+        row={'patient_code':'p','visit_date':'2026-01-01','scale':'MoCA-B','document_id':'private',
+             'details':{'document_id':'F1','moca.raw':item,
+                        'extra':{'document_id':'F4','source_refs':[{'document_id':'F1','physical_pages':'7'}]}}}
+        result=shared.parse([row])
+        self.assertEqual(set(result['pii_stripped_fields']),{'document_id','phone'})
+        record=result['records'][0]
+        self.assertNotIn('private',json.dumps(record))
+        self.assertEqual(json.dumps(record).count('document_id'),1)
+        self.assertEqual(record['details']['moca.raw']['source_refs'][0],{'document_id':'F1','physical_pages':'30'})
+
+    def test_golden_total_uses_instrument_even_when_answers_are_reversed(self):
+        package=normative_package()
+        package['assessments'][0]['answers'].reverse()
+        original=Path.read_text
+        def read(path,*args,**kwargs):
+            if path.name=='assessments.ndjson':
+                return '\n'.join(json.dumps(a) for a in package['assessments'])
+            return original(path,*args,**kwargs)
+        with patch.object(Path,'read_text',read):
+            online=shared.golden_package()
+        for data in (package,online):
+            rows={r['assessment_id']:r for r in shared.parse(data)['records']}
+            self.assertEqual(rows['A-G01']['score'],27)
+            self.assertIsNone(rows['A-G07']['score'])
+            details=rows['A-G01']['details']
+            self.assertEqual(details.get('items',details)['scd.q9']['value'],0)
+
+    def test_csv_export_disambiguates_repeated_assessments_and_keeps_source_id(self):
+        row={'patient_code':'p','site_id':'H','visit_date':'2026-01-01','visit_id':'v','assessment_id':'r','scale':'SCD'}
+        for score,answer in ((1,'否'),(2,'是')):
+            source=f'P{score}'
+            shared.import_data(self.c,{'package_id':source,'records':[
+                {**row,'score':score,'details':{'s0':answer},'source':source}]})
+        shared.import_data(self.c,normative_package())
+        shared.import_data(self.c,shared.golden_package())
+        files=shared.export_data(self.c,'csv_bundle')['files']
+        def table(name):
+            return list(csv.DictReader(io.StringIO(files[name+'.csv'])))
+        def key(r):
+            return r['hospital_id'],r['patient_id'],r['assessment_id']
+        parents={key(r):r for r in table('assessments')}
+        self.assertEqual(len(parents),22)
+        self.assertEqual(len(table('assessments')),22)
+        self.assertEqual(sorted(key(r) for r in table('sources')),sorted(parents))
+        sources={key(r):r['source'] for r in table('sources')}
+        self.assertEqual(len(table('answers')),96)
+        originals={a['assessment_id']:a for a in normative_package()['assessments']}
+        for source in table('sources'):
+            if source['hospital_id']!='H':
+                original=originals[parents[key(source)]['original_assessment_id']]
+                self.assertEqual(json.loads(source['source_refs']),original['source_refs'])
+        pairs=[]
+        for answer in table('answers'):
+            parent=parents[key(answer)]
+            if parent['hospital_id']=='H':
+                self.assertEqual(parent['original_assessment_id'],'r')
+                pairs.append((float(parent['score']),answer['value'],sources[key(answer)]))
+            else:
+                self.assertEqual(parent['rules_version'],'clinical-rules-pending-approval/1.0')
+                original=originals[parent['original_assessment_id']]
+                item=next(a for a in original['answers'] if a['item_id']==answer['key'])
+                self.assertEqual(json.loads(answer['value'])['source_refs'],item['source_refs'])
+        self.assertEqual(sorted(pairs),[(1,'否','P1'),(2,'是','P2')])
+        again=shared.export_data(self.c,'csv_bundle')['files']
+        for name in ('assessments.csv','answers.csv','sources.csv'):
+            self.assertEqual(files[name],again[name])
 
     def test_schema_major_is_checked_before_format_dispatch(self):
         records=[{'patient_code':'P-1','visit_date':'2026-01-01','scale':'MoCA-B','score':25}]

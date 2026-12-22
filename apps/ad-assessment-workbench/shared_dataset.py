@@ -12,6 +12,7 @@ import json
 import math
 import re
 import uuid
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from result_adapters import active, answer_parts, SCALE
@@ -27,6 +28,8 @@ ALIASES = {
     'site_id': ('site_id','site','hospitalid','hospital_id','hospital_code','院区','中心'),
     'assessment_id': ('assessment_id','assessment','assessmentid','sourcerecordid','record_id','评估编号'),
     'version': ('version','scaleversion','scale_version','量表版本','版本'),
+    'rules_version': ('rules_version',),
+    'source_refs': ('source_refs',),
     'details': ('details','answers','分项','明细'),
     'patient_id': ('patient_id','patientid','source_patient_id'),
     'visit_id': ('visit_id','visitid'),
@@ -53,21 +56,38 @@ def _is_pii_key(key):
             or 'id' in words and bool({'number','card','document'}.intersection(words))
             or any(token in low for token in ('姓名','身份证','电话')))
 
-def _clean(value, stripped=None):
+def _reference_scope(scope, key, value):
+    """Follow only record.source_refs and details[.items].<answer>.source_refs."""
+    if scope == 'record' and key == 'details':
+        return 'details'
+    if scope in ('details', 'items') and isinstance(value, dict) and 'value' in value and ('state' in value or 'status' in value):
+        return 'answer'
+    if scope == 'details' and key == 'items':
+        return 'items'
+    if scope in ('record', 'answer') and key == 'source_refs' and isinstance(value, list):
+        return 'refs'
+    return None
+
+def _clean(value, stripped=None, *, scope=None):
     """Drop PII and media recursively, including unknown nested fields."""
     if isinstance(value, dict):
         out = {}
         for k, v in value.items():
+            if (scope == 'ref' and k == 'document_id' and isinstance(v, str) and re.fullmatch(r'F[1-6]', v)
+                    and isinstance(value.get('physical_pages'), str) and value['physical_pages'].strip()):
+                out[k] = v
+                continue
             if _is_pii_key(k):
                 if stripped is not None:
                     stripped.add(str(k).strip())
                 continue
-            out[k] = _clean(v, stripped)
+            out[k] = _clean(v, stripped, scope=_reference_scope(scope, k, v))
         return out
-    if isinstance(value, list): return [_clean(v, stripped) for v in value]
+    if isinstance(value, list):
+        return [_clean(v, stripped, scope='ref' if scope == 'refs' else None) for v in value]
     return value
 
-def _record(raw, index, warnings, stripped=None):
+def _record(raw, index, warnings, stripped=None, *, csv_row=False):
     if not isinstance(raw, dict): return None, {'row': index, 'reason': '记录必须为对象'}
     if stripped is not None:
         for k in raw:
@@ -77,8 +97,12 @@ def _record(raw, index, warnings, stripped=None):
     record = {}
     for key, names in ALIASES.items():
         for name in names:
-            if name.lower() in lookup and lookup[name.lower()] not in (None, ''):
-                record[key] = lookup[name.lower()]; break
+            if name.lower() not in lookup:
+                continue
+            value = lookup[name.lower()]
+            if value not in (None, '') or (key == 'details' and not csv_row):
+                record[key] = value
+                break
     code = record.get('patient_code')
     if not isinstance(code, str) or not code.strip(): return None, {'row': index, 'reason': '缺少患者编号主键'}
     if not record.get('visit_date'): return None, {'row': index, 'reason': '缺少访视日期主键'}
@@ -102,7 +126,7 @@ def _record(raw, index, warnings, stripped=None):
     record['status'] = states.get(status, 'unknown')
     if record['status'] == 'unknown' and status not in ('unknown', '待核对'): warnings.append(f'第 {index} 行状态“{status}”无法识别，归为 unknown')
     record['patient_code'] = code.strip()
-    for k in ('visit_date','scale','assessment_id','version','site_id','patient_id','visit_id','source'):
+    for k in ('visit_date','scale','assessment_id','version','rules_version','site_id','patient_id','visit_id','source'):
         if k in record: record[k] = str(record[k]).strip()
     raw_score = record.get('score')
     if raw_score is None or raw_score == '':
@@ -120,26 +144,26 @@ def _record(raw, index, warnings, stripped=None):
             warnings.append(f'第 {index} 行分数无法解析，保留为空'); record['score'] = None
     if isinstance(record.get('details'), str):
         try: record['details'] = json.loads(record['details'])
-        except ValueError: record['details'] = {'raw': record['details']}
+        except ValueError: return None, {'row': index, 'reason': '答案不是有效 JSON，已拒收整行'}
     details, detail_error = _normalize_details(record.get('details', {}))
     if detail_error:
         return None, {'row': index, 'reason': detail_error}
     record['details'] = details
-    return _clean(record, stripped), None
+    return _clean(record, stripped, scope='record'), None
 
 def _normalize_details(raw):
     """Return a field-keyed representation for dictionaries or known answer arrays."""
     if isinstance(raw, dict):
         return raw, None
     if not isinstance(raw, list):
-        return {}, None
+        return None, '答案结构无法识别，已拒收整行'
     details = {}
-    for answer in raw:
+    for pos, answer in enumerate(raw):
         if not isinstance(answer, dict):
-            return None, '答案数组含非对象元素，已拒收整行'
+            return None, f'answers[{pos}] 必须为对象，已拒收整行'
         field = answer.get('fieldId') or answer.get('field_id') or answer.get('item_id') or answer.get('field_code')
         if not isinstance(field, str) or not field.strip():
-            return None, '答案数组元素缺少项目/字段标识，已拒收整行'
+            return None, f'answers[{pos}] 缺少项目/字段标识，已拒收整行'
         occurrence = answer.get('occurrenceKey', answer.get('occurrence_key', answer.get('round')))
         key = field.strip()
         if occurrence not in (None, '', 'default', 0, '0'):
@@ -147,10 +171,102 @@ def _normalize_details(raw):
         state = str(answer.get('answerState') or answer.get('answer_state') or answer.get('status') or 'answered').strip().lower()
         state = {'answered':'answered','answer':'answered','answered_value':'answered','not_checked':'not_asked','not_asked':'not_asked','refused':'refused','skipped_by_rule':'skipped_by_rule','interrupted':'interrupted','unable':'unable','not_applicable':'not_applicable','unknown':'unknown'}.get(state, state)
         if key in details:
-            return None, f'答案数组项目重复（{key}），已拒收整行'
+            return None, f'answers[{pos}] 项目重复（{key}），已拒收整行'
         value = answer.get('value')
-        details[key] = value if state == 'answered' else {'state': state, 'value': value}
+        if 'source_refs' in answer:
+            details[key] = {'state': state, 'value': value, 'source_refs': answer['source_refs']}
+        else:
+            details[key] = value if state == 'answered' else {'state': state, 'value': value}
     return details, None
+
+def _index_rows(rows, field):
+    """Keep every source position until the foreign key is known to be unique."""
+    index = {}
+    for pos, row in enumerate(rows, 1):
+        if not isinstance(row, dict):
+            continue
+        key = str(row.get(field) or '').strip()
+        if key:
+            index.setdefault(key, []).append((pos, row))
+    return index
+
+def _schema_details(answers):
+    if not isinstance(answers, list):
+        raise ValueError('answers 必须为数组')
+    details = {}
+    for pos, answer in enumerate(answers):
+        if not isinstance(answer, dict):
+            raise ValueError(f'answers[{pos}] 必须为对象')
+        key = answer.get('item_id')
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError(f'answers[{pos}] 缺少有效 item_id')
+        key = key.strip()
+        if key in details:
+            raise ValueError(f'answers[{pos}] 的 item_id 重复（{key}）')
+        details[key] = {'state':answer.get('status') or 'unknown', 'value':answer.get('value'),
+                        'score':answer.get('score'), 'prompt_events':answer.get('prompt_events',[]),
+                        'source_refs':answer.get('source_refs',[]), 'note':answer.get('note','')}
+    return details
+
+def _primary_score(instrument, details):
+    key = {'MoCA-B':'moca.raw','SCD':'scd.q9','CDR':'cdr.sb'}.get(instrument)
+    answer = details.get(key, {})
+    score, value = answer.get('score'), answer.get('value')
+    if (answer.get('state') == 'answered' and isinstance(score, dict) and score.get('counted') is True
+            and type(value) in (int, float) and math.isfinite(value)):
+        return value
+    return None
+
+def _schema_rows(package, rejected, *, golden=False):
+    patients = _index_rows(package['patients'], 'patient_id')
+    visits = _index_rows(package['visits'], 'visit_id')
+    assessments = package['assessments']
+    statuses = {'complete':'completed','complete_with_exceptions':'unknown','needs_review':'unknown'}
+    for pos, assessment in enumerate(assessments, 1):
+        if not isinstance(assessment, dict):
+            rejected.append({'row':pos, 'reason':'规范评估必须为对象'})
+            continue
+        aid = assessment.get('assessment_id')
+        pid = str(assessment.get('patient_id') or '').strip()
+        vid = str(assessment.get('visit_id') or '').strip()
+        patient_rows, visit_rows = patients.get(pid, []), visits.get(vid, [])
+        problems = []
+        for field, matches in (('patients.patient_id', patient_rows), ('visits.visit_id', visit_rows)):
+            if not matches:
+                problems.append(f'{field} 关联不存在')
+            elif len(matches) > 1:
+                positions = ', '.join(str(i) for i, _ in matches)
+                problems.append(f'{field} 重复（第 {positions} 行）')
+        if problems:
+            rejected.append({'row':pos, 'assessment_id':aid, 'reason':'；'.join(problems)})
+            continue
+        patient, visit = patient_rows[0][1], visit_rows[0][1]
+        if str(visit.get('patient_id') or '').strip() != pid:
+            rejected.append({'row':pos, 'assessment_id':aid, 'reason':'规范评估的访视不属于该患者'})
+            continue
+        try:
+            details = _schema_details(assessment.get('answers', []))
+        except ValueError as exc:
+            rejected.append({'row':pos, 'assessment_id':aid, 'reason':f'assessments[{pos-1}].{exc}，已拒收整行'})
+            continue
+        instrument = assessment.get('instrument')
+        row = {'patient_code':patient.get('local_identifier') or pid, 'patient_id':pid,
+               'site_id':visit.get('site_id') or '', 'visit_id':vid,
+               'visit_date':visit.get('date') or visit.get('visit_date') or '',
+               'scale':instrument, 'assessment_id':aid, 'version':assessment.get('instrument_version'),
+               'rules_version':assessment.get('rules_version'), 'source_refs':assessment.get('source_refs', []),
+               'status':statuses.get(assessment.get('completion_status'), 'unknown'),
+               'score':_primary_score(instrument, details), 'details':details}
+        if golden:
+            # Keep the online package's established items/status layout.
+            statuses_present = sorted({a['state'] for a in details.values()})
+            for answer in details.values():
+                answer['status'] = answer.pop('state')
+            row['details'] = {'scenario':assessment.get('scenario'), 'answer_count':len(details),
+                              'answer_statuses':statuses_present, 'items':details}
+        else:
+            row['source'] = '规范共享数据包'
+        yield pos, row
 
 def parse(content, fmt=None, source_group=None):
     """Parse JSON or CSV and return a dry-run compatible preview structure."""
@@ -181,6 +297,7 @@ def parse(content, fmt=None, source_group=None):
             try: obj=json.loads(text)
             except json.JSONDecodeError as e: raise ValueError(f'共享数据 JSON 无法解析：{e.msg}')
     warnings=[]; rejected=[]; valid=[]; stripped_pii=set()
+    source_rows = []
     package_id = ''
     if isinstance(obj,dict):
         for key in ('schema_version', 'schemaVersion', 'schema'):
@@ -196,40 +313,12 @@ def parse(content, fmt=None, source_group=None):
         package_id = str(obj.get('package_id') or obj.get('packageId') or obj.get('dataset_id') or obj.get('id') or '').strip()
         if all(k in obj for k in ('schema_version','dataset_id','patients','visits','assessments')):
             detected = 'ad_dataset_schema_json'
-            patient_rows = obj.get('patients') if isinstance(obj.get('patients'), list) else []
-            visit_rows = obj.get('visits') if isinstance(obj.get('visits'), list) else []
-            patient_map = {str(p.get('patient_id') or '').strip(): p for p in patient_rows if isinstance(p, dict)}
-            visit_map = {str(v.get('visit_id') or '').strip(): v for v in visit_rows if isinstance(v, dict)}
+            if not all(isinstance(obj[key], list) for key in ('patients','visits','assessments')):
+                raise ValueError('规范包的 patients、visits、assessments 必须为数组')
             rows = []
-            for assessment in obj.get('assessments') if isinstance(obj.get('assessments'), list) else []:
-                if not isinstance(assessment, dict):
-                    rows.append(assessment); continue
-                pid = str(assessment.get('patient_id') or '').strip()
-                vid = str(assessment.get('visit_id') or '').strip()
-                patient = patient_map.get(pid)
-                visit = visit_map.get(vid)
-                if not patient or not visit or visit.get('patient_id') != pid:
-                    rejected.append({'row': len(rows)+1, 'reason': '规范评估的患者/访视关联无效'})
-                    continue
-                details = {}
-                for answer in assessment.get('answers') if isinstance(assessment.get('answers'), list) else []:
-                    if not isinstance(answer, dict) or not answer.get('item_id'):
-                        continue
-                    key = str(answer['item_id'])
-                    if key in details:
-                        rejected.append({'row': len(rows)+1, 'reason': f'规范评估答案项目重复：{key}'})
-                        details = None; break
-                    state = str(answer.get('status') or 'unknown')
-                    details[key] = {'state':state,'value':answer.get('value'),'score':answer.get('score'),'prompt_events':answer.get('prompt_events',[]),'source_refs':answer.get('source_refs',[]),'note':answer.get('note','')}
-                if details is None: continue
-                rows.append({'patient_code': patient.get('local_identifier') or pid, 'patient_id': pid,
-                    'site_id': visit.get('site_id') or '', 'visit_id': vid,
-                    'visit_date': visit.get('date') or visit.get('visit_date') or '',
-                    'scale': assessment.get('instrument'), 'assessment_id': assessment.get('assessment_id'),
-                    'version': assessment.get('instrument_version'),
-                    'status': {'complete':'completed','complete_with_exceptions':'unknown','needs_review':'unknown'}.get(assessment.get('completion_status'), 'unknown'),
-                    'score': next((a.get('value') for a in assessment.get('answers', []) if isinstance(a, dict) and a.get('item_id') == {'MoCA-B':'moca.raw','SCD':'scd.q9','CDR':'cdr.sb'}.get(assessment.get('instrument')) and isinstance(a.get('score'), dict) and a['score'].get('counted') is True and type(a.get('value')) in (int,float)), None),
-                    'details': details, 'source': '规范共享数据包'})
+            for pos, row in _schema_rows(obj, rejected):
+                source_rows.append(pos)
+                rows.append(row)
         elif 'records' in obj and isinstance(obj['records'], list) and any(isinstance(r, dict) and 'recordType' in r for r in obj['records']):
             # Cross-group typed-records exchange envelope (patient / assessment / scaleRecord).
             detected = 'typed_records_json'
@@ -244,38 +333,42 @@ def parse(content, fmt=None, source_group=None):
                     _clean(p_obj, stripped_pii)
                     pid = str(item.get('sourcePatientId') or p_obj.get('patientId') or '').strip()
                     if pid:
-                        pat_map[pid] = str(p_obj.get('localNo') or p_obj.get('localPatientNo') or pid).strip()
+                        code = str(p_obj.get('localNo') or p_obj.get('localPatientNo') or pid).strip()
+                        pat_map.setdefault(pid, []).append(code)
                 elif rtype == 'assessment':
                     aid = str(item.get('sourceAssessmentId') or item.get('assessmentId') or '').strip()
                     if aid:
-                        ass_map[aid] = item
-            for item in obj['records']:
+                        ass_map.setdefault(aid, []).append(item)
+            for pos, item in enumerate(obj['records'], 1):
                 if not isinstance(item, dict) or str(item.get('recordType') or '').strip() != 'scaleRecord': continue
-                ass = ass_map.get(str(item.get('sourceAssessmentId') or '').strip(), {})
-                pid = str(item.get('sourcePatientId') or ass.get('sourcePatientId') or '').strip()
-                raw_date = str(ass.get('assessedAt') or item.get('assessedAt') or obj.get('exportedAt') or '').strip()
-                if isinstance(item.get('answers'), list):
-                    details, detail_error = _normalize_details(item['answers'])
-                    if detail_error:
-                        rejected.append({'row':len(rows)+1,'assessment_id':item.get('sourceRecordId') or item.get('sourceAssessmentId'),'reason':detail_error})
-                        continue
-                elif isinstance(item.get('answers'), dict):
-                    details = item['answers']
-                elif item.get('answers') is not None:
-                    rejected.append({'row':len(rows)+1,'assessment_id':item.get('sourceRecordId') or item.get('sourceAssessmentId'),'reason':'答案结构无法识别，已拒收整行'})
+                parent_id = str(item.get('sourceAssessmentId') or '').strip()
+                parents = ass_map.get(parent_id, [])
+                aid = item.get('sourceRecordId') or item.get('sourceAssessmentId')
+                if parent_id and len(parents) != 1:
+                    rejected.append({'row':pos,'assessment_id':aid,'reason':'量表记录的父评估不存在或编号重复'})
                     continue
-                else:
-                    details = {}
+                ass = parents[0] if parents else {}
+                parent_pid = str(ass.get('sourcePatientId') or ass.get('patientId') or '').strip()
+                pid = str(item.get('sourcePatientId') or item.get('patientId') or '').strip() or parent_pid
+                if ass and (not parent_pid or pid != parent_pid):
+                    rejected.append({'row':pos,'assessment_id':aid,'reason':'量表记录与父评估的患者编号不一致或缺失'})
+                    continue
+                codes = pat_map.get(pid, [pid])
+                if len(codes) != 1:
+                    rejected.append({'row':pos,'assessment_id':aid,'reason':'量表记录的患者编号重复'})
+                    continue
+                raw_date = str(ass.get('assessedAt') or item.get('assessedAt') or obj.get('exportedAt') or '').strip()
+                source_rows.append(pos)
                 rows.append({
-                    'patient_code': pat_map.get(pid, pid),
+                    'patient_code': codes[0],
                     'site_id': site_code,
                     'visit_date': raw_date[:10] if len(raw_date) >= 10 else raw_date,
                     'scale': item.get('scaleCode') or item.get('scale'),
                     'version': item.get('scaleVersion') or item.get('version'),
-                    'assessment_id': item.get('sourceRecordId') or item.get('sourceAssessmentId'),
+                    'assessment_id': aid,
                     'status': item.get('status') or 'unknown',
                     'score': item.get('score'),
-                    'details': details,
+                    'details': item.get('answers', {}),
                 })
         elif isinstance(obj.get('responses'), list) and isinstance(obj.get('results'), list):
             # Unified Result Database v1.0.0 envelope (scale_response + scale_result).
@@ -428,14 +521,20 @@ def parse(content, fmt=None, source_group=None):
     columns=list(rows[0].keys()) if detected=='csv' and rows and isinstance(rows[0],dict) else []
     mapping={c:aliases.get(str(c).strip().lower()) for c in columns if aliases.get(str(c).strip().lower())}
     unknown=sorted({str(k) for row in rows if isinstance(row,dict) for k in row if str(k).strip().lower() not in aliases and not _is_pii_key(k)})
-    for i,row in enumerate(rows,1):
-        record,bad=_record(row,i,warnings,stripped_pii)
-        if bad: rejected.append(bad)
+    for pos,row in enumerate(rows):
+        i = source_rows[pos] if source_rows else pos+1
+        record,bad=_record(row,i,warnings,stripped_pii,csv_row=detected=='csv')
+        if bad:
+            if isinstance(row, dict) and row.get('assessment_id'):
+                bad['assessment_id'] = row['assessment_id']
+            rejected.append(bad)
         else: valid.append(record)
     pii_fields=sorted(stripped_pii)
     if pii_fields: warnings.append(f'已自动拦截并脱敏敏感/媒体字段（{len(pii_fields)} 类）：'+'、'.join(pii_fields))
     if unknown: warnings.append('发现未识别列，已忽略：'+', '.join(unknown))
     if rejected:
+        if source_rows:
+            rejected.sort(key=lambda error:error['row'])
         warnings.append(f'有 {len(rejected)} 行/明细因结构或关联错误被拒收')
     return {'detected_format':detected,'package_id':package_id,'column_mapping':mapping,'valid_count':len(valid),'rejected_rows':rejected,'warnings':warnings,'unknown_columns':unknown,'pii_stripped_fields':pii_fields,'pii_stripped_count':len(pii_fields),'preview_records':valid[:20],'records':valid,'source_group':source_group}
 
@@ -462,7 +561,7 @@ def import_data(c, content, fmt=None, dry_run=False, source_group=None):
     out.update(import_id=iid,duplicate=False,imported_count=len(parsed['records']),status=status)
     return out
 
-def _clinical_records(c, site_id=None):
+def _clinical_records(c, site_id=None, *, for_csv=False):
     out=[]
     for a in c.execute('select * from assessments'+(' where site=?' if site_id else '')+' order by at,id',((site_id,) if site_id else ())):
         patient=a['patient'];code='院内-'+fingerprint([a['site'],patient])[:10]
@@ -479,16 +578,18 @@ def _clinical_records(c, site_id=None):
         # Free-text narratives can contain identifying details; keep coded answers only.
         details={k:v for k,v in heads.items() if not k.startswith(('@','__')) and active(heads,k) and not any(t in k.lower() for t in ('.note','.basis','.family','.self'))}
         out.append(_clean({'patient_code':code,'patient_id':patient,'visit_id':a['visit'],'visit_date':visit_date,'scale':a['kind'],'score':a['score'],'status':a['status'],'site_id':a['site'],'assessment_id':a['id'],'version':assessment_meta.get('version') or details.pop('version',None),'source':'院内课程记录','details':details}))
-    try:
-        for r in c.execute('select record_json from shared_dataset_records order by id'):
-            rec=_clean(json.loads(r[0]));rec.setdefault('source','共享导入')
-            if site_id and rec.get('site_id')!=site_id: continue
+    if c.execute("select 1 from sqlite_master where type='table' and name='shared_dataset_records'").fetchone():
+        for payload, batch, row_id in c.execute('select record_json,import_id,id from shared_dataset_records order by id'):
+            rec = _clean(json.loads(payload), scope='record')
+            rec.setdefault('source','共享导入')
+            if site_id and rec.get('site_id') != site_id: continue
+            if for_csv:
+                rec['_import_key'] = (batch, row_id)
             out.append(rec)
-    except Exception: pass
     return out
 
 def export_data(c, fmt='json', site_id=None):
-    records=_clinical_records(c,site_id)
+    records=_clinical_records(c,site_id,for_csv=fmt=='csv_bundle')
     if fmt=='json': return {'schema':SCHEMA,'package_id':str(uuid.uuid4()),'created':_now(),'records':records}
     if fmt!='csv_bundle': raise ValueError('format 仅支持 json 或 csv_bundle')
     def csv_text(headers,rows):
@@ -496,28 +597,48 @@ def export_data(c, fmt='json', site_id=None):
         for row in rows:
             w.writerow({k:(_json(v) if isinstance(v,(dict,list)) else v) for k,v in row.items()})
         return s.getvalue()
-    export_records=[]
-    for index, raw in enumerate(records,1):
-        r=dict(raw)
-        details, detail_error=_normalize_details(r.get('details') or {})
-        r['details']=details if detail_error is None else {'unparsed_answers':r.get('details')}
+    # Reserve existing IDs before assigning stable IDs to colliding imports.
+    counts = Counter((r.get('site_id') or '', r.get('assessment_id')) for r in records)
+    reserved = {r.get('assessment_id') for r in records}
+    for r in records:
+        details, detail_error = _normalize_details(r.get('details', {}))
+        if detail_error:
+            details = {'unparsed_answers':r.get('details')}
+        if isinstance(details.get('items'), dict) and {'scenario','answer_count','answer_statuses'} <= details.keys():
+            r['scenario'] = details['scenario']
+            details = details['items']
+        r['details'] = details
         r['hospital_id']=r.get('site_id') or ''
         r['patient_id']=r.get('patient_id') or ((r['hospital_id']+'::') if r['hospital_id'] else 'unscoped::')+str(r['patient_code'])
-        r['assessment_id']=r.get('assessment_id') or f'export-{index}-{uuid.uuid4().hex}'
-        export_records.append(r)
+        original = r.get('assessment_id')
+        if '_import_key' in r and (not original or counts[r['hospital_id'],original] > 1):
+            candidate = 'export-' + _hash(r['_import_key'])[:24]
+            while candidate in reserved:
+                candidate += '-1'
+            reserved.add(candidate)
+            r['original_assessment_id'] = original
+            r['assessment_id'] = candidate
     patients={}
-    for r in export_records:
+    for r in records:
         patients[(r['hospital_id'],r['patient_id'])]={'hospital_id':r['hospital_id'],'patient_id':r['patient_id'],'patient_code':r['patient_code']}
     seen_visits=set(); visits=[]
-    for r in export_records:
+    for r in records:
         vkey=(r['hospital_id'],r['patient_id'], r.get('visit_id') or r.get('visit_date'))
         if vkey in seen_visits: continue
         seen_visits.add(vkey)
         visits.append({'hospital_id':r['hospital_id'],'patient_id':r['patient_id'],'visit_id':r.get('visit_id') or '', 'visit_date':r.get('visit_date')})
-    assessments=[{k:r.get(k) for k in ('hospital_id','patient_id','patient_code','visit_id','visit_date','assessment_id','scale','version','status','score')} for r in export_records]
-    answers=[{'hospital_id':r['hospital_id'],'patient_id':r['patient_id'],'assessment_id':r['assessment_id'],'key':k,'value':v} for r in export_records for k,v in (r.get('details') or {}).items()]
-    sources=[{'hospital_id':r['hospital_id'],'patient_id':r['patient_id'],'assessment_id':r['assessment_id'],'source':r.get('source') or '共享导入'} for r in export_records]
-    files={'patients.csv':csv_text(['hospital_id','patient_id','patient_code'],list(patients.values())),'visits.csv':csv_text(['hospital_id','patient_id','visit_id','visit_date'],visits),'assessments.csv':csv_text(['hospital_id','patient_id','patient_code','visit_id','visit_date','assessment_id','scale','version','status','score'],assessments),'answers.csv':csv_text(['hospital_id','patient_id','assessment_id','key','value'],answers),'sources.csv':csv_text(['hospital_id','patient_id','assessment_id','source'],sources),'manifest.json':_json({'schema':SCHEMA,'created':_now(),'record_count':len(records),'files':['patients.csv','visits.csv','assessments.csv','answers.csv','sources.csv']})}
+    parent = ['hospital_id','patient_id','assessment_id']
+    answers = [{**{k:r[k] for k in parent}, 'key':key, 'value':value}
+               for r in records for key,value in r['details'].items()]
+    files = {
+        'patients.csv':csv_text(['hospital_id','patient_id','patient_code'],list(patients.values())),
+        'visits.csv':csv_text(['hospital_id','patient_id','visit_id','visit_date'],visits),
+        'assessments.csv':csv_text(['hospital_id','patient_id','patient_code','visit_id','visit_date','assessment_id',
+                                    'scale','version','status','score','original_assessment_id','rules_version','scenario'],records),
+        'answers.csv':csv_text(parent+['key','value'],answers),
+        'sources.csv':csv_text(parent+['source','source_refs'],records),
+    }
+    files['manifest.json'] = _json({'schema':SCHEMA,'created':_now(),'record_count':len(records),'files':list(files)})
     return {'format':'csv_bundle','files':files}
 
 def required_items(kind, answers):
@@ -656,49 +777,14 @@ def golden_package():
         raise ValueError('当前环境未找到官方 G01–G10 黄金病例集文件')
     raw_patients = json.loads(patients_path.read_text(encoding='utf-8')) if patients_path.is_file() else []
     patient_list = raw_patients.get('patients', []) if isinstance(raw_patients, dict) else raw_patients
-    patients = {p['patient_id']: p for p in patient_list if isinstance(p, dict) and p.get('patient_id')}
     raw_visits = json.loads(visits_path.read_text(encoding='utf-8')) if visits_path.is_file() else []
     visit_list = raw_visits.get('visits', []) if isinstance(raw_visits, dict) else raw_visits
-    visits = {v['visit_id']: v for v in visit_list if isinstance(v, dict) and v.get('visit_id')}
-    records = []
-    status_map = {
-        'complete': 'completed',
-        'complete_with_exceptions': 'unknown',
-        'needs_review': 'unknown',
-    }
-    for line in assessments_path.read_text(encoding='utf-8').splitlines():
-        if not line.strip():
-            continue
-        item = json.loads(line)
-        pat = patients.get(item.get('patient_id'), {})
-        vis = visits.get(item.get('visit_id'), {})
-        score = None
-        for ans in item.get('answers') or []:
-            val = ans.get('value')
-            sc = ans.get('score')
-            if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and isinstance(sc, dict) and sc.get('counted') is True:
-                if ans.get('item_id') in ('moca.raw', 'scd.q9', 'cdr.sb'):
-                    score = val
-                    break
-        pat_sites = pat.get('site_ids') if isinstance(pat.get('site_ids'), list) else []
-        records.append({
-            'patient_code': pat.get('local_identifier') or pat.get('local_code') or item.get('patient_id'),
-            'patient_id': item.get('patient_id'),
-            'site_id': vis.get('site_id') or pat.get('site_id') or (pat_sites[0] if pat_sites else 'SITE-A'),
-            'visit_id': item.get('visit_id'),
-            'visit_date': vis.get('date') or vis.get('visit_date') or '2026-12-01',
-            'scale': item.get('instrument'),
-            'assessment_id': item.get('assessment_id'),
-            'version': item.get('instrument_version'),
-            'status': status_map.get(item.get('completion_status'), 'unknown'),
-            'score': score,
-            'details': {
-                'scenario': item.get('scenario'),
-                'answer_count': len(item.get('answers') or []),
-                'answer_statuses': sorted({a.get('status') for a in (item.get('answers') or []) if a.get('status')}),
-                'items': {str(a.get('item_id')): {'status':a.get('status'),'value':a.get('value'),'score':a.get('score'),'prompt_events':a.get('prompt_events',[]),'source_refs':a.get('source_refs',[]),'note':a.get('note','')} for a in (item.get('answers') or []) if isinstance(a,dict) and a.get('item_id')},
-            },
-        })
+    assessments = [json.loads(line) for line in assessments_path.read_text(encoding='utf-8').splitlines() if line.strip()]
+    package = {'patients':patient_list, 'visits':visit_list, 'assessments':assessments}
+    rejected = []
+    records = [row for _, row in _schema_rows(package, rejected, golden=True)]
+    if rejected:
+        raise ValueError(f"黄金病例第 {rejected[0]['row']} 行无效：{rejected[0]['reason']}")
     return {
         'schema': SCHEMA,
         'package_id': 'official-golden-g01-g10',
