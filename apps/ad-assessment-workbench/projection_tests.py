@@ -118,6 +118,66 @@ class ProjectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "'invalid_option': 11"):
             verify_database(self.path)
 
+    def test_adas_fragment_rejects_public_total_and_omits_legacy_total_on_rebuild(self):
+        events = [self.event(k,v,'ADAS') for k,v in adas_answers().items()]
+        total = self.event('total_score',38,'ADAS')
+        with self.assertRaisesRegex(server.InvalidEvent, '整表总分') as error:
+            self.push(*events, total, self.submit('ADAS','a',None))
+        self.assertEqual(error.exception.event_id,total['id'])
+        self.assertFalse(self.rows('events'))
+        self.push(*events)
+        with self.c:
+            server.persist(self.c,total,'apply',total['id'])
+            server.apply(self.c,total)
+            self.c.execute("update assessments set score=38")
+            server.rebuild(self.c)
+        self.assertNotIn('total_score',self.answers('a'))
+        self.assertIn('q1_score',self.answers('a'))
+        self.assertIsNone(server.shared.report(self.c,'a')['total_score'])
+        for status in ('completed','signed'):
+            with self.assertRaisesRegex(server.InvalidEvent, '整表总分'):
+                self.push(self.submit('ADAS','a',None,status))
+        self.assertFalse(self.rows('signatures'))
+        self.assertEqual(result('adas_cog','total_score',38)[4],'38')
+
+    def test_explicit_moca_states_and_cdr_reminders(self):
+        missing = dict(answer_state='not_checked', value=None)
+        refused = dict(answer_state='refused', value=None)
+        values = {**moca_answers(), 'pay':refused}
+        keys = ['fluency','att.white','att.black']
+        for key in keys:
+            values[key] = missing
+        meta = {'patient': {'id': 'synthetic'}, 'assessment': {
+            'id': 'a', 'kind': 'MoCA-B', 'patient': 'synthetic', 'visit': 'v'}}
+        self.push(self.event('@assessment',meta,'MoCA-B'),
+                  *(self.event(k,v,'MoCA-B') for k,v in values.items()))
+        fields = self.answers('a')
+        for field in ('fruit_count','attention_white_errors','attention_black_errors'):
+            self.assertIsNone(fields[field])
+        for field in ('fluency_score','attention_white_score','attention_black_score'):
+            self.assertNotIn(field, fields)
+        report = server.shared.report(self.c,'a')['reminders']
+        self.assertCountEqual(report['missing_items'],[*keys,'pay'])
+        self.assertEqual(report['refused_items'],['pay'])
+        with self.assertRaises(server.InvalidEvent):
+            self.push(self.submit('MoCA-B','a',None,'completed'))
+        for key in [*keys, 'pay']:
+            base=server.gethead(self.c,'A','a',key)['id']
+            self.push(self.event(key,dict(answer_state='answered',value=moca_answers()[key]),'MoCA-B',base=base))
+        self.push(self.submit('MoCA-B','a',23))
+        self.assertEqual(self.answers('a')['fluency_score'],0)
+        self.assertEqual(self.answers('a')['attention_black_score'],2)
+        self.assertEqual(self.answers('a')['attention_white_score'],1)
+        self.push(*(self.event(k,v,'CDR','b') for k,v in {**cdr_answers(),'cdr.1':refused}.items()))
+        self.assertEqual(server.shared.report(self.c,'b')['reminders']['refused_items'],['cdr.1'])
+        # A local interruption has no separate v1.0.0 option. Report it from the original head.
+        with self.c:
+            self.c.execute("update heads set v=? where assessment='b' and k='cdr.1'",
+                           (json.dumps(dict(answer_state='interrupted',value=None)),))
+        report=server.shared.report(self.c,'b')['reminders']
+        self.assertEqual(report['interrupted_items'],['cdr.1'])
+        self.assertEqual(report['missing_items'],['cdr.1'])
+
     def test_failed_projection_rolls_back_event_heads_signature_and_public_rows(self):
         self.push(*(self.event(k, v) for k, v in scd_answers().items()))
         self.c.execute("""CREATE TRIGGER inject_failure BEFORE INSERT ON scale_result

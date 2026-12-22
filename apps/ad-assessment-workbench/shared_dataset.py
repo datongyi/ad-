@@ -14,7 +14,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from result_adapters import active, SCALE
+from result_adapters import active, answer_parts, SCALE
 from result_projection import write_sheet, fingerprint
 
 SCHEMA = 'ad-shared-dataset/1.0.0'
@@ -565,9 +565,17 @@ def report(c, assessment_id=None, patient_code=None, site_id=None):
         visit_date=''
     clean_answers=_clean({k:v for k,v in answers.items() if not k.startswith(('@','__')) and active(answers,k)})
     details=[{'key':k,'value':v,'explanation':_explain(a['kind'],k,v),'source':_source(a['kind'],k)} for k,v in clean_answers.items()]
-    incomplete=[k for k in required_items(a['kind'],answers) if answers.get(k) in (None,'','待核对')]
-    refused=[x['key'] for x in details if str(x['value']).strip().lower() in ('refused','拒答','受访者不希望知情者提供信息')]
-    interrupted=[x['key'] for x in details if str(x['value']).strip().lower() in ('interrupted','中断')]
+    states = {}
+    for key, answer in clean_answers.items():
+        state, value = answer_parts(answer)
+        states[key] = str(value).strip().lower() if state == 'answered' and value is not None else state
+    incomplete = []
+    for key in required_items(a['kind'], answers):
+        _, value = answer_parts(answers.get(key))
+        if value is None or str(value).strip() in ('', '待核对'):
+            incomplete.append(key)
+    refused=[k for k,state in states.items() if state in ('refused','informant_refused','拒答','受访者不希望知情者提供信息')]
+    interrupted=[k for k,state in states.items() if state in ('interrupted','中断')]
     status=answers.get('__status','draft');score=a['score']
     return {'assessment_id':a['id'],'deidentified_profile':{'patient_code':'院内-'+fingerprint([a['site'],a['patient']])[:10],'site_id':a['site']},'scale':a['kind'],'scale_version':assessment_meta.get('version') or clean_answers.get('version'),'administered_at':created,'visit_id':a['visit'],'visit_date':visit_date,'status':status,'total_score':score,'subscale_details':details,'reminders':{'missing_items':incomplete,'refused_items':refused,'interrupted_items':interrupted},'clinical_signoff':{'required':True,'signed':status=='signed','boundary':'课程系统摘要仅整理已记录数据；由有资质临床人员核对原卷、计分规则及冲突后签核。'},'disclaimer':'不构成诊断或治疗建议；纸本来源页码仅供核验，需结合当前适用版本。'}
 

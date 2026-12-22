@@ -20,6 +20,14 @@ def moca_events(**kwargs):
 def versions_of(events):
     return {e['key']: e['id'] for e in events}
 
+
+def registration(kind, assessment, code='007', **kwargs):
+    e = event('register-' + assessment, '@assessment', kind=kind, assessment=assessment,
+              patient='patient-' + assessment, **kwargs)
+    record = dict(id=assessment, patient=e['patient'], visit=e['visit'], kind=kind, created=e['time'])
+    return dict(e, value=dict(patient=dict(id=e['patient'], code=code), assessment=record))
+
+
 class ServiceTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.path=Path(self.temp.name)/'test.db';init(self.path);self.c=db(self.path);self.keys=self.path.parent/'keys'
@@ -49,6 +57,61 @@ class ServiceTests(unittest.TestCase):
             self.assertFalse(self.c.execute(f'select 1 from {table}').fetchone())
         self.assertEqual(dict(self.c.execute('select k,id from heads')), {'@assessment':'meta'})
 
+    def test_empty_null_score_and_whitespace_cannot_close_even_by_resolution(self):
+        for kind in KINDS:
+            meta = registration(kind, kind, kind)
+            meta['value']['assessment']['researchConsent'] = kind == 'ADAS'
+            self.push(meta)
+            for status in ('completed', 'signed'):
+                close = event(kind+status, '__status', status, kind=kind, assessment=kind,
+                              patient=meta['patient'], submission=submission(versions_of([meta])))
+                with self.subTest(kind=kind, status=status), self.assertRaises(InvalidEvent):
+                    self.push(close)
+                fork = self.push(dict(close, base='stale'))['conflicts'][0]
+                args = dict(site='A', id=fork['id'], reviewer='r', reason='check')
+                with self.assertRaises(ValueError):
+                    resolve(self.c, dict(args, choice='candidate'))
+                resolve(self.c, dict(args, choice='head'))
+        for key in ('cdr.family', 'cdr.self', 'cdr.basis0'):
+            answers = {**cdr_answers(), key: '   '}
+            events = [event(key+k, k, v, kind='CDR', assessment=key) for k,v in answers.items()]
+            self.push(*events)
+            self.assertIn(key, shared.report(self.c, key)['reminders']['missing_items'])
+            for status in ('completed', 'signed'):
+                with self.assertRaises(InvalidEvent):
+                    self.push(event(key+status, '__status', status, kind='CDR', assessment=key,
+                                    submission=submission(versions_of(events), 1.5)))
+        self.assertFalse(self.c.execute("select 1 from assessments where status <> 'draft'").fetchone())
+        self.assertFalse(self.c.execute('select 1 from signatures').fetchone())
+        package = export(self.c, dict(site='A', authorized=True), self.keys)
+        ingest(self.c, {'package':package}, self.keys)
+        self.assertEqual([(r['kind'],r['completed']) for r in stats(self.c,{})['rows']], [('ADAS',0)])
+
+    def test_unregistered_duplicate_must_be_adopted_before_closing(self):
+        first, second = [registration('SCD', name) for name in ('a1','a2')]
+        def item(key, value, **kwargs):
+            return event('second-'+key, key, value, kind='SCD', assessment='a2',
+                         patient=second['patient'], **kwargs)
+        answers = [item(k,v) for k,v in scd_answers().items()]
+        fork = self.push(first, second, *answers)['conflicts'][0]
+        args = dict(site='A', id=fork['id'], expectedHead=None, reviewer='r', reason='check')
+        with self.assertRaises(ValueError):
+            resolve(self.c, dict(args, choice='head'))
+        with self.assertRaises(ValueError):
+            resolve(self.c, dict(args, choice='candidate'))
+        # Older servers could close the conflict without accepting a registration.
+        with self.c:
+            self.c.execute("update conflicts set closed='old' where id=?", (fork['id'],))
+        for status in ('completed', 'signed'):
+            with self.assertRaises(InvalidEvent):
+                self.push(item('__status', status, submission=submission(versions_of(answers), 9)))
+        with self.c:
+            self.c.execute("update conflicts set closed=null where id=?", (fork['id'],))
+            adopted = resolve(self.c, dict(args, choice='candidate', patientCode='008'))
+        self.push(item('__status','signed', submission=submission(versions_of([*answers, adopted]), 9)))
+        snapshot=json.loads(self.c.execute('select snapshot from signatures').fetchone()[0])
+        self.assertEqual(next(r['id'] for r in snapshot if r['k']=='@assessment'),adopted['id'])
+
     def test_incomplete_or_inconsistent_submissions_rejected_before_projection(self):
         cases = [
             ('SCD', scd_answers(), 's8', 9, 8),
@@ -66,7 +129,7 @@ class ServiceTests(unittest.TestCase):
                 values = dict(answers)
                 if phase == 'missing':
                     values.pop(missing)
-                    supplied = wrong if kind == 'ADAS' else score
+                    supplied = score
                 else:
                     supplied = wrong
                 events = [event(f'{assessment}-{key}', key, value, kind=kind, assessment=assessment)
@@ -169,6 +232,27 @@ class ServiceTests(unittest.TestCase):
                     self.assertEqual(exc.exception.code,404)
                     exc.exception.close()
             finally:srv.shutdown();t.join()
+    def test_http_projection_error_names_event_and_rolls_back_batch(self):
+        with Server(('127.0.0.1',0),self.path) as srv:
+            t=threading.Thread(target=srv.serve_forever,daemon=True);t.start()
+            try:
+                client=LocalClient(srv,'clinician-A')
+                for key in ('fluency','att.white','att.black'):
+                    meta=registration('MoCA-B',key,key)
+                    answer=event(key,key,dict(answer_state='not_checked',value=None),
+                                 patient=meta['patient'],assessment=key)
+                    out=client.request('/api/sync',dict(site='A',events=[meta,answer]))
+                    self.assertEqual(out['acked'],[meta['id'],key])
+                duplicate = event('bad','fruit_count',3)
+                batch = [event(), duplicate, event('valid','pay',1), registration('CDR','other')]
+                with self.assertRaises(urllib.error.HTTPError) as err:
+                    client.request('/api/sync',dict(site='A',events=batch))
+                with err.exception as response:
+                    self.assertEqual(response.code,400)
+                    self.assertEqual(json.load(response)['eventId'],'bad')
+                self.assertEqual(self.c.execute('select count(*) from events').fetchone()[0],6)
+            finally:srv.shutdown();t.join()
+
     def test_two_sites_same_codes_are_distinct_in_research(self):
         aliases=[]
         for site in ('A','B'):
@@ -189,6 +273,21 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual([r['id'] for r in query(self.c,{'site':'A','status':'signed'})['rows']],['a1'])
         self.assertEqual({r['id'] for r in query(self.c,{'site':'A','from':'2026-11-20','to':'2026-11-24'})['rows']},{'a1','a2'})
         self.assertEqual([r['id'] for r in query(self.c,{'site':'A','from':'2026-11-25'})['rows']],['a3'])
+
+    def test_offset_times_are_normalized_in_index_and_filters_only(self):
+        stamp='2026-12-10T23:30:00+08:00'
+        meta=registration('SCD','offset',time=stamp)
+        self.push(meta,event('first','s0','是',kind='SCD',assessment='offset',patient=meta['patient'],time=stamp))
+        for boundary in ('2026-12-10',stamp,'2026-12-10T15:30:00Z'):
+            rows=query(self.c,{'site':'A','from':boundary,'to':boundary})['rows']
+            self.assertEqual([r['at'] for r in rows],['2026-12-10T15:30:00.000Z'])
+        self.assertFalse(query(self.c,{'site':'A','from':'2026-12-11'})['rows'])
+        self.assertEqual(shared.report(self.c,'offset')['visit_date'],'2026-12-10')
+        with self.c:
+            self.c.execute('update assessments set at=?',(stamp,))
+        init(self.path)
+        self.assertEqual(query(self.c,{'site':'A'})['rows'][0]['at'],'2026-12-10T15:30:00.000Z')
+        self.assertEqual(json.loads(self.c.execute('select body from events where id=?',(meta['id'],)).fetchone()[0]),meta)
 
     def test_query_date_filters_use_course_utc_plus_eight_boundaries(self):
         self.push(event('cross-midnight','s0','是',assessment='utc-edge',kind='SCD',time='2026-12-01T20:00:00.000Z'))
@@ -315,6 +414,22 @@ class ServiceTests(unittest.TestCase):
         second=pull(self.c,{'site':'A','cursor':first['next']})
         self.assertFalse(any(item.get('parent')=='group-sign' for item in second['events']))
 
+    def test_revision_and_adoption_share_page_at_200(self):
+        events = [event('a'+k,k,v,kind='SCD') for k,v in scd_answers().items()]
+        self.push(*events,event('sign','__status','signed',kind='SCD',
+                                submission=submission(versions_of(events),9)))
+        fork=self.push(event('late','s0','否','as0',kind='SCD'))['conflicts'][0]
+        self.push(*(event(f'fill-{i}',assessment='fill') for i in range(199-len(events)-4)))
+        adopted=resolve(self.c,dict(site='A',id=fork['id'],choice='candidate',reviewer='r',reason='check'))
+        self.push(event('after',assessment='after'))
+        page=pull(self.c,dict(site='A'))
+        self.assertTrue(page['more'])
+        self.assertEqual(page['next'],201)
+        rev,change=page['events'][-2:]
+        self.assertEqual((rev['value'],rev['parent'],change['id'],change['value']),
+                         ('draft',adopted['id'],adopted['id'],'否'))
+        self.assertEqual([e['id'] for e in pull(self.c,dict(site='A',cursor=201))['events']],['after'])
+
     def test_sandbox_reset_pull_group_crossing_page_boundary(self):
         for i in range(199):
             self.push(event(f'plain-{i}',assessment=f'plain-{i}'))
@@ -357,7 +472,13 @@ class ServiceTests(unittest.TestCase):
                     self.assertEqual(definition(dc,table),definition(self.c,table))
             dc.executescript(seed_sql)
             aud=audit(dc,{'site':'A','assessment':'A-SYN-MOCA-1'})
-            self.assertTrue(aud['summary']['all_signatures_verified'])
+            self.assertEqual(aud['summary']['signature_count'],0)
+            self.assertEqual(aud['assessment']['status'],'draft')
+            self.assertIsNone(aud['assessment']['score'])
+            self.assertEqual(len(shared.report(dc,'A-SYN-MOCA-1')['reminders']['missing_items']),40)
+            self.assertFalse(dc.execute("select 1 from heads where k in ('__score','__status')").fetchone())
+            rebuild(dc)
+            self.assertFalse(dc.execute("select 1 from scale_result where field_code='total_score'").fetchone())
             self.assertEqual(len(conflicts(dc,{'site':'B'})['rows']),1)
             self.assertEqual(shared.summary(dc)['total_records'],2)
 if __name__=='__main__':unittest.main()

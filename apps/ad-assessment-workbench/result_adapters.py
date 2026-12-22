@@ -56,6 +56,14 @@ def interview(key, value):
     return field, option(INTERVIEW, field, value)
 
 
+def answer_parts(answer):
+    """Keep the original state for reporting. Only answered values enter calculations."""
+    if isinstance(answer, dict):
+        state = answer.get('answer_state')
+        return state, answer.get('value') if state == 'answered' else None
+    return 'answered', answer
+
+
 def translate(kind, key, value):
     """Return (sheet, field, answer) or None for local evidence/group components."""
     scale = SCALE[kind]
@@ -67,6 +75,8 @@ def translate(kind, key, value):
         if kind not in TOTAL:
             raise ValueError('ADAS 片段不接收整表总分')
         return scale, TOTAL[kind], value
+    if kind == 'ADAS' and key == 'total_score':
+        raise ValueError('ADAS 片段不接收整表总分')
     if key in SCALES[scale]:
         return scale, key, value
     if kind == 'SCD':
@@ -139,12 +149,12 @@ def moca_groups(answers):
                 yield 'recall.' + hint, [code for code, v in zip(options, values) if v == label]
         if prefix == 'visual.':
             yield 'visual_score', sum(len(hits) >= threshold for threshold in (4, 6, 9))
-    if 'fluency' in answers:
-        yield 'fluency_score', sum(answers['fluency'] >= threshold for threshold in (8, 13))
-    if 'att.white' in answers:
-        yield 'attention_white_score', int(answers['att.white'] <= 1)
-    if 'att.black' in answers:
-        yield 'attention_black_score', sum(answers['att.black'] <= limit for limit in (2, 3))
+    for key, field, limits in [('fluency', 'fluency_score', (8, 13)),
+                               ('att.white', 'attention_white_score', (1,)),
+                               ('att.black', 'attention_black_score', (2, 3))]:
+        _, value = answer_parts(answers.get(key))
+        if type(value) in (int, float):
+            yield field, sum(value >= n if key == 'fluency' else value <= n for n in limits)
 
 
 def adas_groups(answers):
@@ -180,26 +190,33 @@ def active(answers, key):
     return True
 
 
+class DuplicateSource(ValueError):
+    def __init__(self, sheet, field, key):
+        super().__init__(f'{sheet}.{field} 同时存在多个来源')
+        self.key = key
+
+
 def sheets(kind, answers):
     scale = SCALE[kind]
     records = {scale: {}}
     if kind == 'SCD':
         records[INTERVIEW] = {}
 
-    def put(sheet, field, value):
+    def put(sheet, field, value, source):
         if field in records[sheet]:
-            raise ValueError(f'{sheet}.{field} 同时存在多个来源')
+            raise DuplicateSource(sheet, field, source)
         records[sheet][field] = result(sheet, field, value)
 
     for key, value in answers.items():
         if active(answers, key):
             mapped = translate(kind, key, value)
             if mapped:
-                put(*mapped)
+                put(*mapped, key)
     groups = {'MoCA-B': moca_groups, 'ADAS': adas_groups}
     if kind in groups:
         for field, value in groups[kind](answers):
-            put(scale, field, value)
+            # A derived field can collide with an explicit public field of the same name.
+            put(scale, field, value, field)
     for sheet, fields in records.items():
         core = any(SCALES[sheet][field]['core'] == '1' for field in fields)
         yield sheet, sorted(fields.values()) if core else []

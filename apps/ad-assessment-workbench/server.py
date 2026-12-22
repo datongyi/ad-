@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import shared_dataset as shared
 import access
-from result_adapters import validate_answer
+from result_adapters import DuplicateSource, answer_parts, validate_answer
 from result_checks import inspect_database
 from result_projection import project, rebuild
 
@@ -24,6 +24,10 @@ def uid(): return str(uuid.uuid4())
 def require(ok, message):
     if not ok: raise ValueError(message)
 def string(v): return isinstance(v,str) and bool(v.strip())
+def utc_stamp(value):
+    instant = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    require(instant.tzinfo is not None, '时间必须带时区')
+    return instant.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
 def siteof(x):
     s=x.get('site');require(s in ('A','B'),'请选择 A 院或 B 院');return s
 def projectof(x):
@@ -37,6 +41,11 @@ def init(path):
     with closing(db(path)) as c:
         # Retain existing tables and data. Fresh databases use the public DDL.
         c.executescript(UNIFIED_SCHEMA.read_text(encoding='utf-8'))
+        # Older versions indexed the input offset verbatim. Never rewrite signed event bodies.
+        with c:
+            legacy = c.execute("SELECT at,site,id FROM assessments WHERE at NOT GLOB '????-??-??T??:??:??.???Z'").fetchall()
+            c.executemany('UPDATE assessments SET at=? WHERE site=? AND id=?',
+                          ((utc_stamp(at), site, aid) for at, site, aid in legacy))
 def gethead(c,s,a,k):
     return c.execute('select * from heads where site=? and assessment=? and k=?',(s,a,k)).fetchone()
 def validate(e,s):
@@ -53,10 +62,12 @@ def validate(e,s):
                 and all(record.get(f)==e[f] for f in ('patient','visit','kind'))
                 and all(item.get('site',s)==s for item in (person,record)),'建档信息与事件不符')
         require(record.get('created') is None or string(record['created']),'评估时间无效')
+        if record.get('created'):
+            utc_stamp(record['created'])
     if k=='__score':require(v is None or type(v) in (int,float) and math.isfinite(v),'分数必须为有限数值或空值')
     if k=='__status':require(v in STATES,'状态无效')
     if k=='__researchConsent':require(isinstance(v,bool),'研究授权必须为布尔值')
-    require(datetime.fromisoformat(e['time'].replace('Z','+00:00')).tzinfo is not None,'事件时间必须带时区')
+    return utc_stamp(e['time'])
 def persist(c,e,state,canonical,seq=None):
     return c.execute('insert into events(seq,site,id,assessment,k,body,hash,state,canonical) values(?,?,?,?,?,?,?,?,?)',(seq,e['site'],e['id'],e['assessment'],e['key'],pack(e),digest(e),state,canonical)).lastrowid
 def apply(c,e):
@@ -107,7 +118,7 @@ def matches_submission(c, e):
 
 
 def validate_submission_snapshot(c, e):
-    """Check signed or scored submissions against the exact answer heads they name."""
+    """Completion and signoff both require a complete workbench response."""
     data = e['submission']
     kind = e['kind']
     answers = {}
@@ -121,30 +132,24 @@ def validate_submission_snapshot(c, e):
                                  AND alias.state='same' AND h.id=alias.canonical""",
                             (e['site'], e['assessment'], key, version)).fetchone()
         if row is not None:
-            answers[key] = json.loads(row['v'])
+            answers[key] = answer_parts(json.loads(row['v']))[1]
 
-    def complete(keys):
-        return all(key in answers and answers[key] not in (None, '')
-                   and not isinstance(answers[key], (dict, list)) for key in keys)
+    if '@assessment' not in answers:
+        require(not c.execute("SELECT 1 FROM events WHERE site=? AND assessment=? AND k='@assessment'",
+                              (e['site'], e['assessment'])).fetchone(), '建档尚未生效，请核对院内编号')
+    # SCD-Q9 is scored independently from the optional structured interview.
+    required = shared.required_items(kind, {})
+    for key in required:
+        value = answers.get(key)
+        require(type(value) in (int, float) or string(value), f'{kind} 必答项未答齐（{key}）')
 
     if kind == 'SCD':
-        required = [f's{i}' for i in range(9)]
-        if data['score'] is None and e['value'] == 'completed':
-            return
-        require(complete(required), 'SCD 自评九题未答齐，不能签核或提交分值')
         if '从未' in [answers[k] for k in required]:
             require(e['value'] == 'completed' and data['score'] is None,
                     'SCD 含“从未”，总分暂缓核对，只能无分提交复核')
             return
         expected = sum({'是': 1, '否': 0, '经常': 1, '偶尔': .5}[answers[k]] for k in required)
     elif kind == 'MoCA-B':
-        required = ['exec', 'fluency', 'pay', 'att.white', 'att.black']
-        required += [f'{prefix}.{i}' for prefix, n in (
-            ('imm0', 5), ('imm1', 5), ('ori', 6), ('abstract', 3), ('delay', 5),
-            ('visual', 10), ('name', 4)) for i in range(n)]
-        if data['score'] is None and e['value'] == 'completed':
-            return
-        require(complete(required), 'MoCA-B 必答项未答齐，不能签核或提交分值')
         if any(answers[f'ori.{i}'] == '待核对' for i in range(6)):
             require(e['value'] == 'completed' and data['score'] is None,
                     'MoCA-B 含“待核对”，总分暂缓核对，只能无分提交复核')
@@ -161,18 +166,10 @@ def validate_submission_snapshot(c, e):
         expected += int(answers['att.white'] <= 1)
         expected += 2 if answers['att.black'] <= 2 else 1 if answers['att.black'] == 3 else 0
     elif kind == 'CDR':
-        required = ['cdr.family', 'cdr.self'] + [f'cdr.basis{i}' for i in range(6)] + [f'cdr.{i}' for i in range(6)]
-        if data['score'] is None and e['value'] == 'completed':
-            return
-        require(complete(required), 'CDR 访谈依据或六域未齐，不能签核或提交分值')
         expected = sum(answers[f'cdr.{i}'] for i in range(6))
     else:
-        required = [f'q{q}.{r}.{i}' for q, n in ((1, 10), (7, 24)) for r in range(3) for i in range(n)]
-        required += [f'remind.{r}' for r in range(3)]
-        if data['score'] is None and e['value'] == 'completed':
-            return
-        require(complete(required), 'ADAS Q1/Q7 三轮和提醒次数未齐，不能签核或提交分值')
-        require(data['score'] is None, 'ADAS 不接收整表总分')
+        require(data['score'] is None and 'total_score' not in answers and answers.get('__score') is None,
+                'ADAS 片段不接收整表总分')
         return
     require(type(data['score']) in (int, float) and data['score'] == expected,
             f'{kind} 提交分值与完整原答重算结果不符（应为 {expected}）')
@@ -216,12 +213,12 @@ def validate_new(c, e):
 def sync(c,x,*,first_seq=None):
     s=siteof(x);es=x.get('events');require(isinstance(es,list) and len(es)<=1000,'每批最多 1000 条')
     out={'acked':[],'conflicts':[],'rejected':[]}
-    changed=set()
+    changed={}
     for e in es:
         try:
-            validate(e,s)
+            at=validate(e,s)
             a,k=e['assessment'],e['key'];h=digest(e)
-        except (ValueError, TypeError) as err:
+        except (ValueError, TypeError, OverflowError) as err:
             raise InvalidEvent(e, str(err)) from err
         prior=c.execute('select * from events where site=? and id=?',(s,e['id'])).fetchone()
         if prior and prior['hash']!=h:
@@ -233,7 +230,7 @@ def sync(c,x,*,first_seq=None):
                 validate_new(c,e)
             except (ValueError, TypeError) as err:
                 raise InvalidEvent(e, str(err)) from err
-            c.execute('insert or ignore into assessments(site,id,patient,visit,kind,at) values(?,?,?,?,?,?)',(s,a,e['patient'],e['visit'],e['kind'],e['time']))
+            c.execute('insert or ignore into assessments(site,id,patient,visit,kind,at) values(?,?,?,?,?,?)',(s,a,e['patient'],e['visit'],e['kind'],at))
             meta=c.execute('select * from assessments where site=? and id=?',(s,a)).fetchone()
             if not all(e[f]==meta[f] for f in ('kind','patient','visit')):
                 raise InvalidEvent(e,'同一评估的患者、访视或量表不一致')
@@ -261,7 +258,7 @@ def sync(c,x,*,first_seq=None):
             first_seq=None
             if state=='apply':
                 apply(c,e)
-                changed.add(a)
+                changed.setdefault(a, []).append(e)
             elif state=='conflict':
                 c.execute('insert into conflicts(id,site,assessment,k,candidate) values(?,?,?,?,?)',(uid(),s,a,k,e['id']))
         out['acked'].append(e['id'])
@@ -270,7 +267,15 @@ def sync(c,x,*,first_seq=None):
             reason = '同院编号重复，请人工核对' if k=='@assessment' and duplicate_code(c,e) else '版本或状态有分歧，请重新核对'
             out['conflicts'].append({'id':row[0],'candidate':e['id'],'assessment':a,'key':k,'reason':reason})
     for a in sorted(changed):
-        project(c,s,a)
+        try:
+            project(c,s,a)
+        except (ValueError, TypeError, KeyError) as err:
+            batch = changed[a]
+            if isinstance(err, DuplicateSource):
+                source = next((e for e in reversed(batch) if e['key']==err.key), batch[-1])
+            else:
+                source = batch[-1]
+            raise InvalidEvent(source, str(err)) from err
     return out
 def conflicts(c,x):
     s=siteof(x);rows=[]
@@ -284,6 +289,8 @@ def resolve(c,x):
     e=json.loads(c.execute('select body from events where site=? and id=?',(s,row['candidate'])).fetchone()[0]);head=gethead(c,s,row['assessment'],row['k'])
     old=head['id'] if head else None
     require(x.get('expectedHead',old)==old,'当前版本已改变，请刷新后裁决')
+    require(e['key']!='@assessment' or head is not None or x['choice']!='head',
+            '建档尚未生效，请核对后用未使用的院内编号采纳候选')
     e.update(id=uid(),base=old,device='review:'+x['reviewer'],time=now(),reviewer=x['reviewer'],reason=x['reason'],candidate=row['candidate'])
     if x['choice']=='head':e['value']=json.loads(head['v']) if head else None
     # Keeping a signed projection does not open a revision; accepting a change does.
@@ -300,7 +307,8 @@ def resolve(c,x):
     if x['choice']=='candidate' and e['key']!='__status':
         meta=c.execute('select status from assessments where site=? and id=?',(s,e['assessment'])).fetchone()
         if meta[0] in ('signed','completed'):
-            oldstatus=gethead(c,s,e['assessment'],'__status');rev={**e,'id':uid(),'key':'__status','value':'draft','base':oldstatus['id'] if oldstatus else None}
+            oldstatus=gethead(c,s,e['assessment'],'__status')
+            rev={**e,'id':uid(),'key':'__status','value':'draft','base':oldstatus['id'] if oldstatus else None,'parent':e['id']}
             persist(c,rev,'resolved',rev['id']);apply(c,rev)
     seq=persist(c,e,'same' if preserve else 'resolved',(old or e['id']) if preserve else e['id'])
     if not preserve:
@@ -312,7 +320,7 @@ def resolve(c,x):
 def pull(c,x):
     s=siteof(x);cursor=int(x.get('cursor',0));r=list(c.execute('select seq,body,state from events where site=? and seq>? order by seq limit 1201',(s,cursor)))
     es=[{**json.loads(t[1]),'cursor':t[0],'status':t[2]} for t in r[:200]]
-    # Extend a page when its limit would split one atomic signature or reset.
+    # Extend a page when its limit would split a submission, resolution or reset.
     for i,event in enumerate(es):
         size=event.get('resetSize',0) if event['key']=='@assessment' else 0
         if size and i+size>len(es):
@@ -322,7 +330,7 @@ def pull(c,x):
         parent=es[-1]['parent']
         pos=next((i for i,t in enumerate(r[len(es):],len(es))
                   if json.loads(t[1]).get('id')==parent),None)
-        if pos is None:raise ValueError('签核提交事件组不完整')
+        if pos is None:raise ValueError('提交或裁决事件组不完整')
         es=[{**json.loads(t[1]),'cursor':t[0],'status':t[2]} for t in r[:pos+1]]
     return {'events':es,'next':es[-1]['cursor'] if es else cursor,'more':len(r)>len(es)}
 def query_sql(x):
@@ -331,22 +339,18 @@ def query_sql(x):
         if x.get(k):w.append(k+'=?');p.append(x[k])
     for k,op in [('min','>='),('max','<=')]:
         if x.get(k) not in (None,''):w.append('score'+op+'?');p.append(float(x[k]))
-    if x.get('from'):
-        value=x['from']
+    for key, op in [('from','>='),('to','<=')]:
+        value=x.get(key)
+        if not value:continue
         if len(value)==10:
-            local_start=datetime.combine(date.fromisoformat(value),datetime.min.time(),tzinfo=timezone(timedelta(hours=8)))
-            value=local_start.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
-        w.append('at>=?');p.append(value)
-    if x.get('to'):
-        v=x['to']
-        if len(v)==10:
-            next_day=date.fromisoformat(v)+timedelta(days=1)
-            local_end=datetime.combine(next_day,datetime.min.time(),tzinfo=timezone(timedelta(hours=8)))
-            w.append('at<?');p.append(local_end.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z'))
-        else:
-            w.append('at<=?');p.append(v)
+            day=date.fromisoformat(value)
+            if key=='to':
+                day+=timedelta(days=1)
+                op='<'
+            value=day.isoformat()+'T00:00:00+08:00'
+        w.append('at'+op+'?');p.append(utc_stamp(value))
     if x.get('cursor'):
-        d,i=json.loads(base64.urlsafe_b64decode(x['cursor']));w.append('(at,id)<(?,?)');p.extend((d,i))
+        d,i=json.loads(base64.urlsafe_b64decode(x['cursor']));w.append('(at,id)<(?,?)');p.extend((utc_stamp(d),i))
     return 'select site,id,patient,visit,kind,at,status,score from assessments where '+' and '.join(w)+' order by at desc,id desc limit 51',p
 def query(c,x):
     sql,p=query_sql(x);raw=list(c.execute(sql,p));rows=[dict(r) for r in raw[:50]]

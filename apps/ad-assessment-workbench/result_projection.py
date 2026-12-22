@@ -3,7 +3,7 @@ import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
-from result_adapters import INTERVIEW, TOTAL, affects_total, sheets
+from result_adapters import INTERVIEW, TOTAL, affects_total, answer_parts, sheets
 
 LOCAL = timezone(timedelta(hours=8))
 
@@ -60,10 +60,13 @@ def project(c, site, assessment, repair=False):
     meta = c.execute('SELECT * FROM assessments WHERE site=? AND id=?', (site, assessment)).fetchone()
     answers = {}
     total = TOTAL.get(meta['kind'])
-    recorded_score = False
+    recorded_score = meta['kind'] == 'ADAS'
     for row in c.execute('''SELECT h.k, h.v FROM heads h JOIN events e ON e.site=h.site AND e.id=h.id
                             WHERE h.site=? AND h.assessment=? ORDER BY e.seq''', (site, assessment)):
         key = row['k']
+        # Older workbench fragments could carry a whole-scale score. Keep the ledger intact.
+        if meta['kind'] == 'ADAS' and key in ('total_score', '__score'):
+            continue
         # A correction invalidates a previously recorded total, even after replay.
         if affects_total(meta['kind'], key):
             answers.pop('__score', None)
@@ -73,9 +76,7 @@ def project(c, site, assessment, repair=False):
         answers[key] = json.loads(row['v'])
     # The query index, report and research export must not retain invalidated scores.
     if recorded_score:
-        score = answers.get('__score', answers.get(total))
-        if isinstance(score, dict):
-            score = score['value']
+        _, score = answer_parts(answers.get('__score', answers.get(total)))
         if score != meta['score']:
             c.execute('UPDATE assessments SET score=? WHERE site=? AND id=?', (score, site, assessment))
     created = answers.get('@assessment', {}).get('assessment', {}).get('created') or meta['at']
