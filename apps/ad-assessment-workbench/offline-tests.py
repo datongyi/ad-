@@ -85,7 +85,71 @@ def run(base):
         ack=c.evaluate("Store.sync('A')");assert ack['pending']==0
         assert c.evaluate("(async()=>(await Store.load('A')).answers.a1.fluency)()")==4
         assert c.evaluate("async()=>(await (await fetch('/api/query?site=A')).json()).rows.length")==1
-        c.evaluate("Store.save('A','a1','__status','signed')")
+        # Two devices register different patients with the same code before either has pulled.
+        for page,patient in [(a,'left'),(b,'right')]:
+            page.evaluate("""async id=>{
+              await Store.addPatient('A',{id,code:'DEMO-X'});
+              await Store.addAssessment('A',{id,patient:id,visit:id,kind:'SCD'});
+              await Store.save('A',id,'s0','是');
+            }""",patient)
+        assert not a.evaluate("Store.sync('A')")['conflicts']
+        same=b.evaluate("Store.sync('A')")
+        assert same['pending']==0 and '同院编号' in same['conflicts'][0]['reason'],same
+        ctx4,d=device()
+        for page in (a,b,d):
+            assert page.evaluate("Store.sync('A')")['pending']==0
+            data=page.evaluate("Store.load('A')")
+            assert {p['id'] for p in data['patients'] if p.get('duplicate')}=={'left','right'}
+            assert all(data['answers'][k]['s0']=='是' for k in ('left','right'))
+        d.evaluate("""async()=>{await Store.addPatient('B',{id:'other',code:'DEMO-X'});
+          await Store.addAssessment('B',{id:'other',patient:'other',visit:'v',kind:'SCD'});}""")
+        assert not d.evaluate("Store.sync('B')")['conflicts']
+        d.evaluate("""async id=>{
+          const r=await ADSession.request('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({site:'A',id,choice:'candidate',patientCode:'DEMO-Y',reason:'核实为独立档案'})});
+          if(!r.ok)throw Error(await r.text());
+        }""",same['conflicts'][0]['id'])
+        a.evaluate("Store.sync('A')")
+        assert a.evaluate("async()=> (await Store.load('A')).patients.find(p=>p.id==='right').code")=='DEMO-Y'
+
+        # Legacy invalid text, a correction already in the queue and an unrelated assessment.
+        bad=a.evaluate("""async()=>{
+          await Store.save('A','left','inter0','是');
+          const bad=await Store.save('A','left','inter0.e','3个月');
+          await Store.save('A','left','inter0.e','3');
+          await Store.save('A','a1','fluency',7);
+          return bad.id;
+        }""")
+        ack=a.evaluate("Store.sync('A')")
+        assert ack['invalid'][0]['id']==bad and ack['pending']==0 and not ack['conflicts'],ack
+        assert a.evaluate("""async id=>JSON.parse(await (await Store.backup('A',false)).text())
+          .events.some(e=>e.id===id&&e.invalid&&e.value==='3个月')""",bad)
+        d.evaluate("Store.sync('A')")
+        answers=d.evaluate("async()=> (await Store.load('A')).answers")
+        assert answers['left']['inter0.e']=='3' and answers['a1']['fluency']==7
+        a.evaluate("Store.save('A','left','inter0.e','-1')")
+        assert a.evaluate("Store.sync('A')")['invalid']
+        a.evaluate("Store.save('A','left','inter0.e','NA')")
+        assert not a.evaluate("Store.sync('A')")['conflicts']
+        d.evaluate("Store.sync('A')")
+        assert d.evaluate("async()=> (await Store.load('A')).answers.left['inter0.e']")=='NA'
+        # A single queued envelope cannot straddle the 100-entry upload page.
+        result=a.evaluate("""async()=>{
+          for(let i=0;i<99;i++)await Store.save('A','a1','fluency',i);
+          const versions=(await Store.load('A')).versions.a1;
+          await Store.save('A','a1','pay',2);
+          try{await Store.submit('A','a1',versions,24,{by:'模拟'})}catch(e){
+            if(!e.message.includes('已改变'))throw e;
+          }
+          const latest=await Store.load('A');
+          await Store.submit('A','a1',latest.versions.a1,24,{by:'模拟'});
+          return Store.sync('A');
+        }""")
+        assert len(result['acked'])==101 and result['pending']==0 and not result['conflicts'],result
+        d.evaluate("Store.sync('A')")
+        current=d.evaluate("async()=> (await Store.load('A')).answers.a1")
+        assert current['__score']==24 and current['__status']=='signed' and current['__review']
+        c.evaluate("async()=>Store.submit('A','a1',(await Store.load('A')).versions.a1,null,{by:'模拟'})")
         try:c.evaluate("Store.putMedia('A','a1',{type:'trace',paths:[]})")
         except Exception as err:assert '已复核' in str(err)
         else:raise AssertionError("reviewed assessment must reject more media")

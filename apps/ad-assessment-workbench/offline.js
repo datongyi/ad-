@@ -17,13 +17,19 @@ function init(){
   if(!opening)opening=new Promise((ok,no)=>{
     const user=window.ADSession?.user;
     const scope=user && !user.demo ? '-'+user.account : '';
-    const r=indexedDB.open('ad-course-terminal-v1'+scope,1);
+    const r=indexedDB.open('ad-course-terminal-v1'+scope,2);
     r.onupgradeneeded=()=>{const d=r.result;
+      if(d.objectStoreNames.contains('patients')){
+        const patients=r.transaction.objectStore('patients');
+        patients.deleteIndex('code');
+        patients.createIndex('code',['site','code']);
+        return;
+      }
       for(const n of names){
         const opts=n==='queue'?{keyPath:'seq',autoIncrement:true}:n==='meta'?{keyPath:'id'}:n==='heads'?{keyPath:['site','assessment','key']}:{keyPath:['site','id']};
         const s=d.createObjectStore(n,opts);
         if(n!=='meta')s.createIndex('site','site');
-        if(n==='patients')s.createIndex('code',['site','code'],{unique:true});
+        if(n==='patients')s.createIndex('code',['site','code']);
         if(n==='queue'){s.createIndex('event',['site','id'],{unique:true});s.createIndex('item',['site','assessment','key']);}
         if(n==='media')s.createIndex('assessment',['site','assessment']);
       }
@@ -43,19 +49,34 @@ async function offlineReady(){
 async function load(site){
   currentSite=site;
   return trans(['patients','assessments','heads','queue'],'readonly',async s=>{
-    const [patients,assessments,heads,pending]=await Promise.all([allAt(s.patients,site),allAt(s.assessments,site),allAt(s.heads,site),rq(s.queue.index('site').count(site))]);
-    const answers=Object.create(null);
-    for(const h of heads)if(h.key!=='@assessment'&&h.localId){(answers[h.assessment]??=Object.create(null))[h.key]=h.value;}
-    return {patients,assessments,answers,pending};
+    const [patients,assessments,heads,queue]=await Promise.all([allAt(s.patients,site),allAt(s.assessments,site),allAt(s.heads,site),allAt(s.queue,site)]);
+    const answers=Object.create(null),versions=Object.create(null),issues=[],codes=new Map();
+    for(const p of patients)codes.set(p.code,(codes.get(p.code)||0)+1);
+    for(const p of patients)if(codes.get(p.code)>1)p.duplicate=true;
+    for(const h of heads){
+      if(h.error||h.open?.length)issues.push({assessment:h.assessment,key:h.key,error:h.error});
+      if(!h.localId)continue;
+      (versions[h.assessment]??=Object.create(null))[h.key]=h.localId;
+      if(h.key!=='@assessment')(answers[h.assessment]??=Object.create(null))[h.key]=h.value;
+    }
+    const submitting=Object.fromEntries(queue.filter(e=>e.key==='__status').map(e=>[e.assessment,e.value]));
+    return {patients,assessments,answers,versions,issues,submitting,pending:queue.length,dirty:[...new Set(queue.map(e=>e.assessment))]};
   });
 }
-async function addPatient(site,p){if(!p.id||!p.code)throw Error('缺少患者标识或院内编号。'); return trans(['patients'],'readwrite',s=>rq(s.patients.add({...p,site})));
+async function addPatient(site,p){if(!p.id||!p.code)throw Error('缺少患者标识或院内编号。'); return trans(['patients'],'readwrite',async s=>{
+  if(await rq(s.patients.index('code').count([site,p.code])))throw Error('编号已在本院使用');
+  return rq(s.patients.add({...p,site}));
+});
 }
-async function enqueue(s,site,a,key,value){
+async function enqueue(s,site,a,key,value,submission){
   const hk=[site,a.id,key],head=await rq(s.heads.get(hk))||{site,assessment:a.id,key};
   let dev=await rq(s.meta.get('device'));if(!dev){dev={id:'device',value:uuid()};await rq(s.meta.add(dev));}
   const event={id:uuid(),site,patient:a.patient,visit:a.visit,assessment:a.id,kind:a.kind,key,value,base:head.localId??null,device:dev.value,time:new Date().toISOString()};
-  await Promise.all([rq(s.events.add(event)),rq(s.queue.add(event)),rq(s.heads.put({...head,localId:event.id,value}))]);return event;
+  if(a.generation)event.generation=a.generation;
+  if(submission)event.submission=submission;
+  await Promise.all([rq(s.events.add(event)),rq(s.queue.add(event))]);
+  if(!submission)await rq(s.heads.put({...head,localId:event.id,value,error:null}));
+  return event;
 }
 const eventStores=['assessments','heads','events','queue','meta'];
 async function addAssessment(site,a){
@@ -66,15 +87,48 @@ async function addAssessment(site,a){
   });
 }
 async function save(site,assessment,key,value){
-  if(typeof key!=='string'||!key||key==='@assessment'||value===undefined)throw Error('无法保存未定义的题项。');
+  if(typeof key!=='string'||!key||['@assessment','__status','__review'].includes(key)||value===undefined)throw Error('无法保存未定义的题项。');
   return trans(eventStores,'readwrite',async s=>{
     const a=await rq(s.assessments.get([site,typeof assessment==='string'?assessment:assessment.id]));
     if(!a)throw Error('该院区没有对应的评估。');
     return enqueue(s,site,a,key,value);
   });
 }
+async function submit(site,id,versions,score,review){
+  return trans(eventStores,'readwrite',async s=>{
+    const a=await rq(s.assessments.get([site,id]));
+    if(!a||await rq(s.queue.index('item').count([site,id,'__status'])))throw Error('请先同步本次记录');
+    const heads=(await rq(s.heads.getAll(IDBKeyRange.bound([site,id],[site,id,[]])))).filter(h=>h.localId);
+    if(heads.length!==Object.keys(versions).length||heads.some(h=>versions[h.key]!==h.localId))
+      throw Error('本机作答已改变，请刷新后重新复核');
+    // The envelope counts as one queue entry even at a page boundary.
+    return enqueue(s,site,a,'__status',review?'signed':'completed',{versions,score,review});
+  });
+}
 async function json(url,body){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);
-  try{const res=await ADSession.request(url,{cache:'no-store',signal:controller.signal,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});if(!res.ok)throw Error('院内同步失败：'+res.status+' '+(await res.text()).slice(0,140));return await res.json();}finally{clearTimeout(timeout);}
+  try{const res=await ADSession.request(url,{cache:'no-store',signal:controller.signal,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+    const data=await res.json();
+    if(!res.ok)throw Object.assign(Error('院内同步失败：'+res.status+' '+data.error),{eventId:res.status===400?data.eventId:null});
+    return data;
+  }finally{clearTimeout(timeout);}
+}
+const assessmentRange=(site,id)=>IDBKeyRange.bound([site,id],[site,id,[]]);
+async function quarantine(s,event,reason){
+  const {site,assessment,key,id,base}=event,hk=[site,assessment,key];
+  await rq(s.queue.delete(event.seq));
+  await rq(s.events.put({...event,invalid:reason}));
+  const pending=await rq(s.queue.index('item').getAll(hk));
+  for(const next of pending)if(next.base===id){
+    next.base=base;
+    await rq(s.queue.put(next));
+    const {seq,...body}=next;
+    await rq(s.events.put(body));
+  }
+  const h=await rq(s.heads.get(hk))||{site,assessment,key};
+  const last=pending.at(-1);
+  h.localId=last?.id??h.remoteId;h.value=last?last.value:h.remoteValue;
+  if(!last)h.error=reason;
+  await rq(s.heads.put(h));
 }
 async function absorb(site,packet){
   if(!Array.isArray(packet.events)||!Number.isInteger(packet.next))throw Error('服务器游标格式错误。');
@@ -82,18 +136,29 @@ async function absorb(site,packet){
     const old=(await rq(s.meta.get('cursor:'+site)))?.value||0;if(packet.next<old)return;
     for(const e of packet.events){
       if(e.site!==site)throw Error('院区不一致，已回滚本次拉取。');
+      if(e.cursor<=old)continue;
+      if(e.resetSize&&e.key==='@assessment'){
+        const range=assessmentRange(site,e.assessment);
+        const stale=await rq(s.queue.index('item').getAll(range));
+        for(const row of stale)if(row.generation!==e.generation)await quarantine(s,row,'病例重置前未上传，已另存');
+        const saved=(await rq(s.heads.getAll(range))).some(h=>h.error);
+        await rq(s.heads.delete(range));
+        if(saved)await rq(s.heads.put({site,assessment:e.assessment,key:e.key,error:'重置前未上传改动已另存于本机备份，请核对'}));
+      }
       await rq(s.events.put(e));
       const idx=s.queue.index('event'),seq=await rq(idx.getKey([site,e.id]));if(seq!==undefined)await rq(s.queue.delete(seq));
       const hk=[site,e.assessment,e.key];let h=await rq(s.heads.get(hk))||{site,assessment:e.assessment,key:e.key};
+      if(e.status==='conflict')(h.open??=[]).push(e.id);
+      if(e.candidate&&h.open)h.open=h.open.filter(id=>id!==e.candidate);
       if(e.status==='apply'||e.status==='resolved'){
         h.remoteId=e.id;h.remoteValue=e.value;
-        if(e.key==='@assessment'){
+      }
+      if(e.key==='@assessment'&&(h.remoteId===e.id||(!h.remoteId&&e.status==='conflict'))){
           const {patient:p,assessment:a}=e.value;
           if(p.id!==e.patient||a.id!==e.assessment||a.patient!==p.id)throw Error('建档事件的身份不一致。');
           await rq(s.patients.put({...p,site}));await rq(s.assessments.put({...a,site}));
-        }
       }
-      const pending=await rq(s.queue.index('item').getAll(hk)), last=pending.at(-1);
+      const pending=await rq(s.queue.index('item').getAll(hk)), last=pending.filter(x=>!x.submission).at(-1);
       h.localId=last?.id??h.remoteId??null;h.value=last?last.value:h.remoteValue;
       await rq(s.heads.put(h));
     }
@@ -101,15 +166,34 @@ async function absorb(site,packet){
   });
 }
 async function doSync(site){
-  const queued=await trans(['queue'],'readonly',s=>allAt(s.queue,site)),acked=[],conflicts=[];
-  for(let i=0;i<queued.length;i+=100){const page=queued.slice(i,i+100).map(({seq,...e})=>e);
-    const r=await json('/api/sync',{site,events:page});acked.push(...r.acked);conflicts.push(...(r.conflicts||[]));
+  let queued=await trans(['queue'],'readonly',s=>allAt(s.queue,site));
+  const acked=[],conflicts=[],invalid=[];
+  while(queued.length){
+    const page=queued.slice(0,100).map(({seq,...e})=>e);
+    let r;
+    try{r=await json('/api/sync',{site,events:page});}
+    catch(err){
+      if(!err.eventId||!page.some(e=>e.id===err.eventId))throw err;
+      // The server rolled the whole page back. Keep the original, repair its successor and retry.
+      queued=await trans(eventStores,'readwrite',async s=>{
+        const bad=await rq(s.queue.index('event').get([site,err.eventId]));
+        if(bad){
+          await quarantine(s,bad,err.message);
+          invalid.push({id:bad.id,assessment:bad.assessment,key:bad.key,reason:err.message});
+        }
+        const done=new Set(acked);
+        return (await allAt(s.queue,site)).filter(e=>!done.has(e.id));
+      });
+      continue;
+    }
+    acked.push(...r.acked);conflicts.push(...(r.conflicts||[]));
     if(r.rejected?.length)throw Error('事件内容与既有编号冲突，已隔离；本机队列保留，请导出本机备份并复核。');
+    queued=queued.slice(page.length);
   }
   let cursor=await trans(['meta'],'readonly',async s=>(await rq(s.meta.get('cursor:'+site)))?.value||0);
   for(;;){const packet=await json('/api/pull?site='+encodeURIComponent(site)+'&cursor='+cursor);await absorb(site,packet);if(!packet.more)break;if(packet.next<=cursor)throw Error('同步游标没有推进。');cursor=packet.next;}
   const pending=await trans(['queue'],'readonly',s=>rq(s.queue.index('site').count(site)));
-  return {acked,conflicts,pending};
+  return {acked,conflicts,pending,invalid};
 }
 function sync(site){if(!syncing.has(site))syncing.set(site,doSync(site).finally(()=>syncing.delete(site)));return syncing.get(site);}
 const dataURL=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(b);});
@@ -134,6 +218,6 @@ async function restore(site,file){
   });
 }
 async function listMedia(site,id){return trans(['media'],'readonly',s=>rq(s.media.index('assessment').getAll([site,id])));}
-async function putMedia(site,id,record){return trans(['media','assessments','heads'],'readwrite',async s=>{if(!await rq(s.assessments.get([site,id])))throw Error('当前院区没有该评估。');const status=await rq(s.heads.get([site,id,'__status']));if([status?.value,status?.remoteValue].some(v=>v==='signed'||v==='completed'))throw Error('该评估已复核，不能追加本机材料。');return rq(s.media.add({...record,site,assessment:id,id:uuid(),time:new Date().toISOString()}));});}
-window.Store={init,load,addPatient,addAssessment,save,sync,backup,restore,offlineReady,listMedia,putMedia,uuid,get currentSite(){return currentSite;}};
+async function putMedia(site,id,record){return trans(['media','assessments','heads','queue'],'readwrite',async s=>{if(!await rq(s.assessments.get([site,id])))throw Error('当前院区没有该评估。');const status=await rq(s.heads.get([site,id,'__status']));if(await rq(s.queue.index('item').count([site,id,'__status']))||[status?.value,status?.remoteValue].some(v=>v==='signed'||v==='completed'))throw Error('该评估已复核，不能追加本机材料。');return rq(s.media.add({...record,site,assessment:id,id:uuid(),time:new Date().toISOString()}));});}
+window.Store={init,load,addPatient,addAssessment,save,submit,sync,backup,restore,offlineReady,listMedia,putMedia,uuid,get currentSite(){return currentSite;}};
 })();

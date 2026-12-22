@@ -7,6 +7,44 @@ from result_checks import verify_database
 from playwright.sync_api import sync_playwright
 import json, os
 
+def stale_review(browser,base):
+    first,second=browser.new_context(),browser.new_context()
+    a,b=first.new_page(),second.new_page()
+    for page in (a,b):
+        page.goto(base,wait_until='networkidle')
+        page.locator('#new-p').wait_for()
+    a.evaluate("""async()=>{
+      await Store.addPatient('A',{id:'race',code:'RACE'});
+      await Store.addAssessment('A',{id:'race',patient:'race',kind:'SCD',visit:'v',created:new Date().toISOString()});
+      for(let i=0;i<9;i++)await Store.save('A','race','s'+i,[3,4,6].includes(i)?'经常':'是');
+      await Store.sync('A');await refresh();
+    }""")
+    b.evaluate("Store.sync('A')")
+    a.click('[data-a=race]')
+    a.select_option('#clinical select','10')
+    a.locator('#clinical fieldset').first.get_by_text('是',exact=True).click()
+    a.locator('#clinical textarea').fill('3个月')
+    a.locator('#clinical fieldset').last.get_by_text('保存此项').click()
+    assert '非负整数或 NA' in a.inner_text('#clinical')
+    assert a.evaluate("async()=> (await Store.load('A')).pending")==1
+    a.evaluate("Store.sync('A')")
+    a.click('#review')
+    assert '9 / 9' in a.inner_text('dialog')
+    b.evaluate("""async()=>{await Store.save('A','race','s0','否');await Store.sync('A')}""")
+    a.fill('dialog [name=by]','甲')
+    a.click('dialog [type=submit]')
+    a.locator('dialog').wait_for(state='hidden')
+    assert '待裁决' in a.inner_text('#notice')
+    assert '8 / 9' in a.inner_text('#clinical')
+    local=a.evaluate("Store.load('A')")
+    assert not local['pending'] and not {'__score','__review','__status'} & local['answers']['race'].keys()
+    audit=a.evaluate("async()=> (await ADSession.request('/api/audit?site=A&assessment=race')).json()")
+    assert audit['assessment']['score'] is None and audit['assessment']['status']=='draft'
+    assert audit['summary']['signature_count']==0 and audit['summary']['open_conflicts']==1
+    assert audit['events'][-1]['key']=='__status' and audit['events'][-1]['state']=='conflict'
+    first.close();second.close()
+
+
 def run():
     with TemporaryDirectory() as tmp, Server(('127.0.0.1',0),Path(tmp)/'test.sqlite3',demo=True) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever,daemon=True).start()
@@ -28,7 +66,7 @@ def run():
         for i in range(1,9):
             p.locator('#clinical fieldset button').first.click()
             p.wait_for_function('old=>document.querySelector("#clinical h3").textContent!==old',arg='自评 '+str(i+1)+' / 9')
-        p.click('#review');p.fill('[name=by]','演示复核员');p.click('dialog [type=submit]');p.get_by_text('已复核 · 只读',exact=True).wait_for()
+        p.click('#review');p.fill('[name=by]','演示复核员');p.click('dialog [type=submit]');p.get_by_text('待同步 · 本机暂锁',exact=True).wait_for()
         ctx.set_offline(False)
         p.locator('[data-view=data]').click();p.click('#sync');p.wait_for_function("document.querySelector('#sync-state')?.textContent.includes('待传 0')")
         p.locator('#result').get_by_text('COURSE-007',exact=True).wait_for()
@@ -68,6 +106,7 @@ def run():
         with p.expect_file_chooser() as chooser:p.click('#import')
         chooser.value.set_files(dest);p.wait_for_function("document.querySelectorAll('#research tbody tr').length===2")
         assert '29' in p.locator('#result').inner_text()
+        stale_review(browser,base)
         assert not errors, errors
         browser.close();server.shutdown()
         verify_database(server.path)

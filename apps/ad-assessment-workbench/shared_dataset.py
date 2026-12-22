@@ -13,7 +13,8 @@ import math
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from result_adapters import active
+from result_adapters import active, SCALE
+from result_projection import write_sheet, fingerprint
 
 SCHEMA = 'ad-shared-dataset/1.0.0'
 ALIASES = {
@@ -342,6 +343,27 @@ def export_data(c, fmt='json', site_id=None):
     files={'patients.csv':csv_text(['patient_code'],[{'patient_code':p} for p in sorted(patients)]),'visits.csv':csv_text(['patient_code','visit_date','site_id'],visits),'assessments.csv':csv_text(['patient_code','visit_date','assessment_id','scale','version','status','score'],assessments),'answers.csv':csv_text(['assessment_id','key','value'],answers),'sources.csv':csv_text(['assessment_id','source'],sources),'manifest.json':_json({'schema':SCHEMA,'created':_now(),'record_count':len(records),'files':['patients.csv','visits.csv','assessments.csv','answers.csv','sources.csv']})}
     return {'format':'csv_bundle','files':files}
 
+def required_items(kind, answers):
+    if kind == 'SCD':
+        keys = [f's{i}' for i in range(9)]
+        # The separate interview is optional until started.
+        if any(k.startswith(('initial', 'inter', 'family', 'extra', 'informant')) for k in answers):
+            keys += [f'initial{i}' for i in range(5)]
+            keys += [f'inter{i}{suffix}' for i in range(5) for suffix in ('','.a','.b','.c','.d','.e')]
+            keys += ['informant'] + [f'family{i}{suffix}' for i in range(6) for suffix in ('','.a')]
+            keys += [f'extra{i}' for i in range(4)]
+    elif kind == 'MoCA-B':
+        keys = ['exec','fluency','pay','att.white','att.black']
+        for prefix, count in [('imm0',5),('imm1',5),('ori',6),('abstract',3),('delay',5),('visual',10),('name',4)]:
+            keys += [f'{prefix}.{i}' for i in range(count)]
+    elif kind == 'CDR':
+        keys = ['cdr.family','cdr.self'] + [f'cdr.{suffix}{i}' for i in range(6) for suffix in ('','basis')]
+    else:
+        keys = [f'q{q}.{r}.{i}' for q, count in [(1,10),(7,24)] for r in range(3) for i in range(count)]
+        keys += [f'remind.{r}' for r in range(3)]
+    return [key for key in keys if active(answers,key)]
+
+
 def report(c, assessment_id=None, patient_code=None, site_id=None):
     if assessment_id:
         if site_id:
@@ -357,7 +379,7 @@ def report(c, assessment_id=None, patient_code=None, site_id=None):
     answers={r['k']:json.loads(r['v']) for r in c.execute('select k,v from heads where site=? and assessment=?',(a['site'],a['id']))}
     clean_answers=_clean({k:v for k,v in answers.items() if not k.startswith(('@','__')) and active(answers,k)})
     details=[{'key':k,'value':v,'explanation':_explain(a['kind'],k,v),'source':_source(a['kind'],k)} for k,v in clean_answers.items()]
-    incomplete=[x['key'] for x in details if x['value'] in (None,'','待核对')]
+    incomplete=[k for k in required_items(a['kind'],answers) if answers.get(k) in (None,'','待核对')]
     refused=[x['key'] for x in details if str(x['value']).strip().lower() in ('refused','拒答','受访者不希望知情者提供信息')]
     interrupted=[x['key'] for x in details if str(x['value']).strip().lower() in ('interrupted','中断')]
     status=answers.get('__status','draft');score=a['score']
@@ -494,17 +516,21 @@ def seed(c, sync_fn):
     cases=[('DEMO-MOCA','MoCA-B','完整低教育 MoCA-B 与提示找回',False),('DEMO-CDR','CDR','六域冲突待裁决',True),('DEMO-SYNC','MoCA-B','跨端同步与同题冲突',True)]
     for code,kind,title,conflict in cases:
         patient='sandbox-'+code; assessment='sandbox-'+code.lower(); visit='sandbox-visit-'+code.lower()
+        # SQLite may otherwise reuse the deleted tail, behind another device's cursor.
+        first_seq=c.execute('select coalesce(max(seq),0)+1 from events').fetchone()[0]
+        generation=uuid.uuid4().hex
         for table in ('conflicts','signatures','heads','events'):
             c.execute(f"delete from {table} where site='A' and assessment=?",(assessment,))
         c.execute("delete from assessments where site='A' and id=?",(assessment,))
         interview_id='interview-'+hashlib.sha256(json.dumps(assessment,ensure_ascii=False).encode()).hexdigest()
-        for rid in (assessment, interview_id):
-            c.execute("delete from scale_response where hospital_id='A' and response_id=?",(rid,))
+        for rid,scale in ((assessment,SCALE[kind]), (interview_id,'structured_interview')):
+            write_sheet(c,'A',rid,fingerprint(['A',patient]),scale,None,[],True)
             c.execute("delete from result_projection where site='A' and response=?",(rid,))
-        base={'site':'A','patient':patient,'visit':visit,'assessment':assessment,'kind':kind,'device':'sandbox-tablet','time':_now()}
+        base={'site':'A','patient':patient,'visit':visit,'assessment':assessment,'kind':kind,'device':'sandbox-tablet','time':_now(),'generation':generation}
         patient_record={'id':patient,'code':code,'education':'文盲/小学','years':'6','created':_now()}
         assessment_record={'id':assessment,'patient':patient,'visit':visit,'kind':kind,'created':_now(),'version':kind+' / 课程演示','staff':'演示评估员','informant':'','researchConsent':False}
-        es=[{**base,'id':assessment+'-meta','key':'@assessment','value':{'patient':patient_record,'assessment':assessment_record},'base':None}]
+        assessment_record['generation']=generation
+        es=[{**base,'id':generation+'-meta','key':'@assessment','value':{'patient':patient_record,'assessment':assessment_record},'base':None}]
         if kind=='MoCA-B':
             values={'exec':'完全按顺序','fluency':9,'ori.0':'正确','ori.1':'正确','ori.2':'正确','ori.3':'正确','ori.4':'正确','ori.5':'正确','pay':2,'abstract.0':'命中','abstract.1':'命中','abstract.2':'命中'}
             values.update({'delay.'+str(i):('自由找回' if i==0 else '分类提示后找回') for i in range(5)})
@@ -513,9 +539,10 @@ def seed(c, sync_fn):
         elif kind=='CDR': values={'cdr.family':'近期账单管理出现变化','cdr.self':'认为日常安排正常','__score':3};values.update({'cdr.basis'+str(i):'近期功能变化证据' for i in range(6)});values.update({'cdr.'+str(i):v for i,v in enumerate((.5,1,0,1,.5,0))})
         else: values={'exec':'完全按顺序','fluency':8,'delay.0':'自由找回','delay.1':'分类提示后找回','delay.2':'未找回'}
         if '__score' in values:values['__score']=values.pop('__score')
-        for i,(key,value) in enumerate(values.items()): es.append({**base,'id':f'{assessment}-e{i}','key':key,'value':value,'base':None,'time':_now()})
+        for i,(key,value) in enumerate(values.items()): es.append({**base,'id':f'{generation}-e{i}','key':key,'value':value,'base':None,'time':_now()})
         if conflict:
-            k='cdr.1' if kind=='CDR' else 'fluency';head=values.get(k,1);es.append({**base,'id':assessment+'-fork','key':k,'value':(0 if head else 2) if isinstance(head,(int,float)) else 12,'base':None,'device':'sandbox-phone','time':_now()})
+            k='cdr.1' if kind=='CDR' else 'fluency';head=values.get(k,1);es.append({**base,'id':generation+'-fork','key':k,'value':(0 if head else 2) if isinstance(head,(int,float)) else 12,'base':None,'device':'sandbox-phone','time':_now()})
         # First establish the head, then create a competing value based on no prior event.
-        sync_fn(c,{'site':'A','events':es})
+        es[0]['resetSize']=len(es)
+        sync_fn(c,{'site':'A','events':es},first_seq=first_seq)
     return {'cases':[{'site_id':'A','patient_code':code,'assessment_id':'sandbox-'+code.lower(),'title':title,'url':'/?case='+code} for code,_,title,_ in cases], 'steps':['打开病例1：检查 MoCA-B 自由回忆与提示找回分项','打开病例2：比较 CDR 六域和独立证据后处理冲突','打开病例3：检查跨设备同题冲突并完成同步裁决'],'reset':True}

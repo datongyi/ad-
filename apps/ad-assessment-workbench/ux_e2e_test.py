@@ -14,6 +14,109 @@ ROOT = Path(__file__).resolve().parents[2]
 MESSY_CSV = ROOT / "datasets" / "examples" / "external_group_messy.csv"
 
 
+def check_workbench(page, browser, base, guide):
+    aid = 'sandbox-demo-moca'
+    def sync():
+        old = page.locator('#mode').element_handle()
+        page.get_by_role('button', name='立即同步', exact=True).click()
+        page.wait_for_function('el=>!el.isConnected', arg=old)
+
+    def review():
+        page.click('#review')
+        page.fill('dialog [name=by]', '模拟复核')
+        page.click('dialog [type=submit]')
+        page.locator('dialog[open]').wait_for(state='hidden')
+
+    page.select_option('#clinical select','1')
+    page.click('#mode')
+    sync()
+    assert page.inner_text('#mode')=='评分热键：关'
+    page.keyboard.press('Digit0')
+    local=page.evaluate("Store.load('A')")
+    assert local['answers'][aid]['imm0.0']=='命中' and local['pending']==0
+
+    page.select_option('#clinical select','0')
+    with page.expect_popup() as opened:
+        page.get_by_role('button',name='在受试屏展示本题图版').click()
+    patient=opened.value
+    patient.on('dialog',lambda d:d.accept())
+    canvas=patient.locator('canvas')
+    canvas.wait_for(state='visible')
+    box=canvas.bounding_box()
+    patient.mouse.move(box['x']+20,box['y']+20)
+    patient.mouse.down()
+    page.click('#patient-break')
+    patient.locator('#pause-screen').wait_for(state='visible')
+    assert not canvas.evaluate("el=>el.hasPointerCapture(1)")
+    patient.mouse.move(box['x']+70,box['y']+70,steps=6)
+    patient.mouse.up()
+    page.click('#patient-break')
+    patient.locator('#pause-screen').wait_for(state='hidden')
+    patient.mouse.click(box['x']+35,box['y']+35)
+    patient.click('#submit')
+    patient.locator('#receipt').wait_for(state='visible')
+    paths=page.evaluate("async id=>(await Store.listMedia('A',id)).at(-1).paths",aid)
+    assert len(paths)==2 and paths[0]['interrupted'] and len(paths[0]['points'])==1,paths
+    patient.close()
+
+    report=page.locator('#ux-report-dialog')
+    page.select_option('#clinical select','3')
+    page.fill('#clinical input[type=number]','14')
+    page.locator('#clinical fieldset').last.get_by_text('保存此项').click()
+    page.wait_for_function("writing===0")
+    page.click('#clinical-report')
+    assert '25 / 30' in report.inner_text() and '本机草稿' in report.inner_text()
+    assert '有效水果个数　14' in report.text_content()
+    report.get_by_role('button',name='关闭').click()
+    page.select_option('#clinical select','4')
+    page.locator('#clinical fieldset').first.get_by_text('待核对',exact=True).click()
+    page.wait_for_function("writing===0")
+    for synced in (False,True):
+        if synced:sync()
+        page.click('#patient-timeline')
+        timeline=page.locator('#ux-timeline-dialog')
+        assert '暂缓原始总分' in timeline.inner_text() and '24 ·' not in timeline.inner_text()
+        assert timeline.locator('.ux-trend-svg,.ux-delta-bar').count()==0
+        timeline.get_by_role('button',name='关闭').click()
+        page.click('#clinical-report')
+        assert '暂缓原始总分' in report.inner_text() and '时间　待核对' in report.text_content()
+        assert not report.locator('.ux-report-bar').count()
+        report.get_by_role('button',name='关闭').click()
+    page.select_option('#clinical select','4')
+    page.locator('#clinical fieldset').first.get_by_text('正确',exact=True).click()
+    page.wait_for_function('writing===0')
+    page.select_option('#clinical select','5')
+    page.fill('#clinical textarea','旧付款原话')
+    page.locator('#clinical fieldset').first.get_by_text('保存此项').click()
+    page.wait_for_function('writing===0')
+    review()
+    page.get_by_text('已复核 · 只读',exact=True).wait_for()
+    second=browser.new_context()
+    other=second.new_page()
+    other.goto(base,wait_until='networkidle')
+    other.evaluate("Store.sync('A')")
+    before=other.evaluate("Store.load('A')")['answers'][aid]
+    assert before['pay.note']=='旧付款原话' and before['__review'] and before['__status']=='signed'
+    other.evaluate("Store.save('A','sandbox-demo-sync','pay.note','另存的旧改动')")
+    guide.get_by_role('button',name='一键载入演示病例').click()
+    page.wait_for_function("state.answers['sandbox-demo-moca'].__status===undefined")
+    for device in (other,page):
+        device.evaluate("Store.sync('A')")
+        after=device.evaluate("Store.load('A')")
+        assert after['pending']==0 and after['answers'][aid]['__score']==24
+        assert not {'__status','__review','pay.note'} & after['answers'][aid].keys()
+        assert 'pay.note' not in after['answers']['sandbox-demo-sync']
+    assert other.evaluate("""async()=>JSON.parse(await(await Store.backup('A',false)).text())
+                         .events.some(e=>e.invalid&&e.value==='另存的旧改动')""")
+    second.close()
+    page.locator('.ux-case-links button').filter(has_text='DEMO-SYNC').click()
+    page.wait_for_function("active==='sandbox-demo-sync' && document.querySelector('#saved')?.textContent==='本机草稿'")
+    page.evaluate("document.querySelector('#notice').textContent=''")
+    review()
+    assert '待裁决' in page.inner_text('#notice') and '已复核' not in page.inner_text('#saved'), (page.inner_text('#notice'),page.inner_text('#saved'),page.evaluate("Store.load('A')"))
+    assert page.evaluate("async()=> (await Store.load('A')).answers['sandbox-demo-sync'].__status||'draft'")=='draft'
+
+
 def run():
     assert MESSY_CSV.is_file(), f"Missing dataset fixture: {MESSY_CSV}"
     with TemporaryDirectory(prefix="ad-ux-e2e-") as tmp:
@@ -100,10 +203,16 @@ def run():
                 report.get_by_role("heading", name="量表分项").wait_for()
                 report.get_by_role("heading", name="来源依据").wait_for()
                 assert "F1 p30" in report.inner_text()
-                assert report.locator(".ux-report-bar").count() > 0
+                assert report.locator(".ux-report-bar").count() == 10
+                assert '24 / 30' in report.inner_text()
+                assert '完全按顺序' in report.inner_text() and '自由找回' in report.inner_text()
+                assert '有效水果个数　9' in report.text_content() and '错误个数　2' in report.text_content()
+                assert report.locator('.ux-report-bar').nth(1).locator('i').evaluate('el=>el.style.width')=='50%'
+                assert '1 / 5' in report.locator('.ux-report-bar').nth(5).inner_text()
                 assert "院内-DEMO-MOCA" not in report.inner_text()
                 report.get_by_role("button", name="关闭").click()
 
+                check_workbench(page,browser,base,guide)
                 page.locator(".ux-case-links button").filter(has_text="DEMO-CDR").click()
                 page.locator('.ux-score-card[data-scale="CDR"]').wait_for()
                 assert "Global CDR 规则匹配" in page.locator(".ux-score-card").inner_text()

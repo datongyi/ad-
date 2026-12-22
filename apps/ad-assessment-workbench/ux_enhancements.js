@@ -27,7 +27,7 @@ function mountSandboxGuide(container,actions={}){
  const steps=[['打开典型病例施测','openTypicalCase'],['打开适老受试双屏并试用计时 / 指导语','openPatientScreen'],['查看分值解释、溯源审计与原卷页码','showScoreExplain'],['模拟断网与人可读冲突裁决','showConflict'],['体验共享数据集导入导出与临床报告打印','showDatasetAndReport']];
  function renderProgress(){const n=checks.filter(c=>c.checked).length;progress.textContent='已完成 '+n+' / 5';}
  steps.forEach(([label,key],i)=>{const li=el('li',null,list),wrap=el('label',null,li),input=el('input',null,wrap);input.type='checkbox';input.onchange=renderProgress;checks.push(input);const text=el('span','',wrap);text.append(document.createTextNode('0'+(i+1)+'　'+label));button('开始',async()=>{try{if(typeof actions[key]!=='function')throw Error('此步骤尚未连接工作台操作');await actions[key]();input.checked=true;renderProgress();}catch(error){status(root,'这一步暂未完成：'+error.message,'alert');}} ,li);});
- const seed=button('一键载入演示病例',async()=>{seed.disabled=true;try{const data=await jsonPost(apiUrl(actions.apiBase||'/api','sandbox/seed'),{});status(root,data.message||'演示病例已准备好。');await actions.onSeed?.(data);}catch(error){status(root,'演示病例服务暂不可用：'+error.message,'alert');}finally{seed.disabled=false;}},body,'ux-primary');
+ const seed=button('一键载入演示病例',async()=>{seed.disabled=true;try{if(actions.beforeSeed&&!await actions.beforeSeed())return;const data=await jsonPost(apiUrl(actions.apiBase||'/api','sandbox/seed'),{});status(root,data.message||'演示病例已准备好。');await actions.onSeed?.(data);}catch(error){status(root,'演示病例服务暂不可用：'+error.message,'alert');}finally{seed.disabled=false;}},body,'ux-primary');
  button('隐藏引导条',()=>{root.hidden=true;actions.onHide?.();},body);
  return {reset(){checks.forEach(c=>c.checked=false);renderProgress();},show(){root.hidden=false;},hide(){root.hidden=true;},destroy(){root.replaceChildren();}};
 }
@@ -119,10 +119,24 @@ function renderReadableConflictCard(conflict={},onResolve=()=>{}){
 function openPrintableReportModal(reportData={}){
  const old=document.querySelector('#ux-report-dialog');old?.remove();const d=el('dialog');d.id='ux-report-dialog';d.className='ux-report-dialog';const body=el('article',null,d);body.className='ux-print-report';el('p','临床评估摘要',body).className='ux-report-kicker';el('h1',reportData.title||'认知评估记录摘要',body);el('p','档案编号：'+(reportData.patientCode||'已脱敏')+'　·　量表：'+(reportData.kind||'未提供')+'　·　日期：'+(reportData.date||'未提供'),body);
  if(reportData.profile){const p=el('section',null,body);el('h2','脱敏档案',p);el('p',reportData.profile,p);}
- const parts=reportData.parts||reportData.result?.parts||[];if(parts.length){const section=el('section',null,body);el('h2','量表分项',section);const graph=el('div',null,section);graph.className='ux-report-bars';parts.forEach((v,i)=>{const item=el('div',null,graph);item.className='ux-report-bar';el('span',reportData.partNames?.[i]||('分项 '+(i+1)),item);const track=el('span',null,item);track.className='ux-bar-track';const fill=el('i',null,track);fill.style.width=Math.max(0,Math.min(100,Number(v)/(reportData.maxima?.[i]||Math.max(1,Number(v)))*100))+'%';el('strong',String(v),item);});}
+ if(reportData.summary)el('p',reportData.summary,body).className='ux-report-summary';
+ if(reportData.bars?.length){
+  const section=el('section',null,body);el('h2','量表分项',section);
+  const graph=el('div',null,section);graph.className='ux-report-bars';
+  for(const {label,value,max} of reportData.bars){
+   const item=el('div',null,graph);item.className='ux-report-bar';el('span',label,item);
+   const track=el('span',null,item);track.className='ux-bar-track';
+   el('i',null,track).style.width=(value/max*100)+'%';
+   el('strong',value+' / '+max,item);
+  }
+ }
+ if(reportData.observations?.length){
+  const section=el('section',null,body);el('h2','原答与观察',section);
+  for(const {label,value} of reportData.observations)el('p',label+'　'+value,section);
+ }
  const sources=reportData.sourceRefs||reportData.subscaleDetails?.map(x=>x.source).filter(Boolean)||[];if(sources.length){const section=el('section',null,body);el('h2','来源依据',section);[...new Set(sources)].forEach(source=>el('p',source,section));}
  const missing=reportData.missing||[],checks=reportData.checks||[];if(missing.length||checks.length){const section=el('section',null,body);el('h2','缺失与待核对提醒',section);[...missing,...checks].forEach(item=>el('p','• '+item,section));}
- if(reportData.summary)el('p',reportData.summary,body);el('p','本报告根据本机课程记录生成，供临床人员复核。不能替代完整病史、规范施测、临床判断或诊断。',body).className='ux-disclaimer';const actions=el('div',null,d);actions.className='ux-dialog-actions';button('打印 / 导出 PDF',()=>window.print(),actions,'ux-primary');button('关闭',()=>d.close(),actions);document.body.append(d);d.showModal();d.addEventListener('close',()=>d.remove(),{once:true});return d;
+ el('p','本报告根据本机课程记录生成，供临床人员复核。不能替代完整病史、规范施测、临床判断或诊断。',body).className='ux-disclaimer';const actions=el('div',null,d);actions.className='ux-dialog-actions';button('打印 / 导出 PDF',()=>window.print(),actions,'ux-primary');button('关闭',()=>d.close(),actions);document.body.append(d);d.showModal();d.addEventListener('close',()=>d.remove(),{once:true});return d;
 }
 
 function openAuditTrailModal(auditData={},labels={}){
@@ -215,14 +229,14 @@ function openPatientTimelineModal(patient={},assessments=[],answersMap={},onOpen
    el('small',direction[kind]||'',head).className='ux-muted';
    const rows=list.map(a=>{
     const ans=answersMap[a.id]||{};
-    const res=globalThis.Clinical?.summary?globalThis.Clinical.summary(kind,ans):{score:ans.__score??null,detail:''};
-    const score=Number.isFinite(res.score)?res.score:(Number.isFinite(ans.__score)?ans.__score:null);
+    const res=globalThis.Clinical?.summary?.(kind,ans)??{score:null,detail:''};
+    const score=Number.isFinite(res.score)?res.score:null;
     return {a,ans,res,score,date:shortDate(a.created),status:ans.__status||'draft'};
    });
    const numeric=rows.filter(r=>r.score!==null);
    if(numeric.length){
     const chartBox=el('div',null,sec);chartBox.innerHTML=buildScaleTrendSvg(numeric.map(r=>({score:r.score,date:r.date})),maxima[kind]);
-    if(numeric.length>=2){
+    if(numeric.length>=2&&rows.at(-1).score!==null){
      const first=numeric[0].score,prev=numeric[numeric.length-2].score,latest=numeric[numeric.length-1].score;
      const fmtDelta=n=>(n>0?'+':'')+(Math.round(n*100)/100);
      el('p','最新分值 '+latest+' · 较上次 '+fmtDelta(latest-prev)+' · 较基线 '+fmtDelta(latest-first),sec).className='ux-delta-bar';

@@ -62,6 +62,7 @@ const visible=(f,a)=>!f.when||f.when(a);
 function valid(f,v){
  if(v===undefined||v===null||v==='')return false;
  if(f.opts)return f.opts.includes(v);
+ if(/^inter[0-4]\.e$/.test(f.id))return typeof v==='string'&&/^(?:[0-9]+|NA)$/.test(v)&&v.length<=4300;
  if(f.number)return Number.isSafeInteger(v)&&v>=0&&(f.max===undefined||v<=f.max);
  return typeof v==='string'&&v.trim().length>0;
 }
@@ -113,6 +114,32 @@ function adasScore(a){
 }
 function summary(kind,a={}){return ({SCD:scdScore,'MoCA-B':mocaScore,CDR:cdrScore,ADAS:adasScore}[kind]||(()=>({complete:false,score:null,detail:'未知量表'})))(a);}
 const active=new Map(), mounted=new WeakMap();
+function printable(kind,a){
+ const result=summary(kind,a),missing=[],checks=[],observations=[],sourceRefs=[];
+ const interview=Object.keys(a).some(k=>/^(initial|inter|family|extra|informant)/.test(k));
+ for(const stage of stages[kind]){
+  for(const f of stage.fields){
+   if(!visible(f,a))continue;
+   const label=stage.title+' · '+f.label,v=a[f.id];
+   const optional=(kind==='MoCA-B'&&f.text)||(kind==='SCD'&&!/^s\d$/.test(f.id)&&!interview);
+   if(!answered(f,a)){if(!optional)missing.push(label);continue;}
+   if(['待核对','从未','受访者不希望知情者提供信息','拒答','中断'].includes(v))checks.push(label+' · '+v);
+   if(!f.text||kind==='SCD')observations.push({label,value:v});
+   sourceRefs.push(stage.source);
+  }
+ }
+ const bars=[];
+ if(kind==='MoCA-B'&&result.parts){
+  const names=words('执行功能 词语流畅性 定向 计算 抽象 延迟回忆 视知觉 命名 注意白底 注意黑底');
+  const maxima=[1,2,6,3,3,5,3,4,1,2];
+  result.parts.forEach((value,i)=>bars.push({label:names[i],value,max:maxima[i]}));
+ }
+ if(kind==='CDR')domains.forEach((label,i)=>{
+  const value=a['cdr.'+i];
+  if(Number.isFinite(value))bars.push({label,value,max:3});
+ });
+ return {summary:result.detail,bars,observations,sourceRefs,missing,checks};
+}
 function el(tag,txt,parent){const n=document.createElement(tag);if(txt!==null&&txt!==undefined)n.textContent=txt;if(parent)parent.append(n);return n;}
 function btn(label,fn,parent){let b=el('button',label,parent);b.type='button';b.onclick=fn;b.style.minHeight='48px';return b;}
 function render(root,ctx){
@@ -157,7 +184,7 @@ function render(root,ctx){
  }else{
  const input=el(f.number?'input':'textarea',null,set);input.setAttribute('aria-label',f.label);input.value=a[f.id]??'';
  if(f.number){input.type='number';input.min='0';input.step='1';if(f.max!==undefined)input.max=f.max;}
- input.style.maxWidth='100%';btn('保存此项',()=>{const v=f.number?input.valueAsNumber:input.value.trim();if(!valid(f,v)){status.textContent=f.number?'请输入范围内的非负整数。':'请输入内容后保存。';input.focus();return;}save(f.id,v,!multi)},set);
+ input.style.maxWidth='100%';btn('保存此项',()=>{const v=f.number?input.valueAsNumber:input.value.trim();if(!valid(f,v)){status.textContent=f.number?'请输入范围内的非负整数。':f.id.endsWith('.e')?'请输入非负整数或 NA。':'请输入内容后保存。';input.focus();return;}save(f.id,v,!multi)},set);
  }
  });
  if(ctx.readOnly){
@@ -173,5 +200,5 @@ function render(root,ctx){
  el('p',threshold===undefined?'教育层别未确认；仅显示原始分，不解释节点。':'F4 p12 · '+level+'节点 '+threshold+' 分。本次原始分'+(result.score<=threshold?'小于或等于':'高于')+'该节点；供医护复核。',root);
  }
 }
-const api={render,summary,stages,clinicalVersion};global.Clinical=api;if(typeof module!=='undefined')module.exports=api;
+const api={render,summary,stages,clinicalVersion,printable,valid};global.Clinical=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

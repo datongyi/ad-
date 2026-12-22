@@ -53,6 +53,22 @@ class SharedDatasetTests(unittest.TestCase):
         self.assertIn('提示后找回',item['explanation']);self.assertIn('F1 p30',item['source'])
         self.assertNotIn('private-p',json.dumps(report))
 
+    def test_report_missing_required_and_gated_items(self):
+        with self.c:
+            self.c.execute("insert into assessments(site,id,patient,visit,kind,at) values('A','a1','p','v','SCD','2026-12-01T00:00:00Z')")
+            self.c.execute("insert into heads values('A','a1','s0','e1','\"是\"')")
+        def missing():
+            return shared.report(self.c,'a1')['reminders']['missing_items']
+        self.assertEqual(missing(),[f's{i}' for i in range(1,9)])
+        with self.c:
+            self.c.execute("insert into heads values('A','a1','inter0','e2','\"否\"')")
+            self.c.execute("insert into heads values('A','a1','informant','e3','\"无知情者\"')")
+        self.assertNotIn('inter0.e',missing())
+        self.assertNotIn('family0',missing())
+        with self.c:
+            self.c.execute("update heads set v='\"是\"' where k='inter0'")
+        self.assertIn('inter0.e',missing())
+
     def test_sandbox_seeds_three_cases_and_resets_cleanly(self):
         first=shared.seed(self.c,sync);self.assertEqual(len(first['cases']),3)
         self.assertGreaterEqual(self.c.execute('select count(*) from assessments').fetchone()[0],3)

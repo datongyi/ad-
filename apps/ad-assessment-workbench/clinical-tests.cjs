@@ -1,12 +1,24 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {summary,stages}=require('./clinical.js');
+const {summary,stages,printable,valid}=require('./clinical.js');
 const skipPdfCheck=process.env.SKIP_PDF_CHECK==='1';
 const fields=kind=>stages[kind].flatMap(s=>s.fields);
 const fill=(kind,fn)=>Object.fromEntries(fields(kind).map(f=>[f.id,fn(f)]));
 const repoRoot=path.resolve(__dirname,'../..');
 const originalPath=original=>[path.join(repoRoot,original),path.join(__dirname,'../AD量表',original)].find(fs.existsSync);
 test('四类空草稿均无分；未问不等于零',()=>{for(const kind of Object.keys(stages)){assert.equal(summary(kind,{}).score,null);assert.equal(summary(kind,{}).complete,false)}});
+test('首次咨询只接受非负整月或 NA，打印按访谈门控列缺项',()=>{
+ for(const f of fields('SCD').filter(f=>f.id.endsWith('.e'))){
+  for(const v of ['3个月','-1','0.5','na',''])assert.equal(valid(f,v),false);
+  for(const v of ['NA','0','3'])assert.equal(valid(f,v),true);
+ }
+ assert.equal(printable('SCD',{s0:'是'}).missing.length,8);
+ const a={inter0:'是',informant:'无知情者',family0:'是'};
+ assert.equal(printable('SCD',a).missing.filter(s=>s.includes('首次咨询')).length,1);
+ a.inter0='否';a['inter0.e']='3';
+ assert.equal(printable('SCD',a).observations.some(o=>o.label.includes('首次咨询')),false);
+ assert.ok(!printable('SCD',a).missing.some(s=>s.includes('变化何时开始')));
+});
 test('SCD 频率半分与脚注错字分流',()=>{
 const a=Object.fromEntries(stages.SCD.slice(0,9).map((s,i)=>['s'+i,s.fields[0].opts.includes('偶尔')?'偶尔':'否']));
 assert.equal(summary('SCD',a).score,1.5);
