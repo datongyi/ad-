@@ -82,13 +82,13 @@ class Sessions:
                 'csrf': session.csrf, 'expires': session.expires, 'demo': self.demo}
 
 
-CLINICAL = {'query', 'pull', 'conflicts', 'audit', 'reports/assessment', 'sync'}
+CLINICAL = {'query', 'pull', 'conflicts', 'audit', 'reports/assessment', 'sync', 'unified-results/export'}
 GRANTS = {
     'clinician': CLINICAL | {'withdraw', 'export'},
     'reviewer': CLINICAL | {'resolve'},
     'researcher': {'stats', 'import'},
 }
-SENSITIVE_READS = {'audit', 'reports/assessment', 'shared-dataset/export'}
+SENSITIVE_READS = {'audit', 'reports/assessment', 'shared-dataset/export', 'unified-results/export', 'access-audit'}
 
 
 def authorize(session, action, data, headers, host, post):

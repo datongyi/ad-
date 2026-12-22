@@ -1,6 +1,6 @@
 """Local teaching deployment. Run python server.py; see 服务说明.md."""
 from __future__ import annotations
-import argparse, base64, hashlib, json, math, mimetypes, os, re, secrets, shutil, sqlite3, subprocess, uuid
+import argparse, base64, csv, hashlib, io, json, math, mimetypes, os, re, secrets, shutil, sqlite3, subprocess, uuid
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -259,6 +259,37 @@ def audit(c,x):
             'rejected_count':rejected_count,
         }
     }
+def unified_export(c,x):
+    s=x.get('site')
+    if s not in (None,''):require(s in ('A','B'),'请选择 A 院或 B 院')
+    else:s=None
+    fmt=(x.get('format') or 'json').lower()
+    require(fmt in ('json','csv'),'导出格式仅支持 json 或 csv')
+    where,params=(' where hospital_id=?',(s,)) if s else ('',())
+    resp_cols=['hospital_id','response_id','patient_id','scale_code','assessment_date','revision']
+    res_cols=['hospital_id','response_id','field_code','occurrence_key','purpose','value_type','value','answer_state','option_code']
+    responses=[dict(r) for r in c.execute('select '+','.join(resp_cols)+' from scale_response'+where+' order by hospital_id,assessment_date,response_id',params)]
+    results=[dict(r) for r in c.execute('select '+','.join(res_cols)+' from scale_result'+where+' order by hospital_id,response_id,field_code,occurrence_key',params)]
+    scales={}
+    for r in responses:scales[r['scale_code']]=scales.get(r['scale_code'],0)+1
+    summary={'response_count':len(responses),'result_count':len(results),'scales':scales}
+    payload={'schema':'ad-unified-results/1.0.0','release':'v1.0.0','site':s or 'ALL','exported_at':now(),'summary':summary}
+    if fmt=='json':
+        return {**payload,'responses':responses,'results':results}
+    def to_csv(cols,rows):
+        buf=io.StringIO()
+        writer=csv.DictWriter(buf,fieldnames=cols,lineterminator='\n')
+        writer.writeheader()
+        for row in rows:writer.writerow({k:'' if row[k] is None else row[k] for k in cols})
+        return buf.getvalue()
+    return {**payload,'files':{'scale_response.csv':to_csv(resp_cols,responses),'scale_result.csv':to_csv(res_cols,results)}}
+def access_audit_list(c,x):
+    try:limit=int(x.get('limit',50))
+    except ValueError:raise ValueError('条数必须为整数')
+    require(1<=limit<=200,'条数范围应为 1–200')
+    rows=[dict(r) for r in c.execute('select seq,at,actor,role,site,action,status,target from access_audit order by seq desc limit ?',(limit,))]
+    total,d401,d403=c.execute('select count(*),sum(status=401),sum(status=403) from access_audit').fetchone()
+    return {'rows':rows,'summary':{'total':total,'denied_401':d401 or 0,'denied_403':d403 or 0}}
 class Server(ThreadingHTTPServer):
     request_queue_size=64
     daemon_threads=True
@@ -312,6 +343,10 @@ class Handler(BaseHTTPRequestHandler):
             fn=lambda c,x:shared.golden_package()
         elif route=='/api/reports/assessment' and not post:
             fn=lambda c,x:shared.report(c,x.get('assessment_id'),x.get('patient_code'),x.get('site_id'))
+        elif route=='/api/unified-results/export' and not post:
+            fn=unified_export
+        elif route=='/api/access-audit' and not post:
+            fn=access_audit_list
         elif route=='/api/sandbox/seed' and post:
             fn=lambda c,x:shared.seed(c,sync)
         else:

@@ -152,6 +152,19 @@ def run():
                 assert exported.get("schema") == "ad-shared-dataset/1.0.0"
                 assert isinstance(exported.get("records"), list) and exported["records"]
 
+                page.locator("#unified-summary").get_by_text("份公共答卷", exact=False).wait_for()
+                with page.expect_download() as unified_dl:
+                    page.locator("#unified-json").click()
+                unified_path = Path(tmp) / unified_dl.value.suggested_filename
+                unified_dl.value.save_as(unified_path)
+                unified_exported = json.loads(unified_path.read_text(encoding="utf-8"))
+                assert unified_exported.get("schema") == "ad-unified-results/1.0.0"
+                assert unified_exported["summary"]["response_count"] >= 1
+                assert unified_exported["summary"]["result_count"] >= 1
+                page.locator("#access-audit").get_by_text("最近访问审计", exact=False).wait_for()
+                page.locator("#refresh-access-audit").click()
+                page.locator("#access-audit table tbody tr").first.wait_for()
+
                 page.locator('#nav button[data-view="guide"]').click()
                 page.locator(".ux-signoff-board").get_by_text("D-CDR-01", exact=True).wait_for()
                 page.locator(".ux-signoff-board").get_by_role("button", name="CDR", exact=True).click()

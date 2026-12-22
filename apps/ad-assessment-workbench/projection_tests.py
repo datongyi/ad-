@@ -166,6 +166,26 @@ class ProjectionTests(unittest.TestCase):
                 self.push(self.event('s0', '是'), self.event(key, value, kind, 'b'))
         self.assertEqual(self.rows('events'), [])
 
+    def test_unified_export_json_csv_and_site_filter(self):
+        self.push(self.event('s0', '是', site='A', assessment='a1'))
+        self.push(self.event('s0', '否', site='B', assessment='b1'))
+        all_json = server.unified_export(self.c, {})
+        self.assertEqual(all_json['schema'], 'ad-unified-results/1.0.0')
+        self.assertEqual(all_json['site'], 'ALL')
+        self.assertEqual(all_json['summary']['response_count'], 2)
+        self.assertEqual(all_json['summary']['scales'], {'scd_q9': 2})
+        site_a = server.unified_export(self.c, {'site': 'A', 'format': 'json'})
+        self.assertEqual([r['hospital_id'] for r in site_a['responses']], ['A'])
+        self.assertEqual(site_a['summary']['response_count'], 1)
+        site_b_csv = server.unified_export(self.c, {'site': 'B', 'format': 'csv'})
+        self.assertEqual(set(site_b_csv['files']), {'scale_response.csv', 'scale_result.csv'})
+        self.assertIn('B,b1,', site_b_csv['files']['scale_response.csv'])
+        self.assertNotIn('A,a1,', site_b_csv['files']['scale_response.csv'])
+        with self.assertRaises(ValueError):
+            server.unified_export(self.c, {'site': 'C'})
+        with self.assertRaises(ValueError):
+            server.unified_export(self.c, {'format': 'xml'})
+
 
 if __name__ == '__main__':
     unittest.main()

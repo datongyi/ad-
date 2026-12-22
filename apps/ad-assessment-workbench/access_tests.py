@@ -87,11 +87,15 @@ class AccessTests(unittest.TestCase):
         researcher = LocalClient(self.server, 'researcher')
         self.assertEqual(researcher.request('/api/stats')['rows'], [])
         for path in ('query?site=A', 'pull?site=A', 'audit?site=A', 'reports/assessment?site_id=A',
-                     'conflicts?site=A', 'shared-dataset/export', 'shared-dataset/imports'):
+                     'conflicts?site=A', 'shared-dataset/export', 'shared-dataset/imports',
+                     'unified-results/export?site=A', 'access-audit'):
             self.denied(403, researcher, path)
         for path in ('sync', 'resolve', 'withdraw', 'export', 'sandbox/seed', 'shared-dataset/import'):
             self.denied(403, researcher, path, {'role': 'admin', 'site': 'A'})
         self.denied(403, doctor, 'query?site=B')
+        self.denied(403, doctor, 'unified-results/export?site=B')
+        self.denied(403, doctor, 'access-audit')
+        self.denied(403, reviewer, 'access-audit')
         self.denied(403, doctor, 'reports/assessment?site_id=B&assessment_id=a')
         self.denied(403, doctor, 'sync', {'site': 'A', 'events': [event(site='B')]})
         self.denied(403, doctor, 'resolve', {'site': 'A', 'reviewer': 'admin'})
@@ -121,6 +125,18 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(report['events'][-2]['value']['by'], 'reviewer-A')
         self.assertTrue(report['summary']['all_signatures_verified'])
         self.assertEqual(doctor.request('/api/export', {'site': 'A', 'authorized': True})['format'], 'ad-exchange/1')
+        unified_json = doctor.request('/api/unified-results/export?site=A&format=json')
+        self.assertEqual(unified_json['schema'], 'ad-unified-results/1.0.0')
+        self.assertEqual(unified_json['summary']['response_count'], 1)
+        self.assertGreaterEqual(unified_json['summary']['result_count'], 1)
+        self.assertNotIn('test-patient-100', json.dumps(unified_json, ensure_ascii=False))
+        unified_csv = reviewer.request('/api/unified-results/export?site=A&format=csv')
+        self.assertIn('hospital_id,response_id,patient_id,scale_code,assessment_date,revision', unified_csv['files']['scale_response.csv'])
+        self.assertIn('executive_score', unified_csv['files']['scale_result.csv'])
+        admin = LocalClient(self.server, 'admin')
+        audit_log = admin.request('/api/access-audit?limit=30')
+        self.assertGreaterEqual(audit_log['summary']['total'], 5)
+        self.assertTrue(any(row['action'] == 'unified-results/export' and row['actor'] == 'clinician-A' for row in audit_log['rows']))
         with closing(db(self.server.path)) as c:
             self.assertEqual(c.execute("SELECT value FROM scale_result WHERE field_code='executive_score'").fetchone()[0], '0')
             self.assertEqual(c.execute("SELECT actor FROM access_audit WHERE action='export'").fetchone()[0], 'clinician-A')
