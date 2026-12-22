@@ -106,6 +106,78 @@ def matches_submission(c, e):
     return True
 
 
+def validate_submission_snapshot(c, e):
+    """Check signed or scored submissions against the exact answer heads they name."""
+    data = e['submission']
+    kind = e['kind']
+    answers = {}
+    for key, version in data['versions'].items():
+        row = c.execute('SELECT v FROM heads WHERE site=? AND assessment=? AND k=? AND id=?',
+                        (e['site'], e['assessment'], key, version)).fetchone()
+        if row is None:
+            row = c.execute("""SELECT h.v FROM events alias JOIN heads h
+                               ON h.site=alias.site AND h.assessment=alias.assessment AND h.k=alias.k
+                               WHERE alias.site=? AND alias.assessment=? AND alias.k=? AND alias.id=?
+                                 AND alias.state='same' AND h.id=alias.canonical""",
+                            (e['site'], e['assessment'], key, version)).fetchone()
+        if row is not None:
+            answers[key] = json.loads(row['v'])
+
+    def complete(keys):
+        return all(key in answers and answers[key] not in (None, '')
+                   and not isinstance(answers[key], (dict, list)) for key in keys)
+
+    if kind == 'SCD':
+        required = [f's{i}' for i in range(9)]
+        if data['score'] is None and e['value'] == 'completed':
+            return
+        require(complete(required), 'SCD 自评九题未答齐，不能签核或提交分值')
+        if '从未' in [answers[k] for k in required]:
+            require(e['value'] == 'completed' and data['score'] is None,
+                    'SCD 含“从未”，总分暂缓核对，只能无分提交复核')
+            return
+        expected = sum({'是': 1, '否': 0, '经常': 1, '偶尔': .5}[answers[k]] for k in required)
+    elif kind == 'MoCA-B':
+        required = ['exec', 'fluency', 'pay', 'att.white', 'att.black']
+        required += [f'{prefix}.{i}' for prefix, n in (
+            ('imm0', 5), ('imm1', 5), ('ori', 6), ('abstract', 3), ('delay', 5),
+            ('visual', 10), ('name', 4)) for i in range(n)]
+        if data['score'] is None and e['value'] == 'completed':
+            return
+        require(complete(required), 'MoCA-B 必答项未答齐，不能签核或提交分值')
+        if any(answers[f'ori.{i}'] == '待核对' for i in range(6)):
+            require(e['value'] == 'completed' and data['score'] is None,
+                    'MoCA-B 含“待核对”，总分暂缓核对，只能无分提交复核')
+            return
+        expected = (int(answers['exec'] == '完全按顺序')
+                    + (2 if answers['fluency'] >= 13 else 1 if answers['fluency'] >= 8 else 0)
+                    + sum(answers[f'ori.{i}'] == '正确' for i in range(6))
+                    + answers['pay']
+                    + sum(answers[f'abstract.{i}'] == '命中' for i in range(3))
+                    + sum(answers[f'delay.{i}'] == '自由找回' for i in range(5)))
+        visual = sum(answers[f'visual.{i}'] == '命中' for i in range(10))
+        expected += (3 if visual >= 9 else 2 if visual >= 6 else 1 if visual >= 4 else 0)
+        expected += sum(answers[f'name.{i}'] == '命中' for i in range(4))
+        expected += int(answers['att.white'] <= 1)
+        expected += 2 if answers['att.black'] <= 2 else 1 if answers['att.black'] == 3 else 0
+    elif kind == 'CDR':
+        required = ['cdr.family', 'cdr.self'] + [f'cdr.basis{i}' for i in range(6)] + [f'cdr.{i}' for i in range(6)]
+        if data['score'] is None and e['value'] == 'completed':
+            return
+        require(complete(required), 'CDR 访谈依据或六域未齐，不能签核或提交分值')
+        expected = sum(answers[f'cdr.{i}'] for i in range(6))
+    else:
+        required = [f'q{q}.{r}.{i}' for q, n in ((1, 10), (7, 24)) for r in range(3) for i in range(n)]
+        required += [f'remind.{r}' for r in range(3)]
+        if data['score'] is None and e['value'] == 'completed':
+            return
+        require(complete(required), 'ADAS Q1/Q7 三轮和提醒次数未齐，不能签核或提交分值')
+        require(data['score'] is None, 'ADAS 不接收整表总分')
+        return
+    require(type(data['score']) in (int, float) and data['score'] == expected,
+            f'{kind} 提交分值与完整原答重算结果不符（应为 {expected}）')
+
+
 def submission_parts(c, e):
     # One queue item and receipt. Only an accepted submission generates score/review heads.
     data = e['submission']
@@ -180,6 +252,10 @@ def sync(c,x,*,first_seq=None):
                         or c.execute('select 1 from conflicts where site=? and assessment=? and closed is null',(s,a)).fetchone()):
                     state='conflict'
                 else:
+                    try:
+                        validate_submission_snapshot(c, e)
+                    except (ValueError, TypeError) as err:
+                        raise InvalidEvent(e, str(err)) from err
                     submission_parts(c,e)
             persist(c,e,state,hid if state=='same' else e['id'],first_seq)
             first_seq=None
@@ -215,6 +291,7 @@ def resolve(c,x):
     if not preserve and e['key']=='__status' and e['value'] in ('signed','completed'):
         require(not c.execute('select 1 from conflicts where site=? and assessment=? and closed is null and id<>?',(s,e['assessment'],row['id'])).fetchone(),'请先处理该评估的其他分歧')
         require(matches_submission(c,e),'作答版本已改变，请保留院内版本并重新复核')
+        validate_submission_snapshot(c, e)
         submission_parts(c,e)
     if not preserve and e['key']=='@assessment':
         if string(x.get('patientCode')):

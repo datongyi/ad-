@@ -6,6 +6,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import sys
 from datetime import date
 from pathlib import Path
@@ -151,7 +152,7 @@ def generate():
     dump_json(ROOT/"datasets/golden/visits.json",{"schema_version":SCHEMA_VERSION,"visits":visits})
     with (ROOT/"datasets/golden/assessments.ndjson").open("w",encoding="utf-8",newline="\n") as f:
         for row in assessments: f.write(json.dumps(row,ensure_ascii=False,separators=(",",":"))+"\n")
-    dump_json(ROOT/"datasets/golden/expected/clinical_expected.json",{"schema_version":SCHEMA_VERSION,"cases":[{"case_id":a["scenario"]["id"],"coverage":a["scenario"]["coverage"],"completion_status":a["completion_status"],"answer_count":len(a["answers"]),"counted_scores":[{"item_id":x["item_id"],"numerator":x["score"]["numerator"],"denominator":x["score"]["denominator"]} for x in a["answers"] if x["score"] and x["score"]["counted"] is True]} for a in assessments]})
+    dump_json(ROOT/"datasets/golden/expected/clinical_expected.json",{"schema_version":SCHEMA_VERSION,"cases":[{"case_id":a["scenario"]["id"],"coverage":a["scenario"]["coverage"],"completion_status":a["completion_status"],"answer_count":len(a["answers"]),"counted_scores":[{"item_id":x["item_id"],"value":x["value"],"numerator":x["score"]["numerator"],"denominator":x["score"]["denominator"]} for x in a["answers"] if x["score"] and x["score"]["counted"] is True]} for a in assessments]})
     all_answers=[{"assessment_id":a["assessment_id"],**x} for a in assessments for x in a["answers"]]
     all_sources=[{"assessment_id":a["assessment_id"],**s} for a in assessments for s in a["source_refs"]]
     write_csv(ROOT/"datasets/golden/csv/patients.csv",patients,["patient_id","synthetic","site_ids","local_identifier","demographics","cross_site_alias"])
@@ -170,6 +171,69 @@ def generate():
 
 
 def fail(errors, message): errors.append(message)
+
+
+def check_counted_scores(assessments, expected_cases, issues):
+    by_case = {}
+    for assessment in assessments:
+        case_id = assessment.get("scenario", {}).get("id")
+        if case_id in by_case:
+            fail(issues, f"{case_id}: duplicate assessment case id")
+        by_case[case_id] = assessment
+    if not isinstance(expected_cases, list):
+        fail(issues, "expected counted score cases must be an array")
+        expected_cases = []
+    expected_by_case = {}
+    for case in expected_cases:
+        if not isinstance(case, dict) or not isinstance(case.get("case_id"), str):
+            fail(issues, "invalid expected counted score case")
+            continue
+        if case["case_id"] in expected_by_case:
+            fail(issues, f"{case['case_id']}: duplicate expected score case id")
+        expected_by_case[case["case_id"]] = case
+    for case_id in sorted(set(by_case) | set(expected_by_case)):
+        assessment = by_case.get(case_id)
+        expected = expected_by_case.get(case_id)
+        if assessment is None or expected is None:
+            fail(issues, f"{case_id}: expected score case / assessment is missing")
+            continue
+        actual = {}
+        for answer in assessment.get("answers", []):
+            score = answer.get("score")
+            if not isinstance(score, dict) or score.get("counted") is not True:
+                continue
+            item_id = answer.get("item_id")
+            values = (answer.get("value"), score.get("numerator"), score.get("denominator"))
+            fraction = values[1:]
+            if any(value is not None and (type(value) not in (int, float) or not math.isfinite(value)) for value in fraction):
+                fail(issues, f"{case_id}/{item_id}: counted answer fraction must be finite numbers or null")
+            if any(value is None for value in fraction) and any(value is not None for value in fraction):
+                fail(issues, f"{case_id}/{item_id}: counted answer fraction must contain both numerator and denominator")
+            if type(score.get("denominator")) in (int, float) and score["denominator"] <= 0:
+                fail(issues, f"{case_id}/{item_id}: counted answer denominator must be positive")
+            if item_id in actual:
+                fail(issues, f"{case_id}: duplicate counted score item {item_id}")
+            actual[item_id] = values
+        declared = {}
+        for score in expected.get("counted_scores", []):
+            if not isinstance(score, dict) or not isinstance(score.get("item_id"), str):
+                fail(issues, f"{case_id}: invalid expected counted score item")
+                continue
+            item_id = score["item_id"]
+            values = (score.get("value"), score.get("numerator"), score.get("denominator"))
+            fraction = values[1:]
+            if any(value is not None and (type(value) not in (int, float) or not math.isfinite(value)) for value in fraction):
+                fail(issues, f"{case_id}/{item_id}: expected counted fraction must be finite numbers or null")
+            if any(value is None for value in fraction) and any(value is not None for value in fraction):
+                fail(issues, f"{case_id}/{item_id}: expected counted fraction must contain both numerator and denominator")
+            if type(score.get("denominator")) in (int, float) and score["denominator"] <= 0:
+                fail(issues, f"{case_id}/{item_id}: expected counted denominator must be positive")
+            if item_id in declared:
+                fail(issues, f"{case_id}: duplicate expected counted score item {item_id}")
+            declared[item_id] = values
+        if actual != declared:
+            fail(issues, f"{case_id}: counted scores differ from assessment answers "
+                 f"(actual={actual!r}, expected={declared!r})")
 
 
 def validate():
@@ -280,10 +344,24 @@ def validate():
         if not any(expected_text in issue for issue in check_contract(candidate)):
             fail(errors,f"validator mutation test failed: {label}")
     expected=load(ROOT/"datasets/golden/expected/clinical_expected.json") or {}
+    check_counted_scores(assessments, expected.get("cases", []), errors)
     coverage={x.get("case_id"):set(x.get("coverage",[])) for x in expected.get("cases",[])}
     must={"G01":"cognitive_baseline","G02":"conditional_follow_up","G03":"mci_boundary","G04":"cdr_six_domains","G05":"unable_separate_from_wrong","G06":"education_le6","G07":"prompted_recall_not_counted","G08":"global_needs_review","G09":"resume","G10":"authorized_project_alias"}
     for gid,tag in must.items():
         if tag not in coverage.get(gid,set()): fail(errors,f"expected coverage missing {gid}/{tag}")
+    score_mutations = [
+        ("numerator", lambda d: d["cases"][0]["counted_scores"][0].update(numerator=0)),
+        ("denominator", lambda d: d["cases"][0]["counted_scores"][0].update(denominator=1)),
+        ("item_id", lambda d: d["cases"][0]["counted_scores"][0].update(item_id="moca.unknown")),
+        ("value", lambda d: d["cases"][0]["counted_scores"][0].update(value=0)),
+    ]
+    for label, mutate in score_mutations:
+        candidate = json.loads(json.dumps(expected))
+        mutate(candidate)
+        mutation_errors = []
+        check_counted_scores(assessments, candidate.get("cases", []), mutation_errors)
+        if not mutation_errors:
+            fail(errors, f"validator mutation test failed: counted score {label}")
     g07=next((x for a in assessments if a["scenario"]["id"]=="G07" for x in a["answers"] if x["item_id"]=="moca.delayed.word_1"),{})
     if not g07.get("score") or g07["score"].get("counted") is not False: fail(errors,"G07 prompted recall must have score.counted=false")
     g08=next((a for a in assessments if a["scenario"]["id"]=="G08"),{})

@@ -125,6 +125,18 @@ def run(base):
         assert a.evaluate("""async id=>JSON.parse(await (await Store.backup('A',false)).text())
           .events.some(e=>e.id===id&&e.invalid&&e.value==='3个月')""",bad)
         d.evaluate("Store.sync('A')")
+        a.evaluate("""async()=>{
+          const answers={exec:'完全按顺序',fluency:7,pay:1,'att.white':1,'att.black':2};
+          for(const prefix of ['imm0','imm1','abstract','visual','name']){
+            const count={imm0:5,imm1:5,abstract:3,visual:10,name:4}[prefix];
+            for(let i=0;i<count;i++)answers[prefix+'.'+i]='命中';
+          }
+          for(let i=0;i<6;i++)answers['ori.'+i]='正确';
+          for(let i=0;i<5;i++)answers['delay.'+i]='分类提示后找回';
+          for(const [key,value] of Object.entries(answers))await Store.save('A','a1',key,value);
+        }""")
+        assert not a.evaluate("Store.sync('A')")['conflicts']
+        d.evaluate("Store.sync('A')")
         answers=d.evaluate("async()=> (await Store.load('A')).answers")
         assert answers['left']['inter0.e']=='3' and answers['a1']['fluency']==7
         a.evaluate("Store.save('A','left','inter0.e','-1')")

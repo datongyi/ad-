@@ -166,6 +166,35 @@ class SharedDatasetTests(unittest.TestCase):
         self.assertEqual(by_code['assessment_id'],'same-id')
         self.assertEqual(by_code['scale'],'SCD')
 
+    def test_shared_patient_codes_include_site_namespace(self):
+        with self.c:
+            for site, assessment in (('A','same-a'),('B','same-b')):
+                self.c.execute("insert into assessments(site,id,patient,visit,kind,at,status) values(?,?, 'same-patient','v1','SCD','2026-11-01T10:00:00Z','draft')",(site,assessment))
+        exported=shared.export_data(self.c,'json')['records']
+        codes={r['site_id']:r['patient_code'] for r in exported}
+        self.assertNotEqual(codes['A'],codes['B'])
+        for site, assessment in (('A','same-a'),('B','same-b')):
+            report=shared.report(self.c,patient_code=codes[site],site_id=site)
+            self.assertEqual(report['assessment_id'],assessment)
+
+    def test_unified_immediate_recall_survives_while_real_pii_is_reported(self):
+        package={'responses':[{'hospital_id':'A','response_id':'r1','patient_id':'P1',
+                               'scale_code':'mocab','assessment_date':'2026-12-01'}],
+                 'results':[{'hospital_id':'A','response_id':'r1','field_code':field,
+                             'occurrence_key':'default','answer_state':'answered','value':value}
+                            for field,value in (
+                                ('immediate[immediate_1].words',['桃花','萝卜']),
+                                ('immediate[immediate_2].words',['桃花']),
+                                ('patient_photo','private.jpg'),('voice_recording','private.wav'),
+                                ('patient_id_number','private-id'),('surname','张三'),
+                                ('用户姓名','张三'),('phone','13800138000'))]}
+        parsed=shared.parse(package,'json')
+        details=parsed['records'][0]['details']
+        self.assertEqual(details['immediate[immediate_1].words'],['桃花','萝卜'])
+        self.assertEqual(details['immediate[immediate_2].words'],['桃花'])
+        self.assertEqual(set(parsed['pii_stripped_fields']),
+                         {'patient_photo','voice_recording','patient_id_number','surname','用户姓名','phone'})
+
     def test_pii_stripping_transparency_and_summary_metrics(self):
         raw='patient_code,visit_date,scale,score,status,姓名,phone,site_id\nP-10,2026-12-01,MoCA-B,24,completed,王五,13800138000,A\nP-11,2026-12-02,CDR,2,draft,李四,13900139000,B\n'
         preview=shared.import_data(self.c,raw,'csv',True,'group-alpha')
@@ -189,6 +218,18 @@ class SharedDatasetTests(unittest.TestCase):
         parsed=shared.parse(golden,'json')
         self.assertEqual(parsed['valid_count'],10)
         self.assertEqual(parsed['rejected_rows'],[])
+        from scripts.validate_datasets import build_fixtures, SCHEMA_VERSION
+        patients,visits,assessments=build_fixtures()
+        normative=shared.parse({'schema_version':SCHEMA_VERSION,'dataset_id':'comparison',
+                                'patients':patients,'visits':visits,'assessments':assessments},'json')
+        fields=('patient_code','patient_id','site_id','visit_id','visit_date','scale',
+                'assessment_id','version','status','score')
+        by_id={r['assessment_id']:r for r in normative['records']}
+        self.assertEqual(set(by_id),{r['assessment_id'] for r in parsed['records']})
+        for record in parsed['records']:
+            with self.subTest(assessment=record['assessment_id']):
+                self.assertEqual({k:record.get(k) for k in fields},
+                                 {k:by_id[record['assessment_id']].get(k) for k in fields})
         with Server(('127.0.0.1',0),self.path) as srv:
             thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()
             try:
@@ -340,6 +381,21 @@ class SharedDatasetTests(unittest.TestCase):
         self.assertEqual(parsed['valid_count'],1)
         self.assertEqual(parsed['records'][0]['site_id'],'H2')
         self.assertEqual(len(parsed['rejected_rows']),2)
+
+    def test_multi_entity_visits_use_site_patient_and_visit_composite_key(self):
+        base={'schemaVersion':1,
+              'patients':[{'patientId':'P1','hospitalId':'A'},{'patientId':'P1','hospitalId':'B'}],
+              'visits':[{'visitId':'V1','patientId':'P1','hospitalId':'A','date':'2026-12-01'},
+                        {'visitId':'V1','patientId':'P1','hospitalId':'B','date':'2026-12-02'}],
+              'assessments':[{'assessmentId':'a','patientId':'P1','hospitalId':'A','visitId':'V1','scale':'SCD'},
+                             {'assessmentId':'b','patientId':'P1','hospitalId':'B','visitId':'V1','scale':'SCD'},
+                             {'assessmentId':'ambiguous','patientId':'P1','visitId':'V1','scale':'SCD'},
+                             {'assessmentId':'wrong','patientId':'P2','hospitalId':'A','visitId':'V1','scale':'SCD'}]}
+        for visits in (base['visits'], list(reversed(base['visits']))):
+            parsed=shared.parse({**base,'visits':visits},'json')
+            self.assertEqual({r['assessment_id']:r['visit_date'] for r in parsed['records']},
+                             {'a':'2026-12-01','b':'2026-12-02'})
+            self.assertEqual(len(parsed['rejected_rows']),2)
 
     def test_normative_schema_package_links_visits_and_preserves_g07_details(self):
         from scripts.validate_datasets import build_fixtures, SCHEMA_VERSION

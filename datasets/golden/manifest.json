@@ -10,7 +10,7 @@
     "datasets/golden/csv/patients.csv": "bfefaff99f666560e165e030ec4b22cf3f2af199095660e984952decf0ff0d6d",
     "datasets/golden/csv/sources.csv": "5e2a87b0bdf3dbac7685fca25d285c00612c66921a617e7ec1f619719ea47faa",
     "datasets/golden/csv/visits.csv": "de891d944a4902e4bfb35210611a1d371cd513f48857c8a29f82510fd64c6323",
-    "datasets/golden/expected/clinical_expected.json": "610b240e0e9057ed934396cd2cac0b77c8dbe22e77bbbde51fd91a86d2475021",
+    "datasets/golden/expected/clinical_expected.json": "4eb2d23e63d1b8aae942ea8d4d62f98d2bdeeba669fe17d8c36189a218f94bbc",
     "datasets/golden/patients.json": "68c58ad461b96dce6ae34abf0d5959afc5e9e267b438c63e66e413cf4f994404",
     "datasets/golden/README.md": "b53a6238376338aa6b1ff553a70ce8d5ff2d008ea55bcbc3a9552e7b67e91d34",
     "datasets/golden/visits.json": "3ff96efc3344bd98e7a9a012b58d969bc4a98c0965477469ebf611f221566267",

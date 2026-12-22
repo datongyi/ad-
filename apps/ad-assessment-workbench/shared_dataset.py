@@ -45,7 +45,13 @@ def _now():
 
 def _is_pii_key(key):
     low = str(key).strip().lower()
-    return low in PII or any(t in low for t in ('media','photo','audio','video','recording','姓名','身份证','电话'))
+    words = re.sub(r'(?<=[a-z0-9])(?=[A-Z])', '_', str(key)).lower().split('_')
+    sensitive_words = {'media','photo','audio','video','recording','name','names','surname',
+                       'phone','telephone','mobile','email','address','birthdate',
+                       'birthday','idnumber','idcard'}
+    return (low in PII or bool(sensitive_words.intersection(words))
+            or 'id' in words and bool({'number','card','document'}.intersection(words))
+            or any(token in low for token in ('姓名','身份证','电话')))
 
 def _clean(value, stripped=None):
     """Drop PII and media recursively, including unknown nested fields."""
@@ -358,22 +364,46 @@ def parse(content, fmt=None, source_group=None):
                             'code': str(p.get('localPatientNo') or p.get('localNo') or p.get('patient_code') or p.get('code') or pid).strip(),
                             'site': site, 'patient_id': pid,
                         })
-                visit_info = {str(v.get('visitId') or v.get('visit_id') or v.get('id') or '').strip(): v for v in (obj.get('visits') or []) if isinstance(v, dict)}
+                visit_info = {}
+                for v in obj.get('visits') or []:
+                    if not isinstance(v, dict): continue
+                    vid = str(v.get('visitId') or v.get('visit_id') or v.get('id') or '').strip()
+                    if vid: visit_info.setdefault(vid, []).append(v)
                 rows = []
                 for a in raw_assessments:
                     if not isinstance(a, dict): rows.append(a); continue
                     pid = str(a.get('patientId') or a.get('patient_id') or a.get('patient') or '').strip()
                     asite = str(a.get('hospitalId') or a.get('hospital_id') or a.get('site_id') or a.get('site') or '').strip()
-                    visit = visit_info.get(str(a.get('visitId') or a.get('visit_id') or '').strip(), {})
-                    asite = asite or str(visit.get('hospitalId') or visit.get('hospital_id') or visit.get('site_id') or visit.get('site') or '').strip()
+                    vid = str(a.get('visitId') or a.get('visit_id') or '').strip()
+                    visit_candidates = visit_info.get(vid, []) if vid else []
+                    if vid:
+                        owners = [v for v in visit_candidates
+                                  if str(v.get('patientId') or v.get('patient_id') or v.get('patient') or '').strip() == pid]
+                        if not owners:
+                            rejected.append({'row': len(rows)+1, 'assessment_id': a.get('assessmentId') or a.get('assessment_id'), 'reason': '访视不存在或不属于该患者，已拒收'})
+                            continue
+                        if asite:
+                            owners = [v for v in owners if not str(v.get('hospitalId') or v.get('hospital_id') or v.get('site_id') or v.get('site') or '').strip()
+                                      or str(v.get('hospitalId') or v.get('hospital_id') or v.get('site_id') or v.get('site') or '').strip() == asite]
+                        else:
+                            visit_sites = {str(v.get('hospitalId') or v.get('hospital_id') or v.get('site_id') or v.get('site') or '').strip()
+                                           for v in owners}
+                            visit_sites.discard('')
+                            if len(visit_sites) > 1:
+                                rejected.append({'row': len(rows)+1, 'assessment_id': a.get('assessmentId') or a.get('assessment_id'), 'reason': '未声明院区且访视归属不唯一，已拒收'})
+                                continue
+                            if visit_sites: asite = next(iter(visit_sites))
+                        if len(owners) != 1:
+                            rejected.append({'row': len(rows)+1, 'assessment_id': a.get('assessmentId') or a.get('assessment_id'), 'reason': '访视复合关联不唯一或院区不符，已拒收'})
+                            continue
+                        visit = owners[0]
+                    else:
+                        visit = {}
                     candidates = (pat_info.get((asite, pid), []) if asite else [p for (site, p_id), vals in pat_info.items() if p_id == pid for p in vals])
                     if len(candidates) != 1:
                         rejected.append({'row': len(rows)+1, 'assessment_id': a.get('assessmentId') or a.get('assessment_id'), 'reason': '患者院区/编号关联不唯一或不存在，已拒收'})
                         continue
                     pmeta = candidates[0]
-                    if visit and visit.get('patientId', visit.get('patient_id', pid)) != pid:
-                        rejected.append({'row': len(rows)+1, 'assessment_id': a.get('assessmentId') or a.get('assessment_id'), 'reason': '访视不属于该患者，已拒收'})
-                        continue
                     raw_date = str(visit.get('date') or visit.get('visitDate') or a.get('assessmentDate') or a.get('visit_date') or a.get('date') or a.get('createdAt') or a.get('updatedAt') or '').strip()
                     merged = dict(a)
                     merged['patient_id'] = pid
@@ -435,7 +465,7 @@ def import_data(c, content, fmt=None, dry_run=False, source_group=None):
 def _clinical_records(c, site_id=None):
     out=[]
     for a in c.execute('select * from assessments'+(' where site=?' if site_id else '')+' order by at,id',((site_id,) if site_id else ())):
-        patient=a['patient'];code='院内-'+hashlib.sha256(patient.encode()).hexdigest()[:10]
+        patient=a['patient'];code='院内-'+fingerprint([a['site'],patient])[:10]
         heads={r['k']:json.loads(r['v']) for r in c.execute('select k,v from heads where site=? and assessment=?',(a['site'],a['id']))}
         meta=heads.get('@assessment',{})
         assessment_meta=meta.get('assessment',{}) if isinstance(meta,dict) else {}
@@ -520,7 +550,7 @@ def report(c, assessment_id=None, patient_code=None, site_id=None):
     elif patient_code:
         # Resolve only anonymized codes issued by export; local ids never leave this report.
         rows=c.execute('select * from assessments'+(' where site=?' if site_id else '')+' order by at desc,id desc',((site_id,) if site_id else ()))
-        a=next((r for r in rows if '院内-'+hashlib.sha256(r['patient'].encode()).hexdigest()[:10]==patient_code),None)
+        a=next((r for r in rows if '院内-'+fingerprint([r['site'],r['patient']])[:10]==patient_code),None)
     else: raise ValueError('需要 assessment_id 或 patient_code')
     if not a: raise ValueError('评估不存在')
     answers={r['k']:json.loads(r['v']) for r in c.execute('select k,v from heads where site=? and assessment=?',(a['site'],a['id']))}
@@ -539,7 +569,7 @@ def report(c, assessment_id=None, patient_code=None, site_id=None):
     refused=[x['key'] for x in details if str(x['value']).strip().lower() in ('refused','拒答','受访者不希望知情者提供信息')]
     interrupted=[x['key'] for x in details if str(x['value']).strip().lower() in ('interrupted','中断')]
     status=answers.get('__status','draft');score=a['score']
-    return {'assessment_id':a['id'],'deidentified_profile':{'patient_code':'院内-'+hashlib.sha256(a['patient'].encode()).hexdigest()[:10],'site_id':a['site']},'scale':a['kind'],'scale_version':assessment_meta.get('version') or clean_answers.get('version'),'administered_at':created,'visit_id':a['visit'],'visit_date':visit_date,'status':status,'total_score':score,'subscale_details':details,'reminders':{'missing_items':incomplete,'refused_items':refused,'interrupted_items':interrupted},'clinical_signoff':{'required':True,'signed':status=='signed','boundary':'课程系统摘要仅整理已记录数据；由有资质临床人员核对原卷、计分规则及冲突后签核。'},'disclaimer':'不构成诊断或治疗建议；纸本来源页码仅供核验，需结合当前适用版本。'}
+    return {'assessment_id':a['id'],'deidentified_profile':{'patient_code':'院内-'+fingerprint([a['site'],a['patient']])[:10],'site_id':a['site']},'scale':a['kind'],'scale_version':assessment_meta.get('version') or clean_answers.get('version'),'administered_at':created,'visit_id':a['visit'],'visit_date':visit_date,'status':status,'total_score':score,'subscale_details':details,'reminders':{'missing_items':incomplete,'refused_items':refused,'interrupted_items':interrupted},'clinical_signoff':{'required':True,'signed':status=='signed','boundary':'课程系统摘要仅整理已记录数据；由有资质临床人员核对原卷、计分规则及冲突后签核。'},'disclaimer':'不构成诊断或治疗建议；纸本来源页码仅供核验，需结合当前适用版本。'}
 
 def _source(kind,key):
     if kind=='MoCA-B': return 'F1 p30；操作依据 F4 p10–12'
@@ -625,7 +655,7 @@ def golden_package():
     records = []
     status_map = {
         'complete': 'completed',
-        'complete_with_exceptions': 'interrupted',
+        'complete_with_exceptions': 'unknown',
         'needs_review': 'unknown',
     }
     for line in assessments_path.read_text(encoding='utf-8').splitlines():
@@ -645,7 +675,9 @@ def golden_package():
         pat_sites = pat.get('site_ids') if isinstance(pat.get('site_ids'), list) else []
         records.append({
             'patient_code': pat.get('local_identifier') or pat.get('local_code') or item.get('patient_id'),
+            'patient_id': item.get('patient_id'),
             'site_id': vis.get('site_id') or pat.get('site_id') or (pat_sites[0] if pat_sites else 'SITE-A'),
+            'visit_id': item.get('visit_id'),
             'visit_date': vis.get('date') or vis.get('visit_date') or '2026-12-01',
             'scale': item.get('instrument'),
             'assessment_id': item.get('assessment_id'),

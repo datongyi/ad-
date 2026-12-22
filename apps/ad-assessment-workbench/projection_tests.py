@@ -10,6 +10,7 @@ from pathlib import Path
 import server
 from result_checks import verify_database, CHECKS
 from result_dictionary import SCALES, result
+from test_answers import scd_answers, moca_answers, cdr_answers, adas_answers
 
 
 class ProjectionTests(unittest.TestCase):
@@ -50,10 +51,10 @@ class ProjectionTests(unittest.TestCase):
         cases = {
             'SCD': {**{f's{i}': '偶尔' if i in (3, 4, 6) else '否' for i in range(9)},
                     'initial0': '是', 'inter0': '是', 'inter0.e': 'NA', '__score': 1.5},
-            'MoCA-B': {'exec': '未完全按顺序', 'abstract.0': '命中', 'abstract.1': '未命中',
-                       'abstract.2': '命中', 'pay': 1, '__score': 20},
-            'CDR': {**{f'cdr.{i}': i / 2 if i < 3 else 0 for i in range(6)}, '__score': 1.5},
-            'ADAS': {'q1.0.0': '能回忆', 'q7.0.0': '回答正确', 'q7.0.1': '回答正确', '__score': None},
+            'MoCA-B': {**moca_answers(), 'exec': '未完全按顺序', 'abstract.1': '未命中',
+                       'pay': 1, '__score': 20},
+            'CDR': {**cdr_answers(), '__score': 1.5},
+            'ADAS': {**adas_answers(), '__score': None},
         }
         for kind, values in cases.items():
             def event(key, value):
@@ -62,9 +63,10 @@ class ProjectionTests(unittest.TestCase):
                 'id': kind, 'kind': kind, 'patient': 'synthetic', 'visit': 'v', 'researchConsent': True}}
             self.push(event('@assessment', profile))
             self.assertFalse(self.answers(kind))
+            score = values.pop('__score')
             self.push(*(event(k, v) for k, v in values.items()))
-            self.push(self.submit(kind, kind, values['__score'], 'completed'))
-            self.push(self.submit(kind, kind, values['__score']))
+            self.push(self.submit(kind, kind, score, 'completed'))
+            self.push(self.submit(kind, kind, score))
             self.assertTrue(server.audit(self.c, dict(site='A', assessment=kind))['summary']['all_signatures_verified'])
         with self.c:
             package = server.export(self.c, dict(site='A', authorized=True), self.path.parent / 'keys')
@@ -83,16 +85,17 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(verify_database(self.path), dict.fromkeys(CHECKS, 0))
 
     def test_replay_correction_conflict_and_cli_repair(self):
-        first = self.event('s0', '否')
-        self.push(first, self.submit('SCD', 'a', 0, s0=first['id']))
+        events = [self.event(k, v) for k, v in scd_answers().items()]
+        first = events[0]
+        self.push(*events, self.submit('SCD', 'a', 9, **{e['key']:e['id'] for e in events}))
         self.push(first)
-        fork = self.push(self.event('s0', '是', base=first['id']))
+        fork = self.push(self.event('s0', '否', base=first['id']))
         self.assertEqual(self.rows()[0][-1], 1)
-        self.assertEqual(self.answers('a'), {'q1': '2', 'total': 0})
+        self.assertEqual(self.answers('a'), {**{f'q{i}': '1' for i in range(1, 10)}, 'total': 9})
         with self.c:
             server.resolve(self.c, dict(site='A', id=fork['conflicts'][0]['id'], choice='candidate',
                                         reviewer='course', reason='check', expectedHead=first['id']))
-        self.assertEqual(self.answers('a'), {'q1': '1'})
+        self.assertEqual(self.answers('a'), {**{f'q{i}': '1' for i in range(2, 10)}, 'q1': '2'})
         self.assertIsNone(server.query(self.c, {'site': 'A'})['rows'][0]['score'])
         self.assertIsNone(server.shared.report(self.c, 'a', site_id='A')['total_score'])
         self.assertEqual(self.rows()[0][-1], 2)
@@ -112,17 +115,18 @@ class ProjectionTests(unittest.TestCase):
             self.assertEqual(self.rows('scale_result'), rows)
         with self.c:
             self.c.execute("UPDATE scale_result SET value='\"invalid\"'")
-        with self.assertRaisesRegex(ValueError, "'invalid_option': 3"):
+        with self.assertRaisesRegex(ValueError, "'invalid_option': 11"):
             verify_database(self.path)
 
     def test_failed_projection_rolls_back_event_heads_signature_and_public_rows(self):
-        self.push(self.event('s0', '是'))
+        self.push(*(self.event(k, v) for k, v in scd_answers().items()))
         self.c.execute("""CREATE TRIGGER inject_failure BEFORE INSERT ON scale_result
                           BEGIN SELECT RAISE(ABORT, 'write failed'); END""")
         tables = ('events', 'heads', 'assessments', 'signatures', 'scale_response', 'scale_result', 'result_projection')
         before = [self.rows(t) for t in tables]
         with self.assertRaisesRegex(sqlite3.IntegrityError, 'write failed'):
-            self.push(self.event('s0', '否', base='e1'), self.submit('SCD', 'a', 0, s0='e2'))
+            edit = self.event('s0', '否', base='e1')
+            self.push(edit, self.submit('SCD', 'a', 8, s0=edit['id']))
         self.assertEqual([self.rows(t) for t in tables], before)
 
     def test_core_withdrawal_and_conditional_fields(self):

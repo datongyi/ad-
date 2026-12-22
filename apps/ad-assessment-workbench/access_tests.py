@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 
 from local_client import LocalClient
 from server import Server, db
-from server_tests import event
+from server_tests import event, moca_events, versions_of
 from result_checks import verify_database
 
 
@@ -120,6 +120,12 @@ class AccessTests(unittest.TestCase):
         answer = reviewer.request('/api/resolve', {'site': 'A', 'id': conflict['id'], 'choice': 'candidate',
                          'expectedHead': 'one', 'reason': 'checked', 'reviewer': 'forged'})
         versions = {'@assessment': 'meta', 'exec': answer['id']}
+        incomplete = event('bad', '__status', 'signed',
+                           submission=dict(versions=versions, score=22, review={'by': 'reviewer-A'}))
+        self.denied(400, reviewer, 'sync', {'site': 'A', 'events': [incomplete]})
+        remaining = [e for e in moca_events() if e['key'] != 'exec']
+        send(doctor, *remaining)
+        versions.update(versions_of(remaining))
         send(doctor, event('done', '__status', 'completed', submission=dict(versions=versions,score=22)))
         score_id = reviewer.request('/api/audit?site=A&assessment=assessment.1')['events'][-2]['id']
         versions.update(__status='done', __score=score_id)
