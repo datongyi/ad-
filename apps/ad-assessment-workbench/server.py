@@ -254,9 +254,20 @@ def query_sql(x):
         if x.get(k):w.append(k+'=?');p.append(x[k])
     for k,op in [('min','>='),('max','<=')]:
         if x.get(k) not in (None,''):w.append('score'+op+'?');p.append(float(x[k]))
-    if x.get('from'):w.append('at>=?');p.append(x['from'])
+    if x.get('from'):
+        value=x['from']
+        if len(value)==10:
+            local_start=datetime.combine(date.fromisoformat(value),datetime.min.time(),tzinfo=timezone(timedelta(hours=8)))
+            value=local_start.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
+        w.append('at>=?');p.append(value)
     if x.get('to'):
-        v=x['to']; w.append('at<?' if len(v)==10 else 'at<=?');p.append((date.fromisoformat(v)+timedelta(days=1)).isoformat() if len(v)==10 else v)
+        v=x['to']
+        if len(v)==10:
+            next_day=date.fromisoformat(v)+timedelta(days=1)
+            local_end=datetime.combine(next_day,datetime.min.time(),tzinfo=timezone(timedelta(hours=8)))
+            w.append('at<?');p.append(local_end.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z'))
+        else:
+            w.append('at<=?');p.append(v)
     if x.get('cursor'):
         d,i=json.loads(base64.urlsafe_b64decode(x['cursor']));w.append('(at,id)<(?,?)');p.extend((d,i))
     return 'select site,id,patient,visit,kind,at,status,score from assessments where '+' and '.join(w)+' order by at desc,id desc limit 51',p

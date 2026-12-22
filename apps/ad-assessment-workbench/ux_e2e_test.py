@@ -117,6 +117,39 @@ def check_workbench(page, browser, base, guide):
     assert page.evaluate("async()=> (await Store.load('A')).answers['sandbox-demo-sync'].__status||'draft'")=='draft'
 
 
+def check_shared_import_snapshot(page, tmp):
+    first=Path(tmp)/'preview-old.csv';second=Path(tmp)/'preview-new.csv'
+    first.write_text('patient_code,visit_date,scale,score\nRACE-X,2026-12-20,CDR,1\n',encoding='utf-8')
+    second.write_text('patient_code,visit_date,scale,score\nRACE-Y,2026-12-20,CDR,2\nRACE-Z,2026-12-20,CDR,3\n',encoding='utf-8')
+    page.evaluate("""() => {
+      const original=window.fetch.bind(window); let release;
+      window.__previewGate=new Promise(resolve=>release=resolve);
+      window.__releasePreview=release; window.__waitingPreview=false;
+      window.fetch=async (url,options={})=>{
+        let body={}; try { body=JSON.parse(options.body||'{}'); } catch {}
+        if (String(url).includes('/api/shared-dataset/import') && body.dry_run && !window.__waitingPreview) {
+          window.__waitingPreview=true; await window.__previewGate; window.fetch=original;
+        }
+        return original(url,options);
+      };
+    }""")
+    uploader=page.locator('.ux-dataset input[type=file]')
+    uploader.set_input_files(str(first))
+    page.locator('.ux-dataset').get_by_role('button',name='预检导入').click()
+    page.wait_for_function('window.__waitingPreview===true')
+    uploader.set_input_files(str(second))
+    page.evaluate('window.__releasePreview()')
+    page.wait_for_timeout(100)
+    assert page.locator('.ux-dataset').get_by_role('button',name='确认导入').count()==0
+    page.locator('.ux-dataset').get_by_role('button',name='预检导入').click()
+    page.get_by_text('可导入 2 行。',exact=True).wait_for()
+    page.locator('.ux-dataset').get_by_role('button',name='确认导入').click(click_count=2)
+    page.get_by_text('导入完成：2 行',exact=False).wait_for()
+    records=page.evaluate("fetch('/api/shared-dataset/export?format=json').then(r=>r.json())")['records']
+    codes={r['patient_code'] for r in records}
+    assert {'RACE-Y','RACE-Z'}.issubset(codes) and 'RACE-X' not in codes,codes
+
+
 def run():
     assert MESSY_CSV.is_file(), f"Missing dataset fixture: {MESSY_CSV}"
     with TemporaryDirectory(prefix="ad-ux-e2e-") as tmp:
@@ -260,6 +293,7 @@ def run():
                 exported = json.loads(export_path.read_text(encoding="utf-8"))
                 assert exported.get("schema") == "ad-shared-dataset/1.0.0"
                 assert isinstance(exported.get("records"), list) and exported["records"]
+                check_shared_import_snapshot(page,tmp)
 
                 page.locator("#unified-summary").get_by_text("份公共答卷", exact=False).wait_for()
                 with page.expect_download() as unified_dl:

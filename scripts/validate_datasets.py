@@ -145,7 +145,7 @@ def generate():
     answer_schema={"$schema":schema["$schema"],"$id":SCHEMA_VERSION+"/answer","title":"AD Answer Event","$ref":"ad-dataset.schema.json#/$defs/answer"}
     dump_json(ROOT/"datasets/schema/ad-dataset.schema.json",schema)
     dump_json(ROOT/"datasets/schema/answer.schema.json",answer_schema)
-    (ROOT/"datasets/schema/README.md").write_text("""# AD 共享数据 Schema\n\n版本：`ad-shared-dataset/1.0.0`（JSON Schema Draft 2020-12）。\n\n顶层分为患者、访视、评估；评估内保留原始答案事件、提示链、精确分子/分母、规则版本和原件物理页码。答案状态固定为 `answered`、`refused`、`not_asked`、`skipped_by_rule`、`interrupted`、`unable`、`not_applicable`、`unknown`。未知/待签核规则不得伪装成已批准计分。所有样例仅合成数据，不含真实 PII。\n\n导入端应以 `patient_id`、`visit_id`、`assessment_id` 建立外键；院内编号仅在 `site_id` 命名空间内唯一。跨院关联必须使用明确授权的项目别名，不能按同号自动合并。CSV 单元格中嵌套结构以 JSON 字符串表示。\n""",encoding="utf-8",newline="\n")
+    (ROOT/"datasets/schema/README.md").write_text("""# AD 共享数据 Schema\n\n版本：`ad-shared-dataset/1.0.0`（JSON Schema Draft 2020-12）。\n\n顶层分为患者、访视、评估；评估内保留原始答案事件、提示链、精确分子/分母、规则版本和原件物理页码。答案状态固定为 `answered`、`refused`、`not_asked`、`skipped_by_rule`、`interrupted`、`unable`、`not_applicable`、`unknown`。未知/待签核规则不得伪装成已批准计分。所有样例仅合成数据，不含真实 PII。\n\n导入端应以 `patient_id`、`visit_id`、`assessment_id` 建立外键；院内编号仅在 `site_id` 命名空间内唯一。跨院关联必须使用明确授权的项目别名，不能按同号自动合并。CSV 单元格中嵌套结构以 JSON 字符串表示。\n\n工作台直接支持本规范顶层 `schema_version`、`dataset_id`、`patients`、`visits`、`assessments` 结构，并用 `visit_id` 取得访视院区与实际日期。答案状态和提示/来源明细会保留在导入记录中。精简包另以 `ad-shared-dataset/1.0.0` `schema` 标识。没有显式完成含义的答卷状态归为 `unknown`；不支持的主版本拒收。CSV 套件各表以 `hospital_id` 与 `patient_id` 保留复合归属，缺少评估 ID 时由导出包分配唯一 ID。\n""",encoding="utf-8",newline="\n")
     dump_json(ROOT/"datasets/golden/patients.json",{"schema_version":SCHEMA_VERSION,"patients":patients})
     dump_json(ROOT/"datasets/golden/visits.json",{"schema_version":SCHEMA_VERSION,"visits":visits})
     with (ROOT/"datasets/golden/assessments.ndjson").open("w",encoding="utf-8",newline="\n") as f:
@@ -178,35 +178,68 @@ def validate():
         except Exception as e: fail(errors,f"{path.relative_to(ROOT)}: {e}"); return None
     schema=load(ROOT/"datasets/schema/ad-dataset.schema.json")
     if not schema or schema.get("$id")!=SCHEMA_VERSION: fail(errors,"Schema version/id mismatch")
-    def structure(value, spec, loc):
+    def structure(value, spec, loc, issues=None):
+        issues = errors if issues is None else issues
         if not spec: return
-        if "const" in spec and value!=spec["const"]: fail(errors,f"{loc}: expected {spec['const']!r}")
-        if "enum" in spec and value not in spec["enum"]: fail(errors,f"{loc}: invalid enum {value!r}")
+        if "$ref" in spec:
+            ref_path=spec["$ref"]
+            if not ref_path.startswith("#/$defs/"):
+                fail(issues,f"{loc}: unsupported local reference {ref_path}"); return
+            target=schema
+            try:
+                for part in ref_path[2:].split("/"): target=target[part.replace("~1","/").replace("~0","~")]
+            except (KeyError,TypeError):
+                fail(issues,f"{loc}: unresolved local reference {ref_path}"); return
+            structure(value,target,loc,issues); return
+        if "const" in spec and value!=spec["const"]: fail(issues,f"{loc}: expected {spec['const']!r}")
+        if "enum" in spec and value not in spec["enum"]: fail(issues,f"{loc}: invalid enum {value!r}")
         typ=spec.get("type")
         types=[typ] if isinstance(typ,str) else typ or []
         ok=not types or any((t=="object" and isinstance(value,dict)) or (t=="array" and isinstance(value,list)) or (t=="string" and isinstance(value,str)) or (t=="boolean" and isinstance(value,bool)) or (t=="number" and isinstance(value,(int,float)) and not isinstance(value,bool)) or (t=="null" and value is None) for t in types)
-        if not ok: fail(errors,f"{loc}: wrong type"); return
+        if not ok: fail(issues,f"{loc}: wrong type"); return
         if isinstance(value,dict):
             for key in spec.get("required",[]):
-                if key not in value: fail(errors,f"{loc}: missing {key}")
+                if key not in value: fail(issues,f"{loc}: missing {key}")
             props=spec.get("properties",{})
             if spec.get("additionalProperties") is False:
-                for key in value.keys()-props.keys(): fail(errors,f"{loc}: unexpected property {key}")
+                for key in value.keys()-props.keys(): fail(issues,f"{loc}: unexpected property {key}")
             for key,val in value.items():
-                if key in props: structure(val,props[key],loc+"."+key)
+                if key in props: structure(val,props[key],loc+"."+key,issues)
+            if spec.get("format")=="date" and isinstance(value,str):
+                try: __import__('datetime').date.fromisoformat(value)
+                except ValueError: fail(issues,f"{loc}: invalid date {value!r}")
         if isinstance(value,list) and "items" in spec:
-            for i,val in enumerate(value): structure(val,spec["items"],f"{loc}[{i}]")
+            for i,val in enumerate(value): structure(val,spec["items"],f"{loc}[{i}]",issues)
     patients=load(ROOT/"datasets/golden/patients.json") or {}
     visits=load(ROOT/"datasets/golden/visits.json") or {}
     assessments=[]
     try:
         assessments=[json.loads(line) for line in (ROOT/"datasets/golden/assessments.ndjson").read_text(encoding="utf-8-sig").splitlines() if line.strip()]
     except Exception as e: fail(errors,f"assessments.ndjson: {e}")
+    root={"schema_version":patients.get("schema_version"),"dataset_id":"golden","patients":patients.get("patients",[]),"visits":visits.get("visits",[]),"assessments":assessments}
     if schema:
-        root={"schema_version":patients.get("schema_version"),"dataset_id":"golden","patients":patients.get("patients",[]),"visits":visits.get("visits",[]),"assessments":assessments}
-        structure(root,{"type":"object","required":["schema_version","dataset_id","patients","visits","assessments"],"properties":{"schema_version":{"const":SCHEMA_VERSION},"dataset_id":{"type":"string"},"patients":{"type":"array","items":schema["$defs"]["patient"]},"visits":{"type":"array","items":schema["$defs"]["visit"]},"assessments":{"type":"array","items":schema["$defs"]["assessment"]}},"additionalProperties":False},"dataset")
+        package_spec={"type":"object","required":["schema_version","dataset_id","patients","visits","assessments"],"properties":{"schema_version":{"const":SCHEMA_VERSION},"dataset_id":{"type":"string"},"patients":{"type":"array","items":{"$ref":"#/$defs/patient"}},"visits":{"type":"array","items":{"$ref":"#/$defs/visit"}},"assessments":{"type":"array","items":{"$ref":"#/$defs/assessment"}}},"additionalProperties":False}
+    else: package_spec={}
     ps=patients.get("patients",[]); vs=visits.get("visits",[])
     pids={p.get("patient_id") for p in ps}; vids={v.get("visit_id") for v in vs}
+    def check_contract(document):
+        found=[]
+        structure(document,package_spec,"dataset",found)
+        for label,rows,key in (("patients",document.get("patients",[]),"patient_id"),("visits",document.get("visits",[]),"visit_id"),("assessments",document.get("assessments",[]),"assessment_id")):
+            values=[r.get(key) for r in rows if isinstance(r,dict)]
+            canonical=[json.dumps(value,ensure_ascii=False,sort_keys=True) for value in values]
+            if len(canonical)!=len(set(canonical)): fail(found,f"{label}: duplicate {key}")
+        patient_by_id={p.get("patient_id"):p for p in document.get("patients",[]) if isinstance(p,dict)}
+        visit_by_id={v.get("visit_id"):v for v in document.get("visits",[]) if isinstance(v,dict)}
+        for visit in visit_by_id.values():
+            if visit.get("patient_id") not in patient_by_id: fail(found,f"{visit.get('visit_id')}: missing patient FK")
+        for assessment in document.get("assessments",[]):
+            if not isinstance(assessment,dict): continue
+            visit=visit_by_id.get(assessment.get("visit_id"))
+            if assessment.get("patient_id") not in patient_by_id or not visit: fail(found,f"{assessment.get('assessment_id')}: broken patient/visit FK")
+            elif visit.get("patient_id")!=assessment.get("patient_id"): fail(found,f"{assessment.get('assessment_id')}: visit belongs to another patient")
+        return found
+    errors.extend(check_contract(root))
     expected_patient_ids={"P-G%02d"%i for i in range(1,11)}|{"P-G10-B"}
     if len(ps)!=11 or {p.get("patient_id") for p in ps}!=expected_patient_ids: fail(errors,"patients: expected G01-G10 plus independent SITE-B patient for G10")
     if len(vs)!=11: fail(errors,"visits: expected 10 case visits plus G10 SITE-B visit")
@@ -227,6 +260,19 @@ def validate():
             sc=x.get("score")
             if sc and sc.get("denominator") is not None and sc["denominator"]<=0: fail(errors,f"{x['item_id']}: denominator must be positive")
         for s in a.get("source_refs",[]): all_sources.append({"assessment_id":a["assessment_id"],**s})
+    # In-memory mutation examples guard the validator itself without editing fixtures.
+    mutations=[
+        ("answer item_id",lambda d:d["assessments"][0]["answers"][0].pop("item_id",None),"missing item_id"),
+        ("source physical_pages",lambda d:d["assessments"][0]["answers"][0]["source_refs"][0].pop("physical_pages",None),"missing physical_pages"),
+        ("visit ownership",lambda d:d["assessments"][0].update(patient_id="P-G10-B"),"visit belongs to another patient"),
+        ("patient primary key",lambda d:d["patients"].append(dict(d["patients"][0])),"duplicate patient_id"),
+        ("visit primary key",lambda d:d["visits"].append(dict(d["visits"][0])),"duplicate visit_id"),
+        ("assessment primary key",lambda d:d["assessments"].append(dict(d["assessments"][0])),"duplicate assessment_id"),
+    ]
+    for label,mutate,expected_text in mutations:
+        candidate=json.loads(json.dumps(root));mutate(candidate)
+        if not any(expected_text in issue for issue in check_contract(candidate)):
+            fail(errors,f"validator mutation test failed: {label}")
     expected=load(ROOT/"datasets/golden/expected/clinical_expected.json") or {}
     coverage={x.get("case_id"):set(x.get("coverage",[])) for x in expected.get("cases",[])}
     must={"G01":"cognitive_baseline","G02":"conditional_follow_up","G03":"mci_boundary","G04":"cdr_six_domains","G05":"unable_separate_from_wrong","G06":"education_le6","G07":"prompted_recall_not_counted","G08":"global_needs_review","G09":"resume","G10":"authorized_project_alias"}

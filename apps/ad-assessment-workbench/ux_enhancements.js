@@ -271,13 +271,13 @@ function mountSharedDatasetPanel(container,apiBase='/api',options={}){
  button('选择 CSV / JSON',()=>file.click(),btnRow);
  button('载入内置脏 CSV 示例',()=>{const csv='patient_code,visit_date,scale,score,status,姓名,details\nDEMO-001,2026-12-10,MoCA-B,21,completed,测试脱敏姓名,"{\"delay.桃花\":\"自由找回\"}"\n,2026-12-10,CDR,2,draft,匿名,{}\nDEMO-003,2026-12-10,ADAS,not-a-score,odd,,{}\n';stage(new File([csv],'demo-dataset.csv',{type:'text/csv'}),'demo-dirty');},btnRow);
  button('载入 G01–G10 黄金集',async()=>{try{const pack=await request(apiUrl(apiBase,'shared-dataset/golden'));stage(new File([JSON.stringify(pack,null,2)],'golden-g01-g10.json',{type:'application/json'}),'official-golden');}catch(error){status(output,'黄金集暂不可用：'+error.message,'alert');}},btnRow);
- const preview=button('预检导入',async()=>{if(!stagedFile){status(output,'请先选择文件或载入示例。','alert');return;}preview.disabled=true;try{const isCsv=stagedFile.name.toLowerCase().endsWith('.csv');const payload={content:await stagedFile.text(),format:isCsv?'csv':'json',dry_run:true,source_group:stagedSource||'workbench'};dryResult=await jsonPost(apiUrl(apiBase,'shared-dataset/import'),payload);dryResult.format=payload.format;drawPreview();}catch(error){status(output,'预检失败：'+error.message,'alert');}finally{preview.disabled=false;}},btnRow,'ux-primary');
+ const preview=button('预检导入',async()=>{if(!stagedFile){status(output,'请先选择文件或载入示例。','alert');return;}const version=selectionVersion,fileSnapshot=stagedFile,sourceSnapshot=stagedSource;preview.disabled=true;try{const text=await fileSnapshot.text();if(version!==selectionVersion)return;const format=fileSnapshot.name.toLowerCase().endsWith('.csv')?'csv':'json';const result=await jsonPost(apiUrl(apiBase,'shared-dataset/import'),{content:text,format,dry_run:true,source_group:sourceSnapshot||'workbench'});if(version!==selectionVersion)return;activeSnapshot={version,file:fileSnapshot,source:sourceSnapshot,text,format,result};drawPreview(activeSnapshot);}catch(error){if(version===selectionVersion)status(output,'预检失败：'+error.message,'alert');}finally{preview.disabled=false;}},btnRow,'ux-primary');
  button('下载标准 JSON 包',async()=>{try{const pack=await request(apiUrl(apiBase,'shared-dataset/export?format=json'));download(pack,'shared-dataset.json','application/json');}catch(error){status(output,'JSON 导出暂不可用：'+error.message,'alert');}},btnRow);
  button('下载 CSV 套件',async()=>{try{const pack=await request(apiUrl(apiBase,'shared-dataset/export?format=csv_bundle'));const files=pack.files||{};Object.entries(files).forEach(([name,content],i)=>setTimeout(()=>download(content,name,name.endsWith('.json')?'application/json':'text/csv;charset=utf-8'),i*250));status(output,'CSV 套件已生成：'+Object.keys(files).join('、'));}catch(error){status(output,'CSV 套件导出暂不可用：'+error.message,'alert');}},btnRow);
  const output=el('section',null,root);
  const qualityHost=el('section',null,root);qualityHost.className='ux-quality-box';
- let stagedFile=null,stagedSource='workbench',dryResult=null;
- function stage(f,src='workbench'){stagedFile=f;stagedSource=src;dryResult=null;output.replaceChildren();status(output,'已选择 '+f.name+'（'+f.size+' 字节），请执行预检。');}
+ let stagedFile=null,stagedSource='workbench',selectionVersion=0,activeSnapshot=null;
+ function stage(f,src='workbench'){selectionVersion++;stagedFile=f;stagedSource=src;activeSnapshot=null;output.replaceChildren();status(output,'已选择 '+f.name+'（'+f.size+' 字节），请执行预检。');}
  file.onchange=()=>{if(file.files?.[0])stage(file.files[0],'workbench');};drop.ondragover=e=>{e.preventDefault();drop.classList.add('is-dragging');};drop.ondragleave=()=>drop.classList.remove('is-dragging');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('is-dragging');if(e.dataTransfer.files[0])stage(e.dataTransfer.files[0],'workbench');};
  async function refreshQuality(){
   try{
@@ -293,7 +293,9 @@ function mountSharedDatasetPanel(container,apiBase='/api',options={}){
    tagRow('院区分布',q.by_site);
   }catch{qualityHost.replaceChildren();}
  }
- function drawPreview(){
+ function drawPreview(snapshot){
+  if(!snapshot||snapshot.version!==selectionVersion)return;
+  const dryResult=snapshot.result;
   output.replaceChildren();
   const pii=dryResult.pii_stripped_fields||[];
   if(pii.length){const alertBox=el('p','隐私保护已自动拦截并剥离敏感/媒体字段（'+pii.length+' 类）：'+pii.join('、'),output);alertBox.className='ux-pii-banner';}
@@ -304,7 +306,7 @@ function mountSharedDatasetPanel(container,apiBase='/api',options={}){
   const warnings=dryResult.warnings||[];el('h3','预检警告 · '+warnings.length,output);warnings.forEach(w=>el('p',typeof w==='string'?w:JSON.stringify(w),output));
   const rejected=dryResult.rejected_rows||[];el('h3','拒收行 · '+rejected.length,output);rejected.slice(0,30).forEach(row=>el('pre',JSON.stringify(row),output));
   el('p','可导入 '+Number(dryResult.valid_count||0)+' 行。',output);
-  button('确认导入',async()=>{try{const result=await jsonPost(apiUrl(apiBase,'shared-dataset/import'),{content:await stagedFile.text(),format:dryResult.format,source_group:stagedSource||'workbench'});status(output,'导入完成：'+Number(result.imported_count||0)+' 行；'+(result.status||'')+(result.duplicate?'（重复包）':''));dryResult=null;await refreshQuality();await options.onImported?.(result);}catch(error){status(output,'导入失败：'+error.message,'alert');}},output,'ux-primary');
+  const confirm=button('确认导入',async()=>{if(confirm.disabled||activeSnapshot!==snapshot||snapshot.version!==selectionVersion)return;confirm.disabled=true;try{const result=await jsonPost(apiUrl(apiBase,'shared-dataset/import'),{content:snapshot.text,format:snapshot.format,source_group:snapshot.source||'workbench'});if(activeSnapshot!==snapshot||snapshot.version!==selectionVersion)return;status(output,'导入完成：'+Number(result.imported_count||0)+' 行；'+(result.status||'')+(result.duplicate?'（重复包）':''));activeSnapshot=null;await refreshQuality();await options.onImported?.(result);}catch(error){if(activeSnapshot===snapshot&&snapshot.version===selectionVersion){status(output,'导入失败：'+error.message,'alert');confirm.disabled=false;}}},output,'ux-primary');
  }
  refreshQuality();
  return {refreshQuality,destroy(){root.replaceChildren();}};

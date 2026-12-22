@@ -82,12 +82,20 @@ class ServiceTests(unittest.TestCase):
 
     def test_query_filters_by_kind_status_score_and_inclusive_date(self):
         self.push(event('e1',assessment='a1',kind='MoCA-B',key='__score',value=22,time='2026-11-20T08:00:00.000Z'),event('e2',assessment='a1',kind='MoCA-B',key='__status',value='signed',base=None,time='2026-11-20T08:01:00.000Z',submission=submission({'__score':'e1'},22)))
-        self.push(event('e3',assessment='a2',kind='MoCA-B',key='__score',value=15,time='2026-11-24T23:30:00.000Z'))
-        self.push(event('e4',assessment='a3',kind='CDR',key='__score',value=4,time='2026-11-25T00:05:00.000Z'))
+        self.push(event('e3',assessment='a2',kind='MoCA-B',key='__score',value=15,time='2026-11-24T15:30:00.000Z'))
+        self.push(event('e4',assessment='a3',kind='CDR',key='__score',value=4,time='2026-11-24T16:05:00.000Z'))
         self.assertEqual([r['id'] for r in query(self.c,{'site':'A','kind':'MoCA-B','min':'20','max':'25'})['rows']],['a1'])
         self.assertEqual([r['id'] for r in query(self.c,{'site':'A','status':'signed'})['rows']],['a1'])
         self.assertEqual({r['id'] for r in query(self.c,{'site':'A','from':'2026-11-20','to':'2026-11-24'})['rows']},{'a1','a2'})
         self.assertEqual([r['id'] for r in query(self.c,{'site':'A','from':'2026-11-25'})['rows']],['a3'])
+
+    def test_query_date_filters_use_course_utc_plus_eight_boundaries(self):
+        self.push(event('cross-midnight','s0','是',assessment='utc-edge',kind='SCD',time='2026-12-01T20:00:00.000Z'))
+        self.assertEqual(query(self.c,{'site':'A','from':'2026-12-02','to':'2026-12-02'})['rows'][0]['id'],'utc-edge')
+        self.assertFalse(query(self.c,{'site':'A','from':'2026-12-01','to':'2026-12-01'})['rows'])
+        sql,params=query_sql({'site':'A','from':'2026-12-02','to':'2026-12-02'})
+        self.assertIn('2026-12-01T16:00:00.000Z',params)
+        self.assertIn('2026-12-02T16:00:00.000Z',params)
 
     def test_resolve_head_preserves_signed_state_and_enforces_expected_head(self):
         self.push(event(),event('sign','__status','signed',submission=submission({'fluency':'v1'})))

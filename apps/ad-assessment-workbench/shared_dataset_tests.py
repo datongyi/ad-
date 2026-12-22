@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import sys
 import tempfile
 import threading
 import unittest
@@ -12,6 +13,7 @@ import shared_dataset as shared
 from server import db, init, sync, unified_export, Server
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(REPO_ROOT))
 
 class SharedDatasetTests(unittest.TestCase):
     def setUp(self):
@@ -221,19 +223,24 @@ class SharedDatasetTests(unittest.TestCase):
         self.assertEqual(r1['preview_records'][0]['site_id'],'HOSP-A')
         self.assertEqual(r1['preview_records'][0]['status'],'signed')
         self.assertEqual(r1['preview_records'][0]['details']['moca.exec'],1)
+        invalid_typed={**typed_pkg,'packageId':'PKG-PEER-B','records':typed_pkg['records']+[
+            {'recordType':'scaleRecord','sourceRecordId':'bad-row','sourceAssessmentId':'HA-E1','scaleCode':'CDR','status':'DRAFT','answers':[{'value':3}]}
+        ]}
+        invalid_preview=shared.import_data(self.c,invalid_typed,'json',True,'peer-typed')
+        self.assertEqual((invalid_preview['valid_count'],len(invalid_preview['rejected_rows'])),(1,1))
 
         multi_pkg={
             'schemaVersion':1,
             'hospitals':[{'hospitalId':'DEMO-H001','name':'模拟院A'},{'hospitalId':'DEMO-H002','name':'模拟院B'}],
             'patients':[{'patientId':'p-uuid-1','hospitalId':'DEMO-H001','localPatientNo':'0001','name':'脱敏乙','birthDate':'1960-01-01'}],
-            'assessments':[{'assessmentId':'a-uuid-1','patientId':'p-uuid-1','hospitalId':'DEMO-H002','scaleCode':'MOCAB','scaleVersion':'1.0','assessmentDate':None,'status':'Draft','answers':{'1':0},'createdAt':'2026-01-01T00:00:00.000Z'}],
+            'assessments':[{'assessmentId':'a-uuid-1','patientId':'p-uuid-1','hospitalId':'DEMO-H001','scaleCode':'MOCAB','scaleVersion':'1.0','assessmentDate':None,'status':'Draft','answers':{'1':0},'createdAt':'2026-01-01T00:00:00.000Z'}],
         }
         r2=shared.import_data(self.c,multi_pkg,'json',False,'peer-multi')
         self.assertEqual(r2['detected_format'],'multi_entity_json')
         self.assertEqual(r2['imported_count'],1)
         self.assertIn('name',r2['pii_stripped_fields'])
         self.assertEqual(r2['preview_records'][0]['patient_code'],'0001')
-        self.assertEqual(r2['preview_records'][0]['site_id'],'DEMO-H002')
+        self.assertEqual(r2['preview_records'][0]['site_id'],'DEMO-H001')
         self.assertEqual(r2['preview_records'][0]['visit_date'],'2026-01-01')
         self.assertEqual(r2['preview_records'][0]['status'],'draft')
         exported=shared.export_data(self.c,'json')
@@ -262,5 +269,100 @@ class SharedDatasetTests(unittest.TestCase):
         moca = next(r for r in res['preview_records'] if r['scale'] == 'MoCA-B' and r['score'] == 24)
         self.assertEqual(moca['details']['executive_score'], 1)
         self.assertNotIn('不应保留的姓名', json.dumps(res, ensure_ascii=False))
+
+    def test_unified_results_unknown_status_and_child_key_rejections(self):
+        package={'responses':[{'hospital_id':'A','response_id':'r1','patient_id':'P1','scale_code':'scd_q9','assessment_date':'2026-12-02'}],
+                 'results':[{'hospital_id':'A','response_id':'r1','field_code':'s1','occurrence_key':'default','answer_state':'answered','value':'是'},
+                            {'hospital_id':'A','response_id':'missing','field_code':'s1','occurrence_key':'default','answer_state':'answered','value':'是'},
+                            {'hospital_id':'A','response_id':'r1','field_code':'s1','occurrence_key':'default','answer_state':'answered','value':'否'}]}
+        parsed=shared.parse(package,'json')
+        self.assertEqual(parsed['valid_count'],1)
+        self.assertEqual(parsed['records'][0]['status'],'unknown')
+        self.assertEqual(len(parsed['rejected_rows']),2)
+        self.assertTrue(any('孤儿' in row['reason'] for row in parsed['rejected_rows']))
+        self.assertTrue(any('重复' in row['reason'] for row in parsed['rejected_rows']))
+
+    def test_package_id_text_bom_and_object_share_idempotency(self):
+        package={'schema':shared.SCHEMA,'package_id':'same-text-package','records':[{'patient_code':'P','visit_date':'2026-01-01','scale':'SCD','score':2}]}
+        first=shared.import_data(self.c,package,'json')
+        second=shared.import_data(self.c,json.dumps(package,ensure_ascii=False),'json')
+        third=shared.import_data(self.c,'\ufeff'+json.dumps(package,ensure_ascii=False),'json')
+        self.assertFalse(first['duplicate']);self.assertTrue(second['duplicate']);self.assertTrue(third['duplicate'])
+        self.assertEqual(self.c.execute('select count(*) from shared_dataset_imports').fetchone()[0],1)
+        self.assertEqual(shared.summary(self.c)['total_records'],1)
+
+    def test_answer_arrays_are_normalized_and_unknown_rows_rejected_before_csv_export(self):
+        package={'schema':shared.SCHEMA,'records':[
+            {'patient_code':'ARRAY-1','visit_date':'2026-12-01','scale':'MoCA-B','answers':[{'item_id':'moca.name','round':2,'answerState':'ANSWERED','value':{'score':1}}]},
+            {'patient_code':'ARRAY-2','visit_date':'2026-12-01','scale':'MoCA-B','answers':[{'value':1}]},
+        ]}
+        preview=shared.import_data(self.c,package,dry_run=True)
+        self.assertEqual((preview['valid_count'],len(preview['rejected_rows'])),(1,1))
+        result=shared.import_data(self.c,package)
+        self.assertEqual(result['imported_count'],1);self.assertEqual(len(result['rejected_rows']),1)
+        shared.ensure_tables(self.c)
+        self.c.execute("insert into shared_dataset_imports values('legacy-array','legacy-array','legacy-hash',null,'old',1,'imported','2026-12-01T00:00:00Z')")
+        self.c.execute("insert into shared_dataset_records(import_id,record_json) values('legacy-array',?)",(json.dumps({'patient_code':'ARRAY-OLD','visit_date':'2026-12-01','scale':'MoCA-B','details':[{'item_id':'old.item','value':{'active':True}}]}),))
+        record=shared.export_data(self.c,'json')['records'][0]
+        self.assertEqual(record['details'],{'moca.name#2':{'score':1}})
+        bundle=shared.export_data(self.c,'csv_bundle')
+        rows=list(csv.DictReader(io.StringIO(bundle['files']['answers.csv'])))
+        row=next(r for r in rows if r['key']=='moca.name#2')
+        self.assertEqual(json.loads(row['value']),{'score':1})
+        legacy=next(r for r in rows if r['key']=='old.item')
+        self.assertEqual(json.loads(legacy['value']),{'active':True})
+
+    def test_compound_hospital_keys_survive_csv_export_and_source_is_truthful(self):
+        package={'schema':shared.SCHEMA,'records':[
+            {'patient_code':'007','patient_id':'same','site_id':'H1','visit_date':'2026-12-01','scale':'SCD','details':{'s0':{'value':'是','state':'answered'}}},
+            {'patient_code':'007','patient_id':'same','site_id':'H2','visit_date':'2026-12-01','scale':'SCD','details':{'s0':'否'}},
+        ]}
+        shared.import_data(self.c,package)
+        bundle=shared.export_data(self.c,'csv_bundle')['files']
+        patients=list(csv.DictReader(io.StringIO(bundle['patients.csv'])))
+        assessments=list(csv.DictReader(io.StringIO(bundle['assessments.csv'])))
+        answers=list(csv.DictReader(io.StringIO(bundle['answers.csv'])))
+        sources=list(csv.DictReader(io.StringIO(bundle['sources.csv'])))
+        self.assertEqual({r['hospital_id'] for r in patients},{'H1','H2'})
+        self.assertEqual(len({r['assessment_id'] for r in assessments}),2)
+        self.assertEqual({r['hospital_id'] for r in answers},{'H1','H2'})
+        self.assertTrue(all(r['source']=='共享导入' for r in sources))
+        self.assertTrue(all({'hospital_id','patient_id'}.issubset(r) for r in patients+assessments+answers))
+
+    def test_multi_entity_patient_ids_are_scoped_by_hospital(self):
+        package={'schemaVersion':1,
+            'patients':[{'patientId':'same','hospitalId':'H1','localNo':'001'},{'patientId':'same','hospitalId':'H2','localNo':'001'}],
+            'assessments':[{'assessmentId':'ambiguous','patientId':'same','scale':'CDR','assessmentDate':'2026-12-01','answers':{}},
+                           {'assessmentId':'h2','patientId':'same','hospitalId':'H2','scale':'CDR','assessmentDate':'2026-12-01','answers':{}},
+                           {'assessmentId':'wrong','patientId':'same','hospitalId':'H3','scale':'CDR','assessmentDate':'2026-12-01','answers':{}}]}
+        parsed=shared.parse(package,'json')
+        self.assertEqual(parsed['detected_format'],'multi_entity_json')
+        self.assertEqual(parsed['valid_count'],1)
+        self.assertEqual(parsed['records'][0]['site_id'],'H2')
+        self.assertEqual(len(parsed['rejected_rows']),2)
+
+    def test_normative_schema_package_links_visits_and_preserves_g07_details(self):
+        from scripts.validate_datasets import build_fixtures, SCHEMA_VERSION
+        patients,visits,assessments=build_fixtures()
+        package={'schema_version':SCHEMA_VERSION,'dataset_id':'golden-test','patients':patients,'visits':visits,'assessments':assessments}
+        parsed=shared.parse(package,'json')
+        self.assertEqual(parsed['detected_format'],'ad_dataset_schema_json')
+        self.assertEqual(parsed['valid_count'],10);self.assertEqual(parsed['rejected_rows'],[])
+        g07=next(r for r in parsed['records'] if r['assessment_id']=='A-G07')
+        self.assertIsNone(g07['score'])
+        self.assertEqual(g07['details']['moca.delayed.score']['score']['denominator'],5)
+        self.assertTrue(g07['details']['moca.delayed.word_1']['prompt_events'])
+        with self.assertRaisesRegex(ValueError,'主版本'):
+            shared.parse({'schema_version':'ad-shared-dataset/2.0.0','dataset_id':'bad','patients':[],'visits':[],'assessments':[]},'json')
+
+    def test_export_and_report_keep_visit_id_date_and_registered_version_separate(self):
+        with self.c:
+            self.c.execute("insert into assessments(site,id,patient,visit,kind,at,status,score) values('A','date-assessment','p-date','visit-uuid','MoCA-B','2026-12-01T20:00:00.000Z','draft',null)")
+            meta={'patient':{'id':'p-date'},'assessment':{'id':'date-assessment','created':'2026-12-01T20:00:00Z','version':'mocab-course-v7'}}
+            self.c.execute("insert into heads values('A','date-assessment','@assessment','meta',?)",(json.dumps(meta),))
+        exported=shared.export_data(self.c,'json')['records'][0]
+        self.assertEqual((exported['visit_id'],exported['visit_date'],exported['version']),('visit-uuid','2026-12-02','mocab-course-v7'))
+        report=shared.report(self.c,assessment_id='date-assessment')
+        self.assertEqual((report['visit_id'],report['visit_date'],report['scale_version']),('visit-uuid','2026-12-02','mocab-course-v7'))
 
 if __name__=='__main__': unittest.main(verbosity=2)
