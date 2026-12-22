@@ -355,6 +355,19 @@ class SharedDatasetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'主版本'):
             shared.parse({'schema_version':'ad-shared-dataset/2.0.0','dataset_id':'bad','patients':[],'visits':[],'assessments':[]},'json')
 
+    def test_schema_major_is_checked_before_format_dispatch(self):
+        records=[{'patient_code':'P-1','visit_date':'2026-01-01','scale':'MoCA-B','score':25}]
+        self.assertEqual(shared.parse({'schema':shared.SCHEMA,'records':records})['valid_count'],1)
+        for package in (
+            {'schema':'ad-shared-dataset/2.0.0','records':records},
+            {'schema':'ad-unified-results/2.0.0','responses':[],'results':[]},
+            {'schemaVersion':2,'records':records},
+            {'schema_version':'2','records':records},
+            {'schema_version':shared.SCHEMA,'schema':'ad-shared-dataset/2.0.0','records':records},
+        ):
+            with self.subTest(package=package), self.assertRaisesRegex(ValueError,'主版本'):
+                shared.parse(package,'json')
+
     def test_export_and_report_keep_visit_id_date_and_registered_version_separate(self):
         with self.c:
             self.c.execute("insert into assessments(site,id,patient,visit,kind,at,status,score) values('A','date-assessment','p-date','visit-uuid','MoCA-B','2026-12-01T20:00:00.000Z','draft',null)")

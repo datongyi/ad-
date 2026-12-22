@@ -148,6 +148,7 @@ def _normalize_details(raw):
 
 def parse(content, fmt=None, source_group=None):
     """Parse JSON or CSV and return a dry-run compatible preview structure."""
+    detected = 'compact_json'
     if isinstance(content, (dict,list)): obj=content
     else:
         if isinstance(content, bytes): content=content.decode('utf-8-sig')
@@ -173,19 +174,20 @@ def parse(content, fmt=None, source_group=None):
         else:
             try: obj=json.loads(text)
             except json.JSONDecodeError as e: raise ValueError(f'共享数据 JSON 无法解析：{e.msg}')
-    detected = locals().get('detected', 'standard_json' if isinstance(obj,dict) and obj.get('schema')==SCHEMA else 'compact_json')
     warnings=[]; rejected=[]; valid=[]; stripped_pii=set()
     package_id = ''
     if isinstance(obj,dict):
-        package_id = str(obj.get('package_id') or obj.get('packageId') or obj.get('dataset_id') or obj.get('id') or '').strip()
-        declared = obj.get('schema_version', obj.get('schemaVersion'))
-        if declared is not None:
-            version = str(declared)
-            match = re.search(r'(?:/|^)(\d+)\.', version)
+        for key in ('schema_version', 'schemaVersion', 'schema'):
+            declared = obj.get(key)
+            if declared is None: continue
+            version = str(declared).strip()
+            match = re.search(r'(?:/|^)(\d+)(?:\.|$)', version)
             if match and match.group(1) != '1':
                 raise ValueError(f'不支持共享数据主版本：{version}')
             if isinstance(declared, (int, float)) and not isinstance(declared, bool) and int(declared) != 1:
                 raise ValueError(f'不支持共享数据主版本：{version}')
+        if obj.get('schema') == SCHEMA: detected = 'standard_json'
+        package_id = str(obj.get('package_id') or obj.get('packageId') or obj.get('dataset_id') or obj.get('id') or '').strip()
         if all(k in obj for k in ('schema_version','dataset_id','patients','visits','assessments')):
             detected = 'ad_dataset_schema_json'
             patient_rows = obj.get('patients') if isinstance(obj.get('patients'), list) else []

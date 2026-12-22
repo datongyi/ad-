@@ -7,6 +7,7 @@ import csv
 import hashlib
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -205,9 +206,12 @@ def validate():
                 for key in value.keys()-props.keys(): fail(issues,f"{loc}: unexpected property {key}")
             for key,val in value.items():
                 if key in props: structure(val,props[key],loc+"."+key,issues)
-            if spec.get("format")=="date" and isinstance(value,str):
-                try: __import__('datetime').date.fromisoformat(value)
-                except ValueError: fail(issues,f"{loc}: invalid date {value!r}")
+        if isinstance(value,str) and spec.get("format")=="date":
+            try:
+                valid_date = date.fromisoformat(value).isoformat() == value
+            except ValueError:
+                valid_date = False
+            if not valid_date: fail(issues,f"{loc}: invalid date {value!r}")
         if isinstance(value,list) and "items" in spec:
             for i,val in enumerate(value): structure(val,spec["items"],f"{loc}[{i}]",issues)
     patients=load(ROOT/"datasets/golden/patients.json") or {}
@@ -265,6 +269,8 @@ def validate():
         ("answer item_id",lambda d:d["assessments"][0]["answers"][0].pop("item_id",None),"missing item_id"),
         ("source physical_pages",lambda d:d["assessments"][0]["answers"][0]["source_refs"][0].pop("physical_pages",None),"missing physical_pages"),
         ("visit ownership",lambda d:d["assessments"][0].update(patient_id="P-G10-B"),"visit belongs to another patient"),
+        ("invalid visit date",lambda d:d["visits"][0].update(date="2026-02-31"),"visits[0].date: invalid date '2026-02-31'"),
+        ("compact visit date",lambda d:d["visits"][0].update(date="20260228"),"visits[0].date: invalid date '20260228'"),
         ("patient primary key",lambda d:d["patients"].append(dict(d["patients"][0])),"duplicate patient_id"),
         ("visit primary key",lambda d:d["visits"].append(dict(d["visits"][0])),"duplicate visit_id"),
         ("assessment primary key",lambda d:d["assessments"].append(dict(d["assessments"][0])),"duplicate assessment_id"),
