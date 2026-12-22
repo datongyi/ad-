@@ -88,7 +88,7 @@ GRANTS = {
     'reviewer': CLINICAL | {'resolve'},
     'researcher': {'stats', 'import'},
 }
-SENSITIVE_READS = {'audit', 'reports/assessment', 'shared-dataset/export', 'unified-results/export', 'access-audit'}
+SENSITIVE_READS = {'audit', 'reports/assessment', 'shared-dataset/export', 'unified-results/export', 'unified-results/verify', 'access-audit'}
 
 
 def authorize(session, action, data, headers, host, post):

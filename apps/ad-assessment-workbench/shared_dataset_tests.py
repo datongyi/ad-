@@ -9,7 +9,7 @@ from local_client import LocalClient
 from pathlib import Path
 
 import shared_dataset as shared
-from server import db, init, sync, Server
+from server import db, init, sync, unified_export, Server
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -224,5 +224,27 @@ class SharedDatasetTests(unittest.TestCase):
         dumped=json.dumps(exported,ensure_ascii=False)
         self.assertNotIn('脱敏甲',dumped)
         self.assertNotIn('脱敏乙',dumped)
+
+    def test_unified_results_v1_roundtrip_and_sandbox_reset_cleans_projections(self):
+        with self.c:
+            shared.seed(self.c, sync)
+            first_revs = {r['response_id']: r['revision'] for r in self.c.execute('select response_id,revision from scale_response')}
+            shared.seed(self.c, sync)
+            second_revs = {r['response_id']: r['revision'] for r in self.c.execute('select response_id,revision from scale_response')}
+        self.assertTrue(first_revs)
+        self.assertEqual(first_revs, second_revs)
+        self.assertTrue(all(rev == 1 for rev in second_revs.values()))
+        unified_pkg = unified_export(self.c, {'site': 'A', 'format': 'json'})
+        unified_pkg['responses'][0]['name'] = '不应保留的姓名'
+        res = shared.import_data(self.c, unified_pkg, 'json', False, 'unified-v1')
+        self.assertEqual(res['detected_format'], 'unified_results_json')
+        self.assertEqual(res['imported_count'], unified_pkg['summary']['response_count'])
+        self.assertIn('name', res['pii_stripped_fields'])
+        scales = {r['scale'] for r in res['preview_records']}
+        self.assertIn('MoCA-B', scales)
+        self.assertIn('CDR', scales)
+        moca = next(r for r in res['preview_records'] if r['scale'] == 'MoCA-B' and r['score'] == 24)
+        self.assertEqual(moca['details']['executive_score'], 1)
+        self.assertNotIn('不应保留的姓名', json.dumps(res, ensure_ascii=False))
 
 if __name__=='__main__': unittest.main(verbosity=2)

@@ -161,6 +161,8 @@ def run():
                 assert unified_exported.get("schema") == "ad-unified-results/1.0.0"
                 assert unified_exported["summary"]["response_count"] >= 1
                 assert unified_exported["summary"]["result_count"] >= 1
+                page.locator("#unified-verify").click()
+                page.locator("#unified-verify-result .ux-verify-ok").get_by_text("9 类异常检查均为 0 行", exact=False).wait_for()
                 page.locator("#access-audit").get_by_text("最近访问审计", exact=False).wait_for()
                 page.locator("#refresh-access-audit").click()
                 page.locator("#access-audit table tbody tr").first.wait_for()

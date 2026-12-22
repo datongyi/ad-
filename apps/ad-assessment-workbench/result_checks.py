@@ -15,7 +15,7 @@ HASHES = {
 }
 
 
-def verify_database(path, release=RELEASE):
+def inspect_database(path, release=RELEASE):
     for name, expected in HASHES.items():
         if hashlib.sha256((release / name).read_bytes()).hexdigest() != expected:
             raise ValueError(f'v1.0.0 校验和不符 {name}')
@@ -26,7 +26,8 @@ def verify_database(path, release=RELEASE):
         counts = [db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
                   for table in ('scale_response', 'scale_result')]
         if not all(counts):
-            raise ValueError('工作台尚无公共答卷或明细，不能验收空库')
+            return {'ok': False, 'empty': True, 'release': 'v1.0.0', 'response_count': counts[0],
+                    'result_count': counts[1], 'checks': {}, 'message': '工作台尚无公共答卷或明细，请先同步评估或载入演示病例'}
         statement = ''
         for line in (release / 'verify-sqlite.sql').read_text(encoding='utf-8').splitlines(True):
             statement += line
@@ -37,7 +38,16 @@ def verify_database(path, release=RELEASE):
                 name = re.search(r"SELECT '(\w+)' AS issue", statement)[1]
                 checks[name] = sum(1 for _ in cursor)
             statement = ''
-        if statement.strip() or set(checks) != CHECKS or any(checks.values()):
-            raise ValueError(f'v1.0.0 验收失败 {checks}')
-    print(f'PASS: {counts[0]} responses, {counts[1]} results, verify-sqlite.sql {checks}')
-    return checks
+        ok = not statement.strip() and set(checks) == CHECKS and not any(checks.values())
+    return {'ok': ok, 'empty': False, 'release': 'v1.0.0', 'response_count': counts[0],
+            'result_count': counts[1], 'checks': checks}
+
+
+def verify_database(path, release=RELEASE):
+    report = inspect_database(path, release)
+    if report['empty']:
+        raise ValueError('工作台尚无公共答卷或明细，不能验收空库')
+    if not report['ok']:
+        raise ValueError(f"v1.0.0 验收失败 {report['checks']}")
+    print(f"PASS: {report['response_count']} responses, {report['result_count']} results, verify-sqlite.sql {report['checks']}")
+    return report['checks']

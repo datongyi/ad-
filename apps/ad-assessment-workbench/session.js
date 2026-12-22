@@ -76,9 +76,15 @@ window.ADSession = (() => {
       const res = await request('/api/stats');
       const data = await res.json();
       if (!res.ok) throw Error(data.error);
-      root.querySelector('#counts').textContent = data.rows.map(row =>
-        row.site + ' 院 · ' + row.kind + ' · ' + row.patients + ' 人 · ' + row.assessments + ' 次评估'
-      ).join(' / ') || '暂无已导入的统计数据';
+      const box = root.querySelector('#counts');
+      if (!data.rows.length) {
+        box.textContent = '暂无已导入的统计数据';
+        return;
+      }
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      box.innerHTML = '<table><thead><tr><th>院区</th><th>量表</th><th>院内人数</th><th>评估数</th><th>已完成</th></tr></thead><tbody>' +
+        data.rows.map(r => '<tr>' + [r.site, r.kind, r.patients, r.assessments, r.completed].map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') +
+        '</tbody></table><small>按院、按量表计数；同一受试者可参与多个量表，不可跨行相加解释为跨院独立人数。</small>';
     }
     root.querySelector('input').onchange = async e => {
       const file = e.target.files[0];

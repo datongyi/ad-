@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import shared_dataset as shared
 import access
 from result_adapters import validate_answer
+from result_checks import inspect_database
 from result_projection import project, rebuild
 
 ROOT = Path(__file__).resolve().parent
@@ -345,6 +346,8 @@ class Handler(BaseHTTPRequestHandler):
             fn=lambda c,x:shared.report(c,x.get('assessment_id'),x.get('patient_code'),x.get('site_id'))
         elif route=='/api/unified-results/export' and not post:
             fn=unified_export
+        elif route=='/api/unified-results/verify' and not post:
+            fn=lambda c,x:{**inspect_database(self.server.path),'verified_at':now()}
         elif route=='/api/access-audit' and not post:
             fn=access_audit_list
         elif route=='/api/sandbox/seed' and post:

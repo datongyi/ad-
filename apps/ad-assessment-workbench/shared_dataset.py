@@ -187,6 +187,51 @@ def parse(content, fmt=None, source_group=None):
                     'score': item.get('score'),
                     'details': details,
                 })
+        elif isinstance(obj.get('responses'), list) and isinstance(obj.get('results'), list):
+            # Unified Result Database v1.0.0 envelope (scale_response + scale_result).
+            detected = 'unified_results_json'
+            scale_names = {'scd_q9': 'SCD', 'structured_interview': 'SCD', 'mocab': 'MoCA-B', 'cdr': 'CDR', 'adas_cog': 'ADAS'}
+            grouped = {}
+            for item in obj['results']:
+                if not isinstance(item, dict): continue
+                _clean(item, stripped_pii)
+                rkey = (str(item.get('hospital_id') or '').strip(), str(item.get('response_id') or '').strip())
+                grouped.setdefault(rkey, []).append(item)
+            rows = []
+            for resp in obj['responses']:
+                if not isinstance(resp, dict): rows.append(resp); continue
+                _clean(resp, stripped_pii)
+                hid = str(resp.get('hospital_id') or '').strip()
+                rid = str(resp.get('response_id') or '').strip()
+                sc = str(resp.get('scale_code') or '').strip()
+                details = {}
+                score = None
+                for res in grouped.get((hid, rid), []):
+                    fc = str(res.get('field_code') or '').strip()
+                    if not fc: continue
+                    occ = str(res.get('occurrence_key') or 'default').strip()
+                    fkey = f'{fc}#{occ}' if occ and occ != 'default' else fc
+                    st = str(res.get('answer_state') or 'answered').strip()
+                    raw_val = res.get('value')
+                    if isinstance(raw_val, str) and st == 'answered':
+                        try: parsed_val = json.loads(raw_val)
+                        except ValueError: parsed_val = raw_val
+                    else:
+                        parsed_val = raw_val
+                    details[fkey] = parsed_val if st == 'answered' else {'state': st, 'value': None, **({'option_code': res['option_code']} if res.get('option_code') else {})}
+                    if st == 'answered' and fc in ('total_score', 'total', 'cdr_sb') and isinstance(parsed_val, (int, float)) and not isinstance(parsed_val, bool):
+                        score = parsed_val
+                rows.append({
+                    'patient_code': str(resp.get('patient_id') or '').strip(),
+                    'site_id': hid,
+                    'visit_date': str(resp.get('assessment_date') or '').strip(),
+                    'scale': scale_names.get(sc, sc),
+                    'assessment_id': rid,
+                    'version': f'v1.0.0/{sc}' if sc else 'v1.0.0',
+                    'status': 'completed',
+                    'score': score,
+                    'details': details,
+                })
         elif 'records' in obj: rows=obj['records']
         elif 'data' in obj: rows=obj['data']
         elif 'assessments' in obj:
@@ -452,6 +497,10 @@ def seed(c, sync_fn):
         for table in ('conflicts','signatures','heads','events'):
             c.execute(f"delete from {table} where site='A' and assessment=?",(assessment,))
         c.execute("delete from assessments where site='A' and id=?",(assessment,))
+        interview_id='interview-'+hashlib.sha256(json.dumps(assessment,ensure_ascii=False).encode()).hexdigest()
+        for rid in (assessment, interview_id):
+            c.execute("delete from scale_response where hospital_id='A' and response_id=?",(rid,))
+            c.execute("delete from result_projection where site='A' and response=?",(rid,))
         base={'site':'A','patient':patient,'visit':visit,'assessment':assessment,'kind':kind,'device':'sandbox-tablet','time':_now()}
         patient_record={'id':patient,'code':code,'education':'文盲/小学','years':'6','created':_now()}
         assessment_record={'id':assessment,'patient':patient,'visit':visit,'kind':kind,'created':_now(),'version':kind+' / 课程演示','staff':'演示评估员','informant':'','researchConsent':False}

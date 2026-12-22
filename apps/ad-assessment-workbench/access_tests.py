@@ -88,12 +88,14 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(researcher.request('/api/stats')['rows'], [])
         for path in ('query?site=A', 'pull?site=A', 'audit?site=A', 'reports/assessment?site_id=A',
                      'conflicts?site=A', 'shared-dataset/export', 'shared-dataset/imports',
-                     'unified-results/export?site=A', 'access-audit'):
+                     'unified-results/export?site=A', 'unified-results/verify', 'access-audit'):
             self.denied(403, researcher, path)
         for path in ('sync', 'resolve', 'withdraw', 'export', 'sandbox/seed', 'shared-dataset/import'):
             self.denied(403, researcher, path, {'role': 'admin', 'site': 'A'})
         self.denied(403, doctor, 'query?site=B')
         self.denied(403, doctor, 'unified-results/export?site=B')
+        self.denied(403, doctor, 'unified-results/verify')
+        self.denied(403, reviewer, 'unified-results/verify')
         self.denied(403, doctor, 'access-audit')
         self.denied(403, reviewer, 'access-audit')
         self.denied(403, doctor, 'reports/assessment?site_id=B&assessment_id=a')
@@ -134,9 +136,15 @@ class AccessTests(unittest.TestCase):
         self.assertIn('hospital_id,response_id,patient_id,scale_code,assessment_date,revision', unified_csv['files']['scale_response.csv'])
         self.assertIn('executive_score', unified_csv['files']['scale_result.csv'])
         admin = LocalClient(self.server, 'admin')
+        verify_res = admin.request('/api/unified-results/verify')
+        self.assertTrue(verify_res['ok'])
+        self.assertFalse(verify_res['empty'])
+        self.assertEqual(verify_res['response_count'], 1)
+        self.assertTrue(all(v == 0 for v in verify_res['checks'].values()))
         audit_log = admin.request('/api/access-audit?limit=30')
         self.assertGreaterEqual(audit_log['summary']['total'], 5)
         self.assertTrue(any(row['action'] == 'unified-results/export' and row['actor'] == 'clinician-A' for row in audit_log['rows']))
+        self.assertTrue(any(row['action'] == 'unified-results/verify' and row['actor'] == 'admin' for row in audit_log['rows']))
         with closing(db(self.server.path)) as c:
             self.assertEqual(c.execute("SELECT value FROM scale_result WHERE field_code='executive_score'").fetchone()[0], '0')
             self.assertEqual(c.execute("SELECT actor FROM access_audit WHERE action='export'").fetchone()[0], 'clinician-A')
