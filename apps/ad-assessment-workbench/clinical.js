@@ -59,6 +59,41 @@ stages.ADAS=[...q1.map((row,r)=>step('Q1 单词回忆 · 第 '+(r+1)+' 试','F6 
  ...q7.map((row,r)=>step('Q7 单词辨认 · 第 '+(r+1)+' 试','F6 p4–5','原页的“是 / 否”记录回答正确与否。目标词错误进入 Q7，干扰词错误单列。提醒次数从本试记录，包含零次。',[
  ...mapFields('q7.'+r+'.',row.map(x=>x+' · '+(targets.has(x)?'目标':'干扰')),['回答正确','回答错误']),nums('remind.'+r,'本轮忘记指令 / 提醒次数')]))];
 const visible=(f,a)=>!f.when||f.when(a);
+// Keep the event objects intact. Only answered values participate in branching and scoring.
+function answerParts(raw){
+ if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+  return {state:raw.answer_state,value:raw.answer_state==='answered'?raw.value:null};
+ }
+ return {state:'answered',value:raw};
+}
+function valuesOf(raw){
+ return Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,k.startsWith('__')?v:answerParts(v).value]));
+}
+const missingLabels={refused:'拒答',informant_refused:'知情者拒答',interrupted:'中断',not_checked:'待核对',
+ unknown:'未知',blank:'未作答',not_tested:'未施测',not_obtained:'未获取',not_applicable:'不适用',
+ na:'不适用',skipped:'跳过',unable:'无法完成',no_informant:'无知情者'};
+function missingLabel(raw){
+ const {state}=answerParts(raw);
+ return state==='answered'?'':missingLabels[state]||'待核对';
+}
+function optionalField(kind,f,a){
+ return (kind==='MoCA-B'&&f.text)||(kind==='SCD'&&!/^s\d$/.test(f.id)
+   &&!Object.keys(a).some(k=>/^(initial|inter|family|extra|informant)/.test(k)));
+}
+function answerCounts(kind,raw){
+ const values=valuesOf(raw),counts={unanswered:0,refused:0,interrupted:0,unchecked:0,unknown:0,otherMissing:0};
+ for(const f of stages[kind].flatMap(s=>s.fields)){
+  if(!visible(f,values))continue;
+  const {state,value}=answerParts(raw[f.id]);
+  if(['refused','informant_refused'].includes(state)||['受访者不希望知情者提供信息','拒答','refused'].includes(value))counts.refused++;
+  else if(state==='interrupted'||['中断','interrupted'].includes(value))counts.interrupted++;
+  else if(state==='not_checked'||value==='待核对')counts.unchecked++;
+  else if(state==='unknown')counts.unknown++;
+  else if(state!=='answered'&&state!=='blank')counts.otherMissing++;
+  else if(!valid(f,value)&&!optionalField(kind,f,values))counts.unanswered++;
+ }
+ return counts;
+}
 function valid(f,v){
  if(v===undefined||v===null||v==='')return false;
  if(f.opts)return f.opts.includes(v);
@@ -112,17 +147,21 @@ function adasScore(a){
  const fmt=f=>f?f.numerator+'/3':'未齐';
  return {complete:!!(f1&&f7&&q8!==null),score:null,q1:f1,q7:f7,q8,q1counts,q7counts,q7DistractorCounts,reminders:n,detail:'片段 Q1 '+fmt(f1)+'，Q7 '+fmt(f7)+'，Q8 '+(q8??'未齐')+'；不输出整表总分'};
 }
-function summary(kind,a={}){return ({SCD:scdScore,'MoCA-B':mocaScore,CDR:cdrScore,ADAS:adasScore}[kind]||(()=>({complete:false,score:null,detail:'未知量表'})))(a);}
+function summary(kind,a={}){return ({SCD:scdScore,'MoCA-B':mocaScore,CDR:cdrScore,ADAS:adasScore}[kind]||(()=>({complete:false,score:null,detail:'未知量表'})))(valuesOf(a));}
 const active=new Map(), mounted=new WeakMap();
-function printable(kind,a){
+function printable(kind,raw){
+ const a=valuesOf(raw);
  const result=summary(kind,a),missing=[],checks=[],observations=[],sourceRefs=[];
- const interview=Object.keys(a).some(k=>/^(initial|inter|family|extra|informant)/.test(k));
  for(const stage of stages[kind]){
   for(const f of stage.fields){
    if(!visible(f,a))continue;
    const label=stage.title+' · '+f.label,v=a[f.id];
-   const optional=(kind==='MoCA-B'&&f.text)||(kind==='SCD'&&!/^s\d$/.test(f.id)&&!interview);
-   if(!answered(f,a)){if(!optional)missing.push(label);continue;}
+   if(!answered(f,a)){
+    const reason=missingLabel(raw[f.id]);
+    if(reason)checks.push(label+' · '+reason);
+    else if(!optionalField(kind,f,a))missing.push(label);
+    continue;
+   }
    if(['待核对','从未','受访者不希望知情者提供信息','拒答','中断'].includes(v))checks.push(label+' · '+v);
    if(!f.text||kind==='SCD')observations.push({label,value:v});
    sourceRefs.push(stage.source);
@@ -143,12 +182,17 @@ function printable(kind,a){
 function el(tag,txt,parent){const n=document.createElement(tag);if(txt!==null&&txt!==undefined)n.textContent=txt;if(parent)parent.append(n);return n;}
 function btn(label,fn,parent){let b=el('button',label,parent);b.type='button';b.onclick=fn;b.style.minHeight='48px';return b;}
 function render(root,ctx){
- const kind=ctx.assessment.kind,id=ctx.assessment.id,a=ctx.answers||{},all=stages[kind];
+ const {kind,id,site,generation}=ctx.assessment,raw=ctx.answers||{},a=valuesOf(raw),all=stages[kind];
  if(!all){root.textContent='未知量表版本';return;}
  const token={};mounted.set(root,token);
- let index=active.get(id);
- if(index==null){index=all.findIndex(s=>s.fields.some(f=>visible(f,a)&&!answered(f,a)));if(index<0)index=0;}
- const go=i=>{active.set(id,i);render(root,ctx)};
+ const cacheKey=JSON.stringify([ctx.site??site,id,kind,generation]);
+ let index=active.get(cacheKey);
+ if(!Number.isInteger(index)||index<0||index>=all.length){
+  index=all.findIndex(s=>s.fields.some(f=>visible(f,a)&&!answered(f,a)));
+  if(index<0)index=0;
+  active.delete(cacheKey);
+ }
+ const go=i=>{active.set(cacheKey,i);render(root,ctx)};
  root.replaceChildren();
  const nav=el('div',null,root);nav.className='clinical-nav';
  const lab=el('label','评估步骤　',nav);let sel=el('select',null,lab);
@@ -162,7 +206,7 @@ function render(root,ctx){
  let busy=false;
  async function save(k,v,advance){
  if(ctx.readOnly||busy||mounted.get(root)!==token)return;busy=true;
- try{await ctx.save(k,v);a[k]=v;if(mounted.get(root)===token&&root.isConnected){go(advance&&index<all.length-1?index+1:index);}}
+ try{await ctx.save(k,v);raw[k]=v;if(mounted.get(root)===token&&root.isConnected){go(advance&&index<all.length-1?index+1:index);}}
  catch(e){status.textContent='本次未保存：'+(e.message||e);}
  finally{busy=false;}
  }
@@ -172,6 +216,7 @@ function render(root,ctx){
  if(multi){let missing=fields.findIndex(f=>!answered(f,a));focused=missing<0?0:missing;}
  fields.forEach((f,fi)=>{
  let set=el('fieldset',null,section);set.style.cssText='border:1px solid #c6d5d1;border-radius:10px;padding:10px 14px;margin:12px 0;min-width:0';el('legend',f.label,set);
+ const reason=missingLabel(raw[f.id]);if(reason)el('p',reason,set);
  if(f.opts){
  const buttons=[];
  f.opts.forEach((v,i)=>{
@@ -200,5 +245,5 @@ function render(root,ctx){
  el('p',threshold===undefined?'教育层别未确认；仅显示原始分，不解释节点。':'F4 p12 · '+level+'节点 '+threshold+' 分。本次原始分'+(result.score<=threshold?'小于或等于':'高于')+'该节点；供医护复核。',root);
  }
 }
-const api={render,summary,stages,clinicalVersion,printable,valid};global.Clinical=api;if(typeof module!=='undefined')module.exports=api;
+const api={render,summary,stages,clinicalVersion,printable,valid,answerParts,valuesOf,answerCounts,optionalField};global.Clinical=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

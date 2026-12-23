@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from server import Server
+from test_answers import moca_answers, scd_answers
 from result_checks import verify_database
 from playwright.sync_api import sync_playwright
 import json, os, re
@@ -47,6 +48,156 @@ def stale_tabs(browser,base):
     log=a.evaluate("async()=> (await ADSession.request('/api/audit?site=A&assessment=tabs')).json()")
     assert [e['value'] for e in log['events'] if e['key']=='s0']==['是','否']
     profile.close();remote.close()
+
+
+def signed_tabs_and_pending_edits(browser,base):
+    profile,remote=browser.new_context(),browser.new_context()
+    old,signer,mixed=profile.new_page(),profile.new_page(),remote.new_page()
+    old.goto(base,wait_until='networkidle')
+    old.evaluate("""async answers=>{
+      await Store.addPatient('A',{id:'locked',code:'LOCKED'});
+      await Store.addAssessment('A',{id:'locked',patient:'locked',kind:'SCD',visit:'v'});
+      for(const [k,v] of Object.entries(answers))await Store.save('A','locked',k,v);
+      await Store.sync('A');await refresh();await Store.offlineReady();
+    }""",scd_answers())
+    for p in (signer,mixed):
+        p.goto(base,wait_until='networkidle')
+        p.click('[data-a=locked]')
+    old.click('[data-a=locked]')
+    old.select_option('#clinical select','0')
+    signer.click('#review')
+    signer.fill('dialog [name=by]','复核员')
+    signer.click('dialog [type=submit]')
+    signer.get_by_text('已复核 · 只读',exact=True).wait_for()
+    profile.set_offline(True)
+    old.locator('#clinical fieldset').get_by_text('否',exact=True).click()
+    old.locator('#notice',has_text='刷新').wait_for()
+    old.close()
+    reopened=profile.new_page()
+    reopened.goto(base)
+    reopened.click('[data-a=locked]')
+    reopened.get_by_text('已复核 · 只读',exact=True).wait_for()
+    assert '9 / 9' in reopened.inner_text('#clinical')
+    reopened.click('#review')
+    assert '9 / 9' in reopened.inner_text('dialog')
+    local=reopened.evaluate("Store.load('A')")
+    assert local['pending']==0 and local['answers']['locked']['s0']=='是'
+    assert local['answers']['locked']['__score']==9
+    profile.close()
+
+    # A separate device writes after queue collection but before receiving the signature.
+    def edit_during_pull(route):
+        mixed.evaluate("Store.save('A','locked','s0','否')")
+        route.continue_()
+    mixed.route('**/api/pull?*',edit_during_pull,times=1)
+    mixed.evaluate("async()=>{await Store.sync('A');await refresh()}")
+    mixed.locator('#saved',has_text='待核对').wait_for()
+    local=mixed.evaluate("Store.load('A')")
+    assert local['pending']==1 and local['answers']['locked']['s0']=='否'
+    assert '8 / 9' in mixed.inner_text('#clinical') and mixed.is_disabled('#review')
+    assert '已复核 · 只读' not in mixed.inner_text('#main')
+    mixed.click('#clinical-report')
+    report=mixed.inner_text('#ux-report-dialog')
+    assert '本机改动待核对' in report and '院内已签核' not in report
+    remote.close()
+
+
+def explicit_answers_and_print(browser,base):
+    ctx=browser.new_context()
+    p=ctx.new_page()
+    p.goto(base,wait_until='networkidle')
+    p.evaluate("""async answers=>{
+      await Store.addPatient('A',{id:'objects',code:'OBJECTS'});
+      for(const [id,pay] of Object.entries({scalar:2,wrapped:{answer_state:'answered',value:2},
+                                            refusal:{answer_state:'refused',value:null}})){
+        await Store.addAssessment('A',{id,patient:'objects',kind:'MoCA-B',visit:id});
+        for(const [key,value] of Object.entries({...answers,pay}))await Store.save('A',id,key,value);
+        if(id!=='refusal')await Store.submit('A',id,(await Store.load('A')).versions[id],23,{by:'复核员'});
+      }
+      await Store.sync('A');await refresh();
+    }""",moca_answers())
+    for aid in ('scalar','wrapped','refusal'):
+        p.click(f'[data-a={aid}]')
+        p.select_option('#clinical select','5')
+        pay=p.locator('#clinical input[type=number]')
+        card=p.inner_text('#ux-score-root')
+        p.click('#clinical-report')
+        report=p.inner_text('#ux-report-dialog')
+        if aid=='refusal':
+            assert pay.input_value()=='' and '拒答 1 项' in card
+            assert '正确付款方式数 · 拒答' in report and 'MoCA-B 未齐' in report
+        else:
+            assert pay.input_value()=='2' and pay.is_disabled() and '23 / 30' in card
+            assert '未作答 0 项' in card and '当前步骤范围内没有缺项' in p.inner_text('.ux-missing-list')
+            assert '院内已签核' in report and '23 / 30' in report and 'MoCA-B 未齐' not in report
+            assert '正确付款方式数' in report
+        p.keyboard.press('Escape')
+        p.click('#back')
+    saved=p.evaluate("async()=> (await Store.load('A')).answers.wrapped.pay")
+    assert saved==dict(answer_state='answered',value=2)
+    ctx.set_offline(True)
+    p.evaluate("""async()=>{
+      for(const [k,state] of Object.entries({'att.white':'interrupted','att.black':'not_checked',fluency:'unknown'}))
+        await Store.save('A','refusal',k,{answer_state:state,value:null});
+      await refresh();
+    }""")
+    p.click('[data-a=refusal]')
+    card=p.inner_text('#ux-score-root')
+    p.click('#clinical-report')
+    report=p.inner_text('#ux-report-dialog')
+    for label in ('拒答','中断','待核对','未知'):
+        assert label+' 1 项' in card and ' · '+label in report
+    ctx.close()
+
+
+def legacy_codes_and_site_steps(browser,base):
+    ctx=browser.new_context()
+    p=ctx.new_page()
+    p.goto(base,wait_until='networkidle')
+    p.evaluate("""async()=>{
+      for(const site of ['A','B']){
+        await Store.addPatient(site,{id:'steps',code:'STEPS'});
+        await Store.addAssessment(site,{id:'steps',patient:'steps',kind:site==='A'?'SCD':'ADAS',visit:'v'});
+        await Store.sync(site);
+      }
+      await refresh();await Store.offlineReady();
+    }""")
+    p.click('[data-a=steps]')
+    p.select_option('#clinical select','9')
+    p.select_option('#site','B')
+    p.click('[data-a=steps]')
+    p.locator('#clinical h3',has_text='第 1 试').wait_for()
+    assert p.locator('#clinical fieldset').count()==10
+    p.select_option('#clinical select','3')
+    p.locator('#clinical select').evaluate("""s=>{
+        s.add(new Option('旧步骤','99'));s.value='99';s.dispatchEvent(new Event('change'));
+    }""")
+    assert p.input_value('#clinical select')=='0'
+    p.select_option('#site','A')
+    p.click('[data-a=steps]')
+    assert p.input_value('#clinical select')=='9'
+    # Simulate the patient table already cached by an older release.
+    ctx.set_offline(True)
+    p.evaluate("""async()=>new Promise((resolve,reject)=>{
+      const request=indexedDB.open('ad-course-terminal-v1');
+      request.onsuccess=()=>{
+        const db=request.result,t=db.transaction(['patients','assessments'],'readwrite');
+        t.objectStore('patients').put({id:'legacy',site:'A'});
+        t.objectStore('assessments').put({site:'A',id:'legacy',patient:'legacy',visit:'v',kind:'SCD'});
+        t.oncomplete=()=>{db.close();resolve()};t.onabort=()=>reject(t.error);
+      };
+    })""")
+    p.reload()
+    p.locator('[data-a=steps]').wait_for()
+    p.fill('#search','编号待补')
+    assert '编号待补' in p.inner_text('#people') and p.locator('[data-a]').count()==1
+    p.click('[data-a=legacy]')
+    assert '编号待补' in p.inner_text('#main')
+    p.click('#back')
+    p.fill('#search','steps')
+    p.click('[data-a=steps]')
+    p.locator('#clinical h3').wait_for()
+    ctx.close()
 
 
 def corrected_review_and_print(browser,base):
@@ -205,6 +356,9 @@ def run():
         stale_review(browser,base)
         stale_tabs(browser,base)
         corrected_review_and_print(browser,base)
+        signed_tabs_and_pending_edits(browser,base)
+        explicit_answers_and_print(browser,base)
+        legacy_codes_and_site_steps(browser,base)
         assert not errors, errors
         browser.close();server.shutdown()
         verify_database(server.path)

@@ -7,6 +7,12 @@ const syncing=new Map();
 const rq=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error);});
 const uuid=()=>{const b=crypto.getRandomValues(new Uint8Array(16));let t=Date.now();for(let i=5;i>=0;i--){b[i]=t%256;t=Math.floor(t/256);} b[6]=(b[6]&15)|112;b[8]=(b[8]&63)|128;const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');};
 const allAt=(s,site)=>rq(s.index('site').getAll(site));
+const hasCode=p=>typeof p.code==='string'&&!!p.code.trim();
+const locked=h=>[h?.value,h?.remoteValue].some(v=>v==='signed'||v==='completed');
+async function writeLocked(s,site,id){
+  const key=[site,id,'__status'];
+  return locked(await rq(s.heads.get(key)))||await rq(s.queue.index('item').count(key))>0;
+}
 async function trans(ns,mode,fn){
   await init();
   const t=db.transaction(ns,mode), done=new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=()=>no(t.error||Error('本机事务未提交'));t.onerror=()=>{};});
@@ -51,19 +57,28 @@ async function load(site){
   return trans(['patients','assessments','heads','queue'],'readonly',async s=>{
     const [patients,assessments,heads,queue]=await Promise.all([allAt(s.patients,site),allAt(s.assessments,site),allAt(s.heads,site),allAt(s.queue,site)]);
     const answers=Object.create(null),versions=Object.create(null),issues=[],codes=new Map();
-    for(const p of patients)codes.set(p.code,(codes.get(p.code)||0)+1);
-    for(const p of patients)if(codes.get(p.code)>1)p.duplicate=true;
+    for(const p of patients)if(hasCode(p))codes.set(p.code,(codes.get(p.code)||0)+1);
+    for(const p of patients){
+      if(!hasCode(p))p.code='编号待补';
+      else if(codes.get(p.code)>1)p.duplicate=true;
+    }
+    const edits=new Set(queue.filter(e=>e.key!=='__status').map(e=>e.assessment));
+    const corrections=Object.create(null),reconcile=Object.create(null);
     for(const h of heads){
+      if(h.key==='__status'){
+        if(locked(h)&&edits.has(h.assessment))reconcile[h.assessment]=true;
+        if(h.value==='draft'&&h.correction)corrections[h.assessment]=h.correction;
+      }
       if(h.error||h.open?.length)issues.push({assessment:h.assessment,key:h.key,error:h.error});
       if(!h.localId)continue;
       (versions[h.assessment]??=Object.create(null))[h.key]=h.localId;
       if(h.key!=='@assessment')(answers[h.assessment]??=Object.create(null))[h.key]=h.value;
     }
     const submitting=Object.fromEntries(queue.filter(e=>e.key==='__status').map(e=>[e.assessment,e.value]));
-    return {patients,assessments,answers,versions,issues,submitting,pending:queue.length,dirty:[...new Set(queue.map(e=>e.assessment))]};
+    return {patients,assessments,answers,versions,issues,submitting,corrections,reconcile,pending:queue.length,dirty:[...new Set(queue.map(e=>e.assessment))]};
   });
 }
-async function addPatient(site,p){if(!p.id||!p.code)throw Error('缺少患者标识或院内编号。'); return trans(['patients'],'readwrite',async s=>{
+async function addPatient(site,p){if(!p.id||!hasCode(p))throw Error('缺少患者标识或院内编号。'); return trans(['patients'],'readwrite',async s=>{
   if(await rq(s.patients.index('code').count([site,p.code])))throw Error('编号已在本院使用');
   return rq(s.patients.add({...p,site}));
 });
@@ -85,6 +100,7 @@ async function addAssessment(site,a){
   if(!a.id||!a.patient||!a.visit||!a.kind)throw Error('评估缺少患者、访视或量表标识。');
   return trans([...eventStores,'patients'],'readwrite',async s=>{
     const p=await rq(s.patients.get([site,a.patient]));if(!p)throw Error('该院区没有对应的患者。');
+    if(!hasCode(p))throw Error('该档案编号待补，暂不能新建评估。');
     await rq(s.assessments.add({...a,site})); return enqueue(s,site,a,'@assessment',{patient:p,assessment:{...a,site}});
   });
 }
@@ -94,6 +110,7 @@ async function save(site,assessment,key,value,displayed){
     const a=await rq(s.assessments.get([site,typeof assessment==='string'?assessment:assessment.id]));
     if(!a)throw Error('该院区没有对应的评估。');
     if(typeof assessment==='object'&&a.generation!==assessment.generation)throw Error('病例已重置，请刷新后再保存。');
+    if(await writeLocked(s,site,a.id))throw Error('该评估已提交或已复核，请刷新页面核对。');
     return enqueue(s,site,a,key,value,undefined,displayed);
   });
 }
@@ -102,7 +119,7 @@ async function submit(site,id,versions,score,review){
     const a=await rq(s.assessments.get([site,id]));
     if(!a||await rq(s.queue.index('item').count([site,id,'__status'])))throw Error('请先同步本次记录');
     const all=await rq(s.heads.getAll(assessmentRange(site,id)));
-    if(all.some(h=>h.key==='@assessment'&&(!h.localId||h.open?.length)))
+    if(!all.some(h=>h.key==='@assessment'&&h.localId&&!h.open?.length))
       throw Error('建档尚未生效，请先到数据中心核对院内编号。');
     const heads=all.filter(h=>h.localId);
     if(heads.length!==Object.keys(versions).length||heads.some(h=>versions[h.key]!==h.localId))
@@ -158,6 +175,10 @@ async function absorb(site,packet){
       if(e.candidate&&h.open)h.open=h.open.filter(id=>id!==e.candidate);
       if(e.status==='apply'||e.status==='resolved'){
         h.remoteId=e.id;h.remoteValue=e.value;
+        if(e.key==='__status'){
+          if(e.value==='draft'&&e.reason&&!e.candidate)h.correction={by:e.reviewer,reason:e.reason};
+          else delete h.correction;
+        }
         if(e.key==='__status'&&['completed','signed'].includes(e.value)&&
            (h.errorGeneration??null)===(e.generation??null)){
           delete h.error;delete h.errorGeneration;
@@ -240,11 +261,11 @@ async function putMedia(site,id,record){
     const a=await rq(s.assessments.get([site,id]));
     if(!a)throw Error('当前院区没有该评估。');
     if(a.generation!==record.generation)throw Error('病例已重置，请重新打开本机材料或受试屏。');
-    const status=await rq(s.heads.get([site,id,'__status']));
-    if(await rq(s.queue.index('item').count([site,id,'__status']))||[status?.value,status?.remoteValue].some(v=>v==='signed'||v==='completed'))
+    if(await writeLocked(s,site,id))
       throw Error('该评估已复核，不能追加本机材料。');
     return rq(s.media.add({...record,site,assessment:id,id:uuid(),time:new Date().toISOString()}));
   });
 }
-window.Store={init,load,addPatient,addAssessment,save,submit,sync,backup,restore,offlineReady,listMedia,putMedia,uuid,get currentSite(){return currentSite;}};
+const returnForCorrection=(site,assessment,versions,reason)=>json('/api/return-for-correction',{site,assessment,versions,reason});
+window.Store={init,load,addPatient,addAssessment,save,submit,returnForCorrection,sync,backup,restore,offlineReady,listMedia,putMedia,uuid,get currentSite(){return currentSite;}};
 })();

@@ -62,7 +62,7 @@ class AccessTests(unittest.TestCase):
         client = LocalClient(self.server, 'admin')
         missing = client.headers.copy()
         del missing['X-CSRF-Token']
-        for path in ('logout', 'sync', 'resolve', 'withdraw', 'export', 'import',
+        for path in ('logout', 'sync', 'resolve', 'return-for-correction', 'withdraw', 'export', 'import',
                      'shared-dataset/import', 'sandbox/seed'):
             self.denied(403, client, path, {}, missing)
         for extra in ({'X-CSRF-Token': 'wrong'}, {'Origin': 'http://example.invalid'}):
@@ -71,7 +71,7 @@ class AccessTests(unittest.TestCase):
         self.denied(403, client, 'sandbox/seed', {}, {**client.headers, 'X-CSRF-Token': other.headers['X-CSRF-Token']})
         with closing(db(self.server.path)) as c:
             self.assertEqual(c.execute('select count(*) from events').fetchone()[0], 0)
-            self.assertEqual(c.execute('select count(*) from access_audit where status=403').fetchone()[0], 11)
+            self.assertEqual(c.execute('select count(*) from access_audit where status=403').fetchone()[0], 12)
         client.request('/api/sandbox/seed', {})
         client.request('/api/logout', {})
         with closing(db(self.server.path)) as c:
@@ -90,7 +90,7 @@ class AccessTests(unittest.TestCase):
                      'conflicts?site=A', 'shared-dataset/export', 'shared-dataset/imports',
                      'unified-results/export?site=A', 'unified-results/verify', 'access-audit'):
             self.denied(403, researcher, path)
-        for path in ('sync', 'resolve', 'withdraw', 'export', 'sandbox/seed', 'shared-dataset/import'):
+        for path in ('sync', 'resolve', 'return-for-correction', 'withdraw', 'export', 'sandbox/seed', 'shared-dataset/import'):
             self.denied(403, researcher, path, {'role': 'admin', 'site': 'A'})
         self.denied(403, doctor, 'query?site=B')
         self.denied(403, doctor, 'unified-results/export?site=B')
@@ -106,10 +106,36 @@ class AccessTests(unittest.TestCase):
         self.denied(403, reviewer, 'sync', {'site': 'A', 'events': [event('s', '__status', 'signed')]})
         self.assertEqual(doctor.request('/api/query')['rows'], [])
 
+    def test_return_requires_local_reviewer_current_completion_and_reason(self):
+        doctor = LocalClient(self.server, 'clinician-A')
+        reviewer = LocalClient(self.server, 'reviewer-A')
+        path = 'return-for-correction'
+        events = moca_events()
+        done = event('done', '__status', 'completed', submission=dict(versions=versions_of(events), score=23))
+        doctor.request('/api/sync', dict(site='A', events=[*events, done]))
+        audit = '/api/audit?site=A&assessment=assessment.1'
+        versions = versions_of(doctor.request(audit)['events'])
+        request = dict(site='A', assessment='assessment.1', versions=versions, reason='核对原答', reviewer='forged')
+        self.denied(403, doctor, path, request)
+        self.denied(403, reviewer, path, dict(request, site='B'))
+        self.denied(400, reviewer, path, dict(request, reason='  '))
+        self.denied(400, reviewer, path, dict(request, versions=dict(versions, pay='stale')))
+        result = reviewer.request('/api/'+path, request)
+        self.assertEqual((result['base'], result['value']), ('done','draft'))
+        self.denied(400, reviewer, path, request)
+        report = doctor.request(audit)
+        self.assertEqual((report['assessment']['status'], report['assessment']['score']), ('draft', None))
+        self.assertEqual((report['events'][-1]['reviewer'],report['events'][-1]['reason']), ('reviewer-A','核对原答'))
+        self.assertEqual([e['value'] for e in report['events'] if e['key']=='pay'], [2])
+        with closing(db(self.server.path)) as c:
+            log = c.execute("SELECT actor,site,target FROM access_audit WHERE action='return-for-correction' AND status=200")
+            self.assertEqual([tuple(r) for r in log],[('reviewer-A','A','assessment.1')])
+            self.assertFalse(c.execute("select 1 from scale_result where field_code='total_score'").fetchone())
+
     def test_authenticated_entry_review_resolution_export_and_original_sql(self):
         doctor = LocalClient(self.server, 'clinician-A')
         reviewer = LocalClient(self.server, 'reviewer-A')
-        profile = {'patient': {'id': 'test-patient-100'}, 'assessment': {
+        profile = {'patient': {'id': 'test-patient-100', 'code':'007'}, 'assessment': {
             'patient': 'test-patient-100', 'id': 'assessment.1', 'visit': 'visit.1',
             'kind': 'MoCA-B', 'researchConsent': True}}
         def send(client, *events):
@@ -123,7 +149,7 @@ class AccessTests(unittest.TestCase):
         incomplete = event('bad', '__status', 'signed',
                            submission=dict(versions=versions, score=22, review={'by': 'reviewer-A'}))
         self.denied(400, reviewer, 'sync', {'site': 'A', 'events': [incomplete]})
-        remaining = [e for e in moca_events() if e['key'] != 'exec']
+        remaining = [e for e in moca_events() if e['key'] not in ('exec','@assessment')]
         send(doctor, *remaining)
         versions.update(versions_of(remaining))
         send(doctor, event('done', '__status', 'completed', submission=dict(versions=versions,score=22)))
@@ -132,6 +158,8 @@ class AccessTests(unittest.TestCase):
         send(reviewer, event('sign', '__status', 'signed', base='done',
              submission=dict(versions=versions, score=22, review={'by': 'forged'})))
         report = reviewer.request('/api/audit?site=A&assessment=assessment.1')
+        self.denied(400, reviewer, 'return-for-correction', dict(site='A',assessment='assessment.1',
+                    versions=versions_of(report['events']),reason='签核后不可退回'))
         self.assertEqual(report['conflicts'][0]['reviewer'], 'reviewer-A')
         self.assertEqual(report['events'][-2]['value']['by'], 'reviewer-A')
         self.assertTrue(report['summary']['all_signatures_verified'])

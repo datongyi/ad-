@@ -182,12 +182,15 @@ def run(base):
         current=d.evaluate("async()=> (await Store.load('A')).answers.a1")
         assert current['__score']==24 and current['__status']=='signed' and current['__review']
         c.evaluate("async()=>Store.submit('A','a1',(await Store.load('A')).versions.a1,null,{by:'模拟'})")
+        for page in (c,d):
+            try:page.evaluate("Store.save('A','a1','pay',0)")
+            except Exception as err:assert '刷新' in str(err)
+            else:raise AssertionError('pending or signed assessment must reject stale writes')
         try:c.evaluate("Store.putMedia('A','a1',{type:'trace',paths:[]})")
         except Exception as err:assert '已复核' in str(err)
         else:raise AssertionError("reviewed assessment must reject more media")
-        # A late correction lands at positions 200/201 of the next pull. Lose page two.
+        # This device last pulled a draft. Only its upload arrives after signoff.
         b.evaluate("""async()=>{
-          await Store.sync('A');
           await Store.save('A','a1','fluency',1);
           for(let i=0;i<198;i++)await Store.save('A','left','s1','是');
           const fork=(await Store.sync('A')).conflicts.find(c=>c.assessment==='a1');

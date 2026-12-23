@@ -1,12 +1,29 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {summary,stages,printable,valid}=require('./clinical.js');
+const {summary,stages,printable,valid,answerCounts}=require('./clinical.js');
 const skipPdfCheck=process.env.SKIP_PDF_CHECK==='1';
 const fields=kind=>stages[kind].flatMap(s=>s.fields);
 const fill=(kind,fn)=>Object.fromEntries(fields(kind).map(f=>[f.id,fn(f)]));
 const repoRoot=path.resolve(__dirname,'../..');
 const originalPath=original=>[path.join(repoRoot,original),path.join(__dirname,'../AD量表',original)].find(fs.existsSync);
 test('四类空草稿均无分；未问不等于零',()=>{for(const kind of Object.keys(stages)){assert.equal(summary(kind,{}).score,null);assert.equal(summary(kind,{}).complete,false)}});
+test('显式零分、缺失状态与门控保留原始作答',()=>{
+ const wrap=value=>Object.freeze({answer_state:'answered',value});
+ const a=fill('MoCA-B',f=>wrap(f.text?'记录':f.number?0:f.id.startsWith('ori.')?'正确':f.opts.at(-1)));
+ const scalar=Object.fromEntries(Object.entries(a).map(([k,v])=>[k,v.value]));
+ assert.deepEqual(summary('MoCA-B',a),summary('MoCA-B',scalar));
+ assert.deepEqual(printable('MoCA-B',a),printable('MoCA-B',scalar));
+ assert.equal(printable('MoCA-B',a).observations.find(x=>x.label.includes('付款方式数')).value,0);
+ for(const [id,state] of Object.entries({pay:'refused',fluency:'interrupted','att.white':'not_checked','att.black':'unknown'}))
+  a[id]=Object.freeze({answer_state:state,value:0});
+ Object.freeze(a);
+ assert.equal(summary('MoCA-B',a).score,null);
+ assert.deepEqual(answerCounts('MoCA-B',a),{unanswered:0,refused:1,interrupted:1,unchecked:1,unknown:1,otherMissing:0});
+ assert.equal(printable('MoCA-B',a).checks.length,4);
+ assert.equal(a.pay.value,0);
+ const scd={inter0:wrap('否'),'inter0.a':{answer_state:'refused',value:null}};
+ assert.equal(answerCounts('SCD',scd).refused,0);
+});
 test('首次咨询只接受非负整月或 NA，打印按访谈门控列缺项',()=>{
  for(const f of fields('SCD').filter(f=>f.id.endsWith('.e'))){
   for(const v of ['3个月','-1','0.5','na',''])assert.equal(valid(f,v),false);

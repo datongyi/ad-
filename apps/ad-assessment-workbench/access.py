@@ -85,7 +85,7 @@ class Sessions:
 CLINICAL = {'query', 'pull', 'conflicts', 'audit', 'reports/assessment', 'sync', 'unified-results/export'}
 GRANTS = {
     'clinician': CLINICAL | {'withdraw', 'export'},
-    'reviewer': CLINICAL | {'resolve'},
+    'reviewer': CLINICAL | {'resolve', 'return-for-correction'},
     'researcher': {'stats', 'import'},
 }
 SENSITIVE_READS = {'audit', 'reports/assessment', 'shared-dataset/export', 'unified-results/export', 'unified-results/verify', 'access-audit'}
@@ -109,7 +109,7 @@ def authorize(session, action, data, headers, host, post):
         key = 'site_id' if action == 'reports/assessment' else 'site'
         if data.setdefault(key, account.site) != account.site:
             raise Denied(403, '无权访问其他院区')
-    if action == 'resolve':
+    if action in ('resolve', 'return-for-correction'):
         data['reviewer'] = account.name
 
 

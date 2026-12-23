@@ -47,6 +47,11 @@ class ProjectionTests(unittest.TestCase):
         return {k: json.loads(v) if v is not None else None for k, v in self.c.execute(
             'SELECT field_code,value FROM scale_result WHERE response_id=?', (sheet,))}
 
+    def registration(self, kind, assessment='a', consent=False):
+        return self.event('@assessment', {'patient': {'id': 'synthetic', 'code': '007'}, 'assessment': {
+            'id': assessment, 'kind': kind, 'patient': 'synthetic', 'visit': 'v',
+            'researchConsent': consent}}, kind, assessment)
+
     def test_registered_to_signed_exported_and_verified(self):
         cases = {
             'SCD': {**{f's{i}': '偶尔' if i in (3, 4, 6) else '否' for i in range(9)},
@@ -59,9 +64,7 @@ class ProjectionTests(unittest.TestCase):
         for kind, values in cases.items():
             def event(key, value):
                 return self.event(key, value, kind, kind)
-            profile = {'patient': {'id': 'synthetic'}, 'assessment': {
-                'id': kind, 'kind': kind, 'patient': 'synthetic', 'visit': 'v', 'researchConsent': True}}
-            self.push(event('@assessment', profile))
+            self.push(self.registration(kind, kind, True))
             self.assertFalse(self.answers(kind))
             score = values.pop('__score')
             self.push(*(event(k, v) for k, v in values.items()))
@@ -87,6 +90,7 @@ class ProjectionTests(unittest.TestCase):
     def test_replay_correction_conflict_and_cli_repair(self):
         events = [self.event(k, v) for k, v in scd_answers().items()]
         first = events[0]
+        events.append(self.registration('SCD'))
         self.push(*events, self.submit('SCD', 'a', 9, **{e['key']:e['id'] for e in events}))
         self.push(first)
         fork = self.push(self.event('s0', '否', base=first['id']))
@@ -120,6 +124,7 @@ class ProjectionTests(unittest.TestCase):
 
     def test_adas_fragment_rejects_public_total_and_omits_legacy_total_on_rebuild(self):
         events = [self.event(k,v,'ADAS') for k,v in adas_answers().items()]
+        events.append(self.registration('ADAS'))
         total = self.event('total_score',38,'ADAS')
         with self.assertRaisesRegex(server.InvalidEvent, '整表总分') as error:
             self.push(*events, total, self.submit('ADAS','a',None))
@@ -147,9 +152,7 @@ class ProjectionTests(unittest.TestCase):
         keys = ['fluency','att.white','att.black']
         for key in keys:
             values[key] = missing
-        meta = {'patient': {'id': 'synthetic'}, 'assessment': {
-            'id': 'a', 'kind': 'MoCA-B', 'patient': 'synthetic', 'visit': 'v'}}
-        self.push(self.event('@assessment',meta,'MoCA-B'),
+        self.push(self.registration('MoCA-B'),
                   *(self.event(k,v,'MoCA-B') for k,v in values.items()))
         fields = self.answers('a')
         for field in ('fruit_count','attention_white_errors','attention_black_errors'):
@@ -179,7 +182,7 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(report['missing_items'],['cdr.1'])
 
     def test_failed_projection_rolls_back_event_heads_signature_and_public_rows(self):
-        self.push(*(self.event(k, v) for k, v in scd_answers().items()))
+        self.push(*(self.event(k, v) for k, v in scd_answers().items()), self.registration('SCD'))
         self.c.execute("""CREATE TRIGGER inject_failure BEFORE INSERT ON scale_result
                           BEGIN SELECT RAISE(ABORT, 'write failed'); END""")
         tables = ('events', 'heads', 'assessments', 'signatures', 'scale_response', 'scale_result', 'result_projection')

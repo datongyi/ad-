@@ -42,7 +42,8 @@ function mountAssessmentAssist(container,context={}){
   if(next)current={...current,...next};
   const assessment=current.assessment||{},answers=current.answers||{},stages=current.stages||globalThis.Clinical?.stages?.[assessment.kind]||[];
   bar.max=stages.length||1;
-  const visible=f=>!f.when||f.when(answers);const hasValue=f=>{const v=answers[f.id];return v!==undefined&&v!==null&&v!=='';};
+  const visible=f=>(!f.when||f.when(answers))&&!globalThis.Clinical?.optionalField?.(assessment.kind,f,answers);
+  const hasValue=f=>{const v=answers[f.id];return v!==undefined&&v!==null&&v!=='';};
   const missingItems=[];stages.forEach((step,index)=>step.fields.filter(visible).forEach(field=>{if(!hasValue(field))missingItems.push({index,title:step.title,label:field.label,id:field.id});}));
   const done=Math.max(0,stages.length-new Set(missingItems.map(x=>x.index)).size);
   bar.value=done;summary.textContent='已完成 '+done+' / '+stages.length+' 步';
@@ -62,6 +63,9 @@ function renderScoreExplainCard(assessmentResult={},sourceRefs=[]){
  const kind=assessmentResult.kind||'MoCA-B';
  const refs=[...new Set((Array.isArray(sourceRefs)?sourceRefs:[sourceRefs]).filter(Boolean).map(r=>typeof r==='string'?r:[r.label||r.title||r.source||'原卷',r.page?'p'+r.page:''].filter(Boolean).join(' ')))];
  const pending=['未作答 '+Number(assessmentResult.unanswered??0)+' 项','拒答 '+Number(assessmentResult.refused??0)+' 项','中断 '+Number(assessmentResult.interrupted??0)+' 项'];
+ for(const [key,label] of [['unchecked','待核对'],['unknown','未知'],['otherMissing','其他缺失']]){
+  if(assessmentResult[key])pending.push(label+' '+assessmentResult[key]+' 项');
+ }
  const answers=assessmentResult.answers||{};
  let scoreLabel='原始分', scoreDisplay=assessmentResult.score??'待补齐', bodyHtml='';
  if(kind==='CDR'){
@@ -212,7 +216,7 @@ function buildScaleTrendSvg(points,maxVal){
  return '<svg class="ux-trend-svg" viewBox="0 0 '+w+' '+h+'" role="img" aria-label="纵向随访分值趋势图">'+grid+poly+dots+'</svg>';
 }
 
-function openPatientTimelineModal(patient={},assessments=[],answersMap={},onOpenAssessment=()=>{}){
+function openPatientTimelineModal(patient={},assessments=[],answersMap={},onOpenAssessment=()=>{},reconcile={}){
  const old=document.querySelector('#ux-timeline-dialog');old?.remove();
  const d=el('dialog');d.id='ux-timeline-dialog';d.className='ux-report-dialog ux-timeline-dialog';
  el('p','受试者纵向随访轨迹（离线可用）',d).className='ux-report-kicker';
@@ -236,7 +240,7 @@ function openPatientTimelineModal(patient={},assessments=[],answersMap={},onOpen
     const ans=answersMap[a.id]||{};
     const res=globalThis.Clinical?.summary?.(kind,ans)??{score:null,detail:''};
     const score=Number.isFinite(res.score)?res.score:null;
-    return {a,ans,res,score,date:shortDate(a.created),status:ans.__status||'draft'};
+    return {a,ans,res,score,date:shortDate(a.created),status:reconcile[a.id]?'本机改动待核对':ans.__status||'draft'};
    });
    const numeric=rows.filter(r=>r.score!==null);
    if(numeric.length){

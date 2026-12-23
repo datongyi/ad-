@@ -48,6 +48,18 @@ def init(path):
                           ((utc_stamp(at), site, aid) for at, site, aid in legacy))
 def gethead(c,s,a,k):
     return c.execute('select * from heads where site=? and assessment=? and k=?',(s,a,k)).fetchone()
+def validate_registration(e, value):
+    require(isinstance(value, dict) and isinstance(value.get('patient'), dict)
+            and isinstance(value.get('assessment'), dict), '建档信息无效')
+    person, record = value['patient'], value['assessment']
+    require(person.get('id') == e['patient'] and record.get('id') == e['assessment']
+            and all(record.get(f) == e[f] for f in ('patient', 'visit', 'kind'))
+            and all(item.get('site', e['site']) == e['site'] for item in (person, record)), '建档信息与事件不符')
+    require(record.get('created') is None or string(record['created']), '评估时间无效')
+    if record.get('created'):
+        utc_stamp(record['created'])
+
+
 def validate(e,s):
     require(isinstance(e,dict) and all(string(e.get(k)) for k in ('id','assessment','visit','patient','key','device','time')),'无效事件或缺少标识')
     require(e.get('site')==s and e.get('kind') in KINDS,'院区或量表类型不匹配')
@@ -56,14 +68,7 @@ def validate(e,s):
     require(len(e['assessment'])<=128 and e['assessment']==e['assessment'].strip()
             and not e['assessment'].startswith('interview-') and e['assessment'].isprintable(),'无效答卷标识')
     if k=='@assessment':
-        require(isinstance(v,dict) and isinstance(v.get('patient'),dict) and isinstance(v.get('assessment'),dict),'建档信息无效')
-        person,record=v['patient'],v['assessment']
-        require(person.get('id')==e['patient'] and record.get('id')==e['assessment']
-                and all(record.get(f)==e[f] for f in ('patient','visit','kind'))
-                and all(item.get('site',s)==s for item in (person,record)),'建档信息与事件不符')
-        require(record.get('created') is None or string(record['created']),'评估时间无效')
-        if record.get('created'):
-            utc_stamp(record['created'])
+        validate_registration(e, v)
     if k=='__score':require(v is None or type(v) in (int,float) and math.isfinite(v),'分数必须为有限数值或空值')
     if k=='__status':require(v in STATES,'状态无效')
     if k=='__researchConsent':require(isinstance(v,bool),'研究授权必须为布尔值')
@@ -92,8 +97,6 @@ class InvalidEvent(ValueError):
 
 def duplicate_code(c, e):
     code = e['value']['patient'].get('code')
-    if code is None:
-        return False
     require(string(code) and code == code.strip(), '院内编号无效')
     return c.execute("""SELECT 1 FROM heads WHERE site=? AND k='@assessment' AND json_valid(v)
                         AND json_extract(v,'$.patient.code')=? AND json_extract(v,'$.patient.id')<>?""",
@@ -121,6 +124,13 @@ def validate_submission_snapshot(c, e):
     """Completion and signoff both require a complete workbench response."""
     data = e['submission']
     kind = e['kind']
+    # matches_submission has already checked each version (including same-value aliases).
+    registration = c.execute("""SELECT h.v FROM heads h JOIN events ev
+        ON ev.site=h.site AND ev.assessment=h.assessment AND ev.k=h.k AND ev.id=h.id
+        WHERE h.site=? AND h.assessment=? AND h.k='@assessment' AND ev.state IN ('apply','resolved')""",
+        (e['site'], e['assessment'])).fetchone()
+    require('@assessment' in data['versions'] and registration, '建档尚未生效，请核对院内编号')
+    validate_registration(e, json.loads(registration['v']))
     answers = {}
     for key, version in data['versions'].items():
         row = c.execute('SELECT v FROM heads WHERE site=? AND assessment=? AND k=? AND id=?',
@@ -134,9 +144,6 @@ def validate_submission_snapshot(c, e):
         if row is not None:
             answers[key] = answer_parts(json.loads(row['v']))[1]
 
-    if '@assessment' not in answers:
-        require(not c.execute("SELECT 1 FROM events WHERE site=? AND assessment=? AND k='@assessment'",
-                              (e['site'], e['assessment'])).fetchone(), '建档尚未生效，请核对院内编号')
     # SCD-Q9 is scored independently from the optional structured interview.
     required = shared.required_items(kind, {})
     for key in required:
@@ -182,11 +189,40 @@ def submission_parts(c, e):
     if e['value'] == 'signed':
         values.append(('__review', data['review']))
     for key, value in values:
-        head = gethead(c, e['site'], e['assessment'], key)
-        part = {k: v for k, v in e.items() if k != 'submission'}
-        part.update(id=uid(), key=key, value=value, base=head['id'] if head else None, parent=e['id'])
-        persist(c, part, 'apply', part['id'])
-        apply(c, part)
+        apply_part(c, e, key, value)
+
+
+def apply_part(c, e, key, value):
+    head = gethead(c, e['site'], e['assessment'], key)
+    part = {k: v for k, v in e.items() if k != 'submission'}
+    part.update(id=uid(), key=key, value=value, base=head['id'] if head else None, parent=e['id'])
+    persist(c, part, 'apply', part['id'])
+    apply(c, part)
+
+
+def return_for_correction(c, x):
+    site, aid = siteof(x), x.get('assessment')
+    require(string(aid) and string(x.get('reason')) and string(x.get('reviewer')), '请填写退回补正原因')
+    meta = c.execute('SELECT * FROM assessments WHERE site=? AND id=?', (site, aid)).fetchone()
+    status = gethead(c, site, aid, '__status')
+    require(meta and meta['status'] == 'completed' and status and json.loads(status['v']) == 'completed',
+            '只能退回本院已提交复核的评估，请刷新')
+    heads = dict(c.execute('SELECT k,id FROM heads WHERE site=? AND assessment=?', (site, aid)))
+    require(heads == x.get('versions'), '作答版本已改变，请刷新后再退回')
+    event = dict(id=uid(), site=site, assessment=aid, patient=meta['patient'], visit=meta['visit'],
+                 kind=meta['kind'], key='__status', value='draft', base=status['id'], time=now(),
+                 device='review:'+x['reviewer'], reviewer=x['reviewer'], reason=x['reason'].strip())
+    registration = gethead(c, site, aid, '@assessment')
+    if registration:
+        generation = json.loads(registration['v'])['assessment'].get('generation')
+        if generation:
+            event['generation'] = generation
+    if meta['score'] is not None:
+        apply_part(c, event, '__score', None)
+    persist(c, event, 'apply', event['id'])
+    apply(c, event)
+    project(c, site, aid)
+    return event
 
 
 def validate_new(c, e):
@@ -505,7 +541,7 @@ class Handler(BaseHTTPRequestHandler):
             require(self.headers.get_content_type()=='application/json','需要 JSON 请求')
             n=int(self.headers.get('Content-Length',0));require(0<n<=32*1024*1024,'请求长度无效')
             x=json.loads(self.rfile.read(n));require(isinstance(x,dict),'需要对象')
-            actions={'sync':sync,'resolve':resolve,'withdraw':withdraw,'export':lambda c,x:export(c,x,self.server.path.parent/'keys'),'import':lambda c,x:ingest(c,x,self.server.path.parent/'keys')}
+            actions={'sync':sync,'resolve':resolve,'return-for-correction':return_for_correction,'withdraw':withdraw,'export':lambda c,x:export(c,x,self.server.path.parent/'keys'),'import':lambda c,x:ingest(c,x,self.server.path.parent/'keys')}
         else:
             x={k:v[-1] for k,v in parse_qs(u.query).items()};actions={'query':query,'pull':pull,'conflicts':conflicts,'stats':stats,'audit':audit}
         if route=='/api/shared-dataset/import' and post:

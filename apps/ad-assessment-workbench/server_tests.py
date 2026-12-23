@@ -13,8 +13,16 @@ def submission(versions,score=None):
 
 
 def moca_events(**kwargs):
-    return [event('v1' if k == 'fluency' else 'm-' + k, k, v, **kwargs)
-            for k, v in moca_answers().items()]
+    return registered([event('v1' if k == 'fluency' else 'm-' + k, k, v, **kwargs)
+                       for k, v in moca_answers().items()])
+
+
+def registered(events):
+    first = events[0]
+    profile = dict(patient=dict(id=first['patient'], code='007'),
+                   assessment=dict(id=first['assessment'], patient=first['patient'],
+                                   visit=first['visit'], kind=first['kind']))
+    return [dict(first, key='@assessment', id='meta-'+first['assessment'], value=profile), *events]
 
 
 def versions_of(events):
@@ -46,7 +54,7 @@ class ServiceTests(unittest.TestCase):
         r=resolve(self.c,dict(site='A',id=rows[0]['id'],choice='candidate',reviewer='r',reason='compare records'))
         self.assertEqual(r['value'],3);self.assertEqual(r['status'],'resolved');self.assertFalse(conflicts(self.c,{'site':'A'})['rows'])
     def test_empty_registered_assessment_cannot_be_signed_or_scored(self):
-        profile = {'patient': {'id': 'test-patient-100'}, 'assessment': {
+        profile = {'patient': {'id': 'test-patient-100', 'code':'007'}, 'assessment': {
             'patient': 'test-patient-100', 'id': 'assessment.1', 'visit': 'visit.1', 'kind': 'SCD'}}
         self.push(event('meta', '@assessment', profile, kind='SCD'))
         for status in ('signed', 'completed'):
@@ -74,7 +82,7 @@ class ServiceTests(unittest.TestCase):
                 resolve(self.c, dict(args, choice='head'))
         for key in ('cdr.family', 'cdr.self', 'cdr.basis0'):
             answers = {**cdr_answers(), key: '   '}
-            events = [event(key+k, k, v, kind='CDR', assessment=key) for k,v in answers.items()]
+            events = registered([event(key+k, k, v, kind='CDR', assessment=key) for k,v in answers.items()])
             self.push(*events)
             self.assertIn(key, shared.report(self.c, key)['reminders']['missing_items'])
             for status in ('completed', 'signed'):
@@ -86,6 +94,37 @@ class ServiceTests(unittest.TestCase):
         package = export(self.c, dict(site='A', authorized=True), self.keys)
         ingest(self.c, {'package':package}, self.keys)
         self.assertEqual([(r['kind'],r['completed']) for r in stats(self.c,{})['rows']], [('ADAS',0)])
+
+    def test_registration_requires_nonempty_string_code(self):
+        for code in (None, '', '  ', 7, False):
+            meta = registration('SCD', 'empty', code)
+            if code is None:
+                del meta['value']['patient']['code']
+            with self.subTest(code=code), self.assertRaisesRegex(InvalidEvent, '编号'):
+                self.push(meta)
+        self.assertFalse(self.c.execute('select 1 from assessments').fetchone())
+
+    def test_complete_answers_without_registration_cannot_close_even_by_resolution(self):
+        answers = [event(k, k, v, kind='SCD') for k, v in scd_answers().items()]
+        self.push(*answers)
+        for status in ('completed', 'signed'):
+            close = event(status, '__status', status, kind='SCD', submission=submission(versions_of(answers), 9))
+            with self.assertRaisesRegex(InvalidEvent, '建档'):
+                self.push(close)
+            fork = self.push(dict(close, base='stale'))['conflicts'][0]
+            args = dict(site='A', id=fork['id'], reviewer='r', reason='check')
+            with self.assertRaisesRegex(ValueError, '建档'):
+                resolve(self.c, dict(args, choice='candidate'))
+            with self.c:
+                resolve(self.c, dict(args, choice='head'))
+        self.assertFalse(self.c.execute('select 1 from signatures').fetchone())
+        self.assertEqual(tuple(self.c.execute('select status,score from assessments').fetchone()), ('draft', None))
+        meta = registered(answers)[0]
+        self.push(meta)
+        with self.c:
+            self.c.execute("update heads set v=json_set(v,'$.assessment.visit','other') where k='@assessment'")
+        with self.assertRaisesRegex(InvalidEvent, '建档'):
+            self.push(event('wrong', '__status', 'signed', kind='SCD', submission=submission(versions_of([meta,*answers]),9)))
 
     def test_unregistered_duplicate_must_be_adopted_before_closing(self):
         first, second = [registration('SCD', name) for name in ('a1','a2')]
@@ -132,8 +171,8 @@ class ServiceTests(unittest.TestCase):
                     supplied = score
                 else:
                     supplied = wrong
-                events = [event(f'{assessment}-{key}', key, value, kind=kind, assessment=assessment)
-                          for key, value in values.items()]
+                events = registered([event(f'{assessment}-{key}', key, value, kind=kind, assessment=assessment)
+                                     for key, value in values.items()])
                 self.push(*events)
                 with self.subTest(kind=kind, field=missing, phase=phase, status=status):
                     with self.assertRaises(InvalidEvent):
@@ -148,7 +187,7 @@ class ServiceTests(unittest.TestCase):
         for kind, answers, key, label in [('SCD', scd_answers(), 's4', '从未'),
                                          ('MoCA-B', moca_answers(), 'ori.0', '待核对')]:
             answers[key] = label
-            events = [event(kind+k, k, v, kind=kind, assessment=kind) for k, v in answers.items()]
+            events = registered([event(kind+k, k, v, kind=kind, assessment=kind) for k, v in answers.items()])
             self.push(*events)
             versions = versions_of(events)
             for status, value in [('signed', 8), ('completed', 8), ('signed', None)]:
@@ -164,8 +203,8 @@ class ServiceTests(unittest.TestCase):
     def test_explicit_missing_answer_state_does_not_count_as_completed(self):
         answers = cdr_answers()
         answers['cdr.5'] = {'answer_state':'not_checked', 'value':None}
-        events = [event(f'not-checked-{key}', key, value, kind='CDR', assessment='not-checked')
-                  for key, value in answers.items()]
+        events = registered([event(f'not-checked-{key}', key, value, kind='CDR', assessment='not-checked')
+                             for key, value in answers.items()])
         self.push(*events)
         with self.assertRaises(InvalidEvent):
             self.push(event('not-checked-sign', '__status', 'signed', kind='CDR',
@@ -363,7 +402,7 @@ class ServiceTests(unittest.TestCase):
             audit(self.c,{'site':'B','assessment':'assessment.1'})
 
     def test_stale_review_cannot_be_signed_even_by_resolution(self):
-        answers=[event('a'+str(i),'s'+str(i),'经常' if i in (3,4,6) else '是',kind='SCD') for i in range(9)]
+        answers=registered([event('a'+str(i),'s'+str(i),'经常' if i in (3,4,6) else '是',kind='SCD') for i in range(9)])
         self.push(*answers)
         versions={e['key']:e['id'] for e in answers}
         self.push(event('changed','s0','否','a0',kind='SCD'))
@@ -400,7 +439,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(tuple(self.c.execute('select status,score from assessments').fetchone()),('signed',23))
 
     def test_pull_keeps_reset_and_signature_groups_together(self):
-        events = [event('a'+k,k,v,assessment='group',kind='SCD') for k,v in scd_answers().items()]
+        events = registered([event('a'+k,k,v,assessment='group',kind='SCD') for k,v in scd_answers().items()])
         for i in range(199 - len(events)):
             self.push(event(f'plain-{i}',assessment=f'plain-{i}'))
         self.push(*events)
@@ -415,7 +454,7 @@ class ServiceTests(unittest.TestCase):
         self.assertFalse(any(item.get('parent')=='group-sign' for item in second['events']))
 
     def test_revision_and_adoption_share_page_at_200(self):
-        events = [event('a'+k,k,v,kind='SCD') for k,v in scd_answers().items()]
+        events = registered([event('a'+k,k,v,kind='SCD') for k,v in scd_answers().items()])
         self.push(*events,event('sign','__status','signed',kind='SCD',
                                 submission=submission(versions_of(events),9)))
         fork=self.push(event('late','s0','否','as0',kind='SCD'))['conflicts'][0]
