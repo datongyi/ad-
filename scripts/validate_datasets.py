@@ -7,6 +7,7 @@ import csv
 import hashlib
 import json
 import math
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -57,7 +58,9 @@ def build_fixtures():
             ans("scd.interview.memory.A", "answered", "是", prompts=[pe("follow_up", "主问肯定，出现 A-E 追问")], source=[ref("F1", "8-9", "E1-A")]),
             ans("scd.interview.memory.B_frequency", "unknown", "待签核：频率标签", source=[ref("F1", "8-9", "E1-B")], note="频率映射为课程演示标签，临床负责人签核前不作诊断解释。"),
             ans("scd.interview.other_topic", "not_asked", note="本次未触发该认知主题主问。", source=[ref("F1", "8-9", "E1-E5")]),
-            ans("scd.interview.memory.E", "skipped_by_rule", note="前置主问规则不满足时不显示首次咨询追问。", prompts=[pe("skip", "依主问触发条件跳过")], source=[ref("F1", "8-9", "E1-E")]),
+            ans("scd.interview.memory.E", "answered", "3", note="模拟首次咨询在 3 个月前。", source=[ref("F1", "8-9", "E1-E")]),
+            ans("scd.interview.language", "answered", "否", source=[ref("F1", "8-9", "E2")]),
+            ans("scd.interview.language.E", "skipped_by_rule", note="找词困难主问回答否，跳过首次咨询追问。", prompts=[pe("skip", "主问回答否，跳过 A-E")], source=[ref("F1", "8-9", "E2-E")]),
             ans("scd.informant", "refused", note="本例拒绝提供知情者信息；不等同于没有知情者。", source=[ref("F1", "9-10", "知情者访谈")]),
         ], ["scd_positive", "conditional_follow_up", "frequency_label_pending_approval"]),
         ("G03", "MCI 典型边界", "mci_boundary", "MoCA-B", [
@@ -311,6 +314,20 @@ def validate():
             visit=visit_by_id.get(assessment.get("visit_id"))
             if assessment.get("patient_id") not in patient_by_id or not visit: fail(found,f"{assessment.get('assessment_id')}: broken patient/visit FK")
             elif visit.get("patient_id")!=assessment.get("patient_id"): fail(found,f"{assessment.get('assessment_id')}: visit belongs to another patient")
+            if assessment.get("scenario",{}).get("id")=="G02":
+                items={x.get("item_id"):x for x in assessment.get("answers",[]) if isinstance(x,dict)}
+                for topic,expected in (("memory","是"),("language","否")):
+                    key="scd.interview."+topic
+                    parent,child=items.get(key,{}),items.get(key+".E",{})
+                    skip=child.get("status")=="skipped_by_rule"
+                    reasons=[e.get("text","") for e in child.get("prompt_events",[]) if e.get("event")=="skip"]
+                    if (parent.get("status")!="answered" or parent.get("value")!=expected
+                            or skip!=(expected=="否") or bool(reasons)!=skip
+                            or any("主问回答否" not in reason for reason in reasons)
+                            or (skip and child.get("value") is not None)
+                            or (not skip and (child.get("status")!="answered" or
+                                not re.fullmatch(r"[0-9]+|NA",str(child.get("value")))))):
+                        fail(found,f"G02 {topic}: follow-up inconsistent with parent")
         return found
     errors.extend(check_contract(root))
     expected_patient_ids={"P-G%02d"%i for i in range(1,11)}|{"P-G10-B"}
@@ -344,6 +361,7 @@ def validate():
         ("patient primary key",lambda d:d["patients"].append(dict(d["patients"][0])),"duplicate patient_id"),
         ("visit primary key",lambda d:d["visits"].append(dict(d["visits"][0])),"duplicate visit_id"),
         ("assessment primary key",lambda d:d["assessments"].append(dict(d["assessments"][0])),"duplicate assessment_id"),
+        ("G02 skip gate",lambda d:next(x for x in d["assessments"][1]["answers"] if x["item_id"]=="scd.interview.language").update(value="是"),"follow-up inconsistent with parent"),
     ]
     for label,mutate,expected_text in mutations:
         candidate=json.loads(json.dumps(root));mutate(candidate)

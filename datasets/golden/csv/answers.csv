@@ -7,7 +7,9 @@ A-G02,scd.interview.memory,answered,是,,[],"[{""document_id"":""F1"",""physical
 A-G02,scd.interview.memory.A,answered,是,,"[{""sequence"":1,""event"":""follow_up"",""text"":""主问肯定，出现 A-E 追问""}]","[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E1-A""}]",
 A-G02,scd.interview.memory.B_frequency,unknown,待签核：频率标签,,[],"[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E1-B""}]",频率映射为课程演示标签，临床负责人签核前不作诊断解释。
 A-G02,scd.interview.other_topic,not_asked,,,[],"[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E1-E5""}]",本次未触发该认知主题主问。
-A-G02,scd.interview.memory.E,skipped_by_rule,,,"[{""sequence"":1,""event"":""skip"",""text"":""依主问触发条件跳过""}]","[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E1-E""}]",前置主问规则不满足时不显示首次咨询追问。
+A-G02,scd.interview.memory.E,answered,3,,[],"[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E1-E""}]",模拟首次咨询在 3 个月前。
+A-G02,scd.interview.language,answered,否,,[],"[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E2""}]",
+A-G02,scd.interview.language.E,skipped_by_rule,,,"[{""sequence"":1,""event"":""skip"",""text"":""主问回答否，跳过 A-E""}]","[{""document_id"":""F1"",""physical_pages"":""8-9"",""item"":""E2-E""}]",找词困难主问回答否，跳过首次咨询追问。
 A-G02,scd.informant,refused,,,[],"[{""document_id"":""F1"",""physical_pages"":""9-10"",""item"":""知情者访谈""}]",本例拒绝提供知情者信息；不等同于没有知情者。
 A-G03,moca.raw,answered,23,"{""numerator"":23,""denominator"":30,""counted"":true}",[],"[{""document_id"":""F1"",""physical_pages"":""30"",""item"":""MoCA-B""}]",
 A-G03,function.independence,answered,日常独立；复杂任务略慢,,[],"[{""document_id"":""F1"",""physical_pages"":""3"",""item"":""A8""}]",

@@ -19,6 +19,8 @@ from result_adapters import active, answer_parts, SCALE
 from result_projection import write_sheet, fingerprint
 
 SCHEMA = 'ad-shared-dataset/1.0.0'
+ANSWER_STATUSES = frozenset(('answered','refused','not_asked','skipped_by_rule',
+                             'interrupted','unable','not_applicable','unknown'))
 ALIASES = {
     'patient_code': ('patient_code','patient','code','localno','localpatientno','subject_no','patient_id','patientid','患者编号','病人编号','受试者编号','档案编号'),
     'visit_date': ('visit_date','visit','date','assessment_date','assessmentdate','assessedat','createdat','访视日期','就诊日期','评估日期','日期'),
@@ -203,7 +205,10 @@ def _schema_details(answers):
         key = key.strip()
         if key in details:
             raise ValueError(f'answers[{pos}] 的 item_id 重复（{key}）')
-        details[key] = {'state':answer.get('status') or 'unknown', 'value':answer.get('value'),
+        status = answer.get('status')
+        if not isinstance(status,str) or status not in ANSWER_STATUSES:
+            raise ValueError(f'answers[{pos}].status 不是规范答案状态')
+        details[key] = {'state':status, 'value':answer.get('value'),
                         'score':answer.get('score'), 'prompt_events':answer.get('prompt_events',[]),
                         'source_refs':answer.get('source_refs',[]), 'note':answer.get('note','')}
     return details
@@ -221,12 +226,21 @@ def _schema_rows(package, rejected, *, golden=False):
     patients = _index_rows(package['patients'], 'patient_id')
     visits = _index_rows(package['visits'], 'visit_id')
     assessments = package['assessments']
+    assessment_index = _index_rows(assessments, 'assessment_id')
     statuses = {'complete':'completed','complete_with_exceptions':'unknown','needs_review':'unknown'}
     for pos, assessment in enumerate(assessments, 1):
         if not isinstance(assessment, dict):
             rejected.append({'row':pos, 'reason':'规范评估必须为对象'})
             continue
         aid = assessment.get('assessment_id')
+        if not isinstance(aid,str) or not aid.strip():
+            rejected.append({'row':pos, 'reason':'缺少有效 assessment_id'})
+            continue
+        duplicates = assessment_index[aid.strip()]
+        if len(duplicates)>1:
+            positions = ', '.join(str(i) for i,_ in duplicates)
+            rejected.append({'row':pos, 'assessment_id':aid, 'reason':f'assessment_id 重复（第 {positions} 行）'})
+            continue
         pid = str(assessment.get('patient_id') or '').strip()
         vid = str(assessment.get('visit_id') or '').strip()
         patient_rows, visit_rows = patients.get(pid, []), visits.get(vid, [])
@@ -271,6 +285,14 @@ def _schema_rows(package, rejected, *, golden=False):
         else:
             row['source'] = '规范共享数据包'
         yield pos, row
+
+def _first_text(record, *keys):
+    for key in keys:
+        value = record.get(key)
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return ''
+
 
 def parse(content, fmt=None, source_group=None):
     """Parse JSON or CSV and return a dry-run compatible preview structure."""
@@ -458,7 +480,7 @@ def parse(content, fmt=None, source_group=None):
                     site = str(p.get('hospitalId') or p.get('hospital_id') or p.get('site_id') or p.get('site') or '').strip()
                     if pid:
                         pat_info.setdefault((site, pid), []).append({
-                            'code': str(p.get('localPatientNo') or p.get('localNo') or p.get('patient_code') or p.get('code') or pid).strip(),
+                            'code': _first_text(p, 'localPatientNo','localNo','patient_code','patientCode','code'),
                             'site': site, 'patient_id': pid,
                         })
                 visit_info = {}
@@ -467,8 +489,11 @@ def parse(content, fmt=None, source_group=None):
                     vid = str(v.get('visitId') or v.get('visit_id') or v.get('id') or '').strip()
                     if vid: visit_info.setdefault(vid, []).append(v)
                 rows = []
-                for a in raw_assessments:
-                    if not isinstance(a, dict): rows.append(a); continue
+                for pos, a in enumerate(raw_assessments, 1):
+                    if not isinstance(a, dict):
+                        rejected.append({'row':pos, 'reason':'记录必须为对象'})
+                        continue
+                    aid = a.get('assessmentId') or a.get('assessment_id')
                     pid = str(a.get('patientId') or a.get('patient_id') or a.get('patient') or '').strip()
                     asite = str(a.get('hospitalId') or a.get('hospital_id') or a.get('site_id') or a.get('site') or '').strip()
                     vid = str(a.get('visitId') or a.get('visit_id') or '').strip()
@@ -477,7 +502,7 @@ def parse(content, fmt=None, source_group=None):
                         owners = [v for v in visit_candidates
                                   if str(v.get('patientId') or v.get('patient_id') or v.get('patient') or '').strip() == pid]
                         if not owners:
-                            rejected.append({'row': len(rows)+1, 'assessment_id': a.get('assessmentId') or a.get('assessment_id'), 'reason': '访视不存在或不属于该患者，已拒收'})
+                            rejected.append({'row': pos, 'assessment_id': aid, 'reason': '访视不存在或不属于该患者，已拒收'})
                             continue
                         if asite:
                             owners = [v for v in owners if not str(v.get('hospitalId') or v.get('hospital_id') or v.get('site_id') or v.get('site') or '').strip()
@@ -487,32 +512,36 @@ def parse(content, fmt=None, source_group=None):
                                            for v in owners}
                             visit_sites.discard('')
                             if len(visit_sites) > 1:
-                                rejected.append({'row': len(rows)+1, 'assessment_id': a.get('assessmentId') or a.get('assessment_id'), 'reason': '未声明院区且访视归属不唯一，已拒收'})
+                                rejected.append({'row': pos, 'assessment_id': aid, 'reason': '未声明院区且访视归属不唯一，已拒收'})
                                 continue
                             if visit_sites: asite = next(iter(visit_sites))
                         if len(owners) != 1:
-                            rejected.append({'row': len(rows)+1, 'assessment_id': a.get('assessmentId') or a.get('assessment_id'), 'reason': '访视复合关联不唯一或院区不符，已拒收'})
+                            rejected.append({'row': pos, 'assessment_id': aid, 'reason': '访视复合关联不唯一或院区不符，已拒收'})
                             continue
                         visit = owners[0]
                     else:
                         visit = {}
                     candidates = (pat_info.get((asite, pid), []) if asite else [p for (site, p_id), vals in pat_info.items() if p_id == pid for p in vals])
                     if len(candidates) != 1:
-                        rejected.append({'row': len(rows)+1, 'assessment_id': a.get('assessmentId') or a.get('assessment_id'), 'reason': '患者院区/编号关联不唯一或不存在，已拒收'})
+                        rejected.append({'row': pos, 'assessment_id': aid, 'reason': '患者院区/编号关联不唯一或不存在，已拒收'})
                         continue
                     pmeta = candidates[0]
-                    raw_date = str(visit.get('date') or visit.get('visitDate') or a.get('assessmentDate') or a.get('visit_date') or a.get('date') or a.get('createdAt') or a.get('updatedAt') or '').strip()
-                    merged = dict(a)
-                    merged['patient_id'] = pid
-                    if visit.get('visitId') or visit.get('visit_id') or visit.get('id'): merged['visit_id'] = str(visit.get('visitId') or visit.get('visit_id') or visit.get('id'))
-                    if not merged.get('patient_code') and pmeta.get('code'):
-                        merged['patient_code'] = pmeta['code']
-                    if not merged.get('site_id') and not merged.get('hospitalId') and pmeta.get('site'):
-                        merged['site_id'] = pmeta['site']
-                    if not merged.get('site_id') and visit.get('site_id'): merged['site_id'] = visit['site_id']
-                    if not merged.get('visit_date') and raw_date:
-                        merged['visit_date'] = raw_date[:10] if len(raw_date) >= 10 else raw_date
+                    code = _first_text(a,'patient_code','patientCode','localPatientNo','localNo','code')
+                    day = _first_text(visit,'visit_date','visitDate','date')[:10]
+                    stated_day = _first_text(a,'visit_date','visitDate','date','assessment_date','assessmentDate')[:10]
+                    conflicts = []
+                    if code and pmeta['code'] and code != pmeta['code']:
+                        conflicts.append('patient_code 与患者主档不符')
+                    if stated_day and day and stated_day != day:
+                        conflicts.append('visit_date 与访视主档不符')
+                    if conflicts:
+                        rejected.append({'row':pos, 'assessment_id':aid, 'reason':'；'.join(conflicts)})
+                        continue
+                    merged = dict(a, patient_id=pid, patient_code=pmeta['code'] or code or pid,
+                                  site_id=pmeta['site'], visit_id=vid,
+                                  visit_date=day or stated_day or _first_text(a,'createdAt','updatedAt')[:10])
                     rows.append(merged)
+                    source_rows.append(pos)
             else:
                 rows = raw_assessments
         elif isinstance(obj.get('visits'), list):

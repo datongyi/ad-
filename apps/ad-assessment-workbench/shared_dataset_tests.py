@@ -423,6 +423,59 @@ class SharedDatasetTests(unittest.TestCase):
                              {'a':'2026-12-01','b':'2026-12-02'})
             self.assertEqual(len(parsed['rejected_rows']),2)
 
+    def test_multi_entity_master_values_and_original_rows_over_http(self):
+        owner = dict(hospital_id='A',patient_id='p')
+        row = dict(owner,visit_id='ok',scale='SCD',score=3)
+        package = {'patients':[dict(owner,patient_code='123')],
+                   'visits':[dict(owner,visit_id='ok',visit_date='2026-01-01')],
+                   'assessments':[dict(row,visit_id='X'),dict(row,visit_id='Y'),
+                                  dict(row,assessment_id='a'),dict(row,scale=''),
+                                  dict(row,patient_code='999'),dict(row,visit_date='2025-01-01'),
+                                  dict(row,patient_code='999',visit_date='2025-01-01')]}
+        with Server(('127.0.0.1',0),self.path) as srv:
+            thread=threading.Thread(target=srv.serve_forever,daemon=True)
+            thread.start()
+            try:
+                request=LocalClient(srv,'admin').request
+                for dry_run in (True,False):
+                    result=request('/api/shared-dataset/import',dict(format='json',content=json.dumps(package),dry_run=dry_run))
+                    self.assertEqual([e['row'] for e in result['rejected_rows']],[1,2,4,5,6,7])
+                    self.assertIn('patient_code',result['rejected_rows'][3]['reason'])
+                    self.assertIn('visit_date',result['rejected_rows'][4]['reason'])
+                    self.assertEqual(result['valid_count'],1)
+                files=request('/api/shared-dataset/export?format=csv_bundle')['files']
+            finally:
+                srv.shutdown()
+                thread.join()
+        def single(name):
+            item,=csv.DictReader(io.StringIO(files[name].lstrip('\ufeff')))
+            return item
+        patient,visit,assessment=map(single,('patients.csv','visits.csv','assessments.csv'))
+        self.assertEqual((patient['patient_code'],visit['visit_date']),('123','2026-01-01'))
+        self.assertEqual((assessment['patient_code'],assessment['visit_date']),('123','2026-01-01'))
+        self.assertEqual((assessment['patient_id'],assessment['visit_id']),(patient['patient_id'],visit['visit_id']))
+        package['visits'][0]['date']=package['visits'][0].pop('visit_date')
+        self.assertEqual([e['row'] for e in shared.parse(package)['rejected_rows']],[1,2,4,5,6,7])
+
+    def test_normative_answer_states_and_duplicate_assessment_ids(self):
+        from scripts.validate_datasets import STATUSES
+        self.assertEqual(shared.ANSWER_STATUSES,STATUSES)
+        for status in ('invalid',None,[], 'Answered'):
+            package=normative_package()
+            package['assessments'][0]['answers'][0]['status']=status
+            parsed=shared.parse(package)
+            self.assertEqual(parsed['valid_count'],9)
+            error,=parsed['rejected_rows']
+            self.assertEqual((error['row'],error['assessment_id']),(1,'A-G01'))
+            self.assertIn('answers[0].status',error['reason'])
+        package=normative_package()
+        package['assessments'][0]['assessment_id']='A-G02'
+        result=shared.import_data(self.c,package)
+        self.assertEqual(result['imported_count'],8)
+        self.assertEqual([e['row'] for e in result['rejected_rows']],[1,2])
+        self.assertTrue(all('assessment_id' in e['reason'] and '重复' in e['reason'] for e in result['rejected_rows']))
+        self.assertEqual(shared.import_data(self.c,normative_package())['imported_count'],10)
+
     def test_normative_schema_package_links_visits_and_preserves_g07_details(self):
         parsed=shared.parse(normative_package(),'json')
         self.assertEqual(parsed['detected_format'],'ad_dataset_schema_json')
@@ -514,7 +567,7 @@ class SharedDatasetTests(unittest.TestCase):
         exported=shared.export_data(self.c)
         self.assertEqual(shared.parse(exported)['records'],exported['records'])
         self.assertEqual(len(exported['records']),20)
-        self.assertEqual(sum(len(a['source_refs']) for r in expected.values() for a in r['answers']),48)
+        self.assertEqual(sum(len(a['source_refs']) for r in expected.values() for a in r['answers']),50)
         for row in exported['records']:
             original=expected[row['assessment_id']]
             self.assertEqual(row['rules_version'],original['rules_version'])
@@ -615,7 +668,7 @@ class SharedDatasetTests(unittest.TestCase):
         self.assertEqual(len(table('assessments')),22)
         self.assertEqual(sorted(key(r) for r in table('sources')),sorted(parents))
         sources={key(r):r['source'] for r in table('sources')}
-        self.assertEqual(len(table('answers')),96)
+        self.assertEqual(len(table('answers')),100)
         originals={a['assessment_id']:a for a in normative_package()['assessments']}
         for source in table('sources'):
             if source['hospital_id']!='H':
