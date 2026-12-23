@@ -23,17 +23,17 @@ async function conflicts(){
  if(!rows.length){host.textContent='本院目前没有待裁决记录。';return;}
  const reviewerAttr=ADSession.user.demo?'required':'readonly value="'+esc(ADSession.user.account)+'"';
  for(const r of rows){
-  const assess=state.assessments.find(a=>a.id===r.assessment);
-  const labels=fieldLabels(assess?.kind);
+  const labels=fieldLabels(r.kind);
   const unregistered=r.key==='@assessment'&&r.head===null;
-  host.append(ADWorkbenchUX.renderReadableConflictCard({...r,labels,localAt:r.candidate_device,remoteAt:'院内当前版本'},choice=>{
+  host.append(ADWorkbenchUX.renderReadableConflictCard({...r,labels},choice=>{
    const options=[['candidate','采纳本机提交值']];
    if(!unregistered)options.push(['head','保留院内版本']);
    if(choice==='head')options.reverse();
    const current=unregistered?'<p>建档尚未生效，请核对候选资料并填写本院未使用的编号。</p>':
      '<p>当前版：</p><pre>'+esc(JSON.stringify(r.head_value))+'</pre>';
    const code=r.key==='@assessment'?txt('patientCode','核对后的院内编号','maxlength="40"'+(unregistered?' required':'')):'';
-   dialog(unregistered?'核对候选档案':'裁决两份作答',current+'<p>候选版：</p><pre>'+esc(JSON.stringify(r.candidate_value))+'</pre>'+
+   const owner='<p>'+esc(ADWorkbenchUX.conflictContext(r))+'</p>';
+   dialog(unregistered?'核对候选档案':'裁决两份作答',owner+current+'<p>候选版：</p><pre>'+esc(JSON.stringify(r.candidate_value))+'</pre>'+
      sel('choice','采纳版本',options)+code+txt('reviewer','复核人',reviewerAttr)+txt('reason','裁决原因','required'),async f=>{
       await api('resolve',{site,id:r.id,expectedHead:r.head,...Object.fromEntries(f)});
       await Store.sync(site);await refresh();notice('裁决已记录');

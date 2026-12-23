@@ -43,7 +43,7 @@ function mountAssessmentAssist(container,context={}){
   const assessment=current.assessment||{},answers=current.answers||{},stages=current.stages||globalThis.Clinical?.stages?.[assessment.kind]||[];
   bar.max=stages.length||1;
   const visible=f=>(!f.when||f.when(answers))&&!globalThis.Clinical?.optionalField?.(assessment.kind,f,answers);
-  const hasValue=f=>{const v=answers[f.id];return v!==undefined&&v!==null&&v!=='';};
+  const hasValue=f=>Clinical.valid(f,answers[f.id]);
   const missingItems=[];stages.forEach((step,index)=>step.fields.filter(visible).forEach(field=>{if(!hasValue(field))missingItems.push({index,title:step.title,label:field.label,id:field.id});}));
   const done=Math.max(0,stages.length-new Set(missingItems.map(x=>x.index)).size);
   bar.value=done;summary.textContent='已完成 '+done+' / '+stages.length+' 步';
@@ -104,7 +104,7 @@ function renderScoreExplainCard(assessmentResult={},sourceRefs=[]){
   const parts=assessmentResult.parts||[];const names=['执行功能','词语流畅性','定向','计算','抽象','延迟回忆','视知觉','命名','注意 · 白底','注意 · 黑底'];const earned=parts.map((score,i)=>({name:names[i]||('分项 '+(i+1)),score:Number(score)||0,max:[1,2,6,3,3,5,3,4,1,2][i]||1}));
   const edu=assessmentResult.education||'';
   const eduCut={'文盲/小学':19,'中学':22,'大学':24}[edu];
-  const eduText=eduCut!==undefined?('当前档案教育层别“'+edu+'”，F4 p12 参考节点为 '+eduCut+' 分（本次'+((assessmentResult.score!=null)?(assessmentResult.score<=eduCut?' ≤ ':' > ')+eduCut+' 分':'待补齐')+'）；课程实现不加教育分。'):'显示原始分。MoCA-B 课程实现不加教育分；教育节点仅供医护参考并核对原卷。';
+  const eduText=eduCut!==undefined?('本次评估教育层别“'+edu+'”，F4 p12 参考节点为 '+eduCut+' 分（本次'+((assessmentResult.score!=null)?(assessmentResult.score<=eduCut?' ≤ ':' > ')+eduCut+' 分':'待补齐')+'）；课程实现不加教育分。'):'教育层别未确认；仅显示原始分，不解释节点。';
   bodyHtml+=(earned.length?'<ul class="ux-score-parts">'+earned.map(x=>'<li><span>'+esc(x.name)+'</span><span>'+esc(x.score)+' / '+esc(x.max)+'</span><meter min="0" max="'+esc(x.max)+'" value="'+esc(Math.min(x.score,x.max))+'"></meter></li>').join('')+'</ul>':'')
    +'<p><strong>低学历说明：</strong>'+esc(eduText)+'</p>'
    +'<p><strong>提示找回：</strong>延迟回忆仅“自由找回”计分，分类或多选提示后找回不计分。</p>';
@@ -112,10 +112,15 @@ function renderScoreExplainCard(assessmentResult={},sourceRefs=[]){
  return '<section class="ux-score-card" data-scale="'+esc(kind)+'"><h2>分值解释</h2><p class="ux-score-total">'+esc(scoreLabel)+'：<strong>'+esc(scoreDisplay)+'</strong></p><p>规则摘要：'+esc(assessmentResult.detail||'分值须结合完整记录与原量表规则复核。')+'</p>'+bodyHtml+'<p>'+pending.map(esc).join('　·　')+'</p>'+(refs.length?'<p class="ux-source-refs"><strong>原卷页码：</strong>'+refs.map(esc).join('；')+'</p>':'<p class="ux-source-refs">尚未提供原卷页码引用。</p>')+'<p class="ux-sign-warning">待临床签核：本卡片仅作施测辅助，不构成诊断或临床结论。</p></section>';
 }
 
+function conflictContext(r){
+ return ['院区 '+(r.site||'待核对'),'模拟编号 '+(r.patient_code||'待核对'),'量表 '+(r.kind||'待核对'),
+  '访视日期 '+(r.visit_date||'待核对'),'评估 ID '+(r.assessment||'待核对'),'候选设备 '+(r.candidate_device||'未提供')].join(' · ');
+}
+
 function renderReadableConflictCard(conflict={},onResolve=()=>{}){
- const labels=conflict.labels||conflict.questionNames||{};const key=String(conflict.key||conflict.field||'unknown');const title=labels[key]||conflict.question||key;const local=conflict.local??conflict.candidate_value??conflict.localValue;const remote=conflict.remote??conflict.head_value??conflict.remoteValue;const localAt=conflict.localAt||conflict.candidateAt||conflict.candidate_time||'时间未提供';const remoteAt=conflict.remoteAt||conflict.headAt||conflict.head_time||'时间未提供';const localDevice=conflict.localDevice||conflict.candidateDevice||'本机提交';const remoteDevice=conflict.remoteDevice||conflict.headDevice||'院内版本';const id=conflict.id||conflict.conflictId;
+ const labels=conflict.labels||conflict.questionNames||{};const key=String(conflict.key||conflict.field||'unknown');const title=labels[key]||conflict.question||key;const local=conflict.local??conflict.candidate_value??conflict.localValue;const remote=conflict.remote??conflict.head_value??conflict.remoteValue;const localAt=conflict.localAt||conflict.candidateAt||conflict.candidate_time||'时间未提供';const remoteAt=conflict.remoteAt||conflict.headAt||conflict.head_time||'时间未提供';const localDevice=conflict.candidate_device||conflict.localDevice||conflict.candidateDevice||'本机提交';const remoteDevice=conflict.remoteDevice||conflict.headDevice||'院内版本';const id=conflict.id||conflict.conflictId;
  const values=v=>typeof v==='string'?v:JSON.stringify(v??'未记录',null,2);
- const card=el('article');card.className='ux-conflict-card';const head=el('header',null,card);el('strong','待裁决：'+title,head);el('span','字段 '+key,head);const grid=el('div',null,card);grid.className='ux-conflict-grid';
+ const card=el('article');card.className='ux-conflict-card';const head=el('header',null,card);el('strong','待裁决：'+title,head);el('span','字段 '+key,head);el('p',conflictContext(conflict),card);const grid=el('div',null,card);grid.className='ux-conflict-grid';
  for(const [label,value,device,time] of [['本机提交值',local,localDevice,localAt],['院内版本值',remote,remoteDevice,remoteAt]]){const section=el('section',null,grid);el('h3',label,section);el('pre',values(value),section);el('p',device+' · '+time,section);}
  const unregistered=key==='@assessment'&&conflict.head===null;
  const impact=el('p',unregistered?'建档尚未生效，请核对患者资料，使用本院未占用的编号采纳候选。':'采纳版本会决定该题的当前临床记录。另一版保留在冲突记录中，裁决后请复核相关分值。',card);
@@ -155,21 +160,25 @@ function openAuditTrailModal(auditData={},labels={}){
  el('p','事件溯源与防篡改审计',d).className='ux-report-kicker';
  el('h2',(a.kind||'评估')+' · 审计时间线',d);
  el('p','院区 '+(a.site||'—')+'　·　评估编号 '+(a.id||'—')+'　·　状态 '+(({draft:'草稿',completed:'已完成',signed:'已复核'})[a.status]||a.status||'—'),d).className='ux-muted';
- const kpis=el('div',null,d);kpis.className='ux-kpi-row';
- [['事件总数',sum.event_count??events.length],['冲突记录',sum.conflict_count??confs.length],['待裁决冲突',sum.open_conflicts??0],['签核快照',sum.signature_count??sigs.length],['隔离异常重放',sum.rejected_count??0]].forEach(([k,v])=>{const box=el('div',null,kpis);box.className='ux-kpi';el('b',String(v),box);el('span',k,box);});
- const sigBox=el('section',null,d);sigBox.className='ux-sig-box';
- if(!sigs.length){
-  el('p','尚无签核快照（当前评估处于未签署/草稿阶段；复核签署后将自动固化 SHA-256 不可篡改快照）。',sigBox);
+ if(auditData.offline){
+  el('p','离线视图 · 仅显示本机保存的事件，院内冲突及签核快照联网后可核验。',d).className='ux-inline-alert';
  }else{
-  const ok=sum.all_signatures_verified!==false&&sigs.every(s=>s.verified);
-  const badge=el('p',ok?'✔ 签核快照 SHA-256 完整性校验通过':'⚠ 警告：签核快照哈希校验异常，请立即核查',sigBox);
-  badge.className=ok?'ux-verify-ok':'ux-verify-bad';
-  sigs.forEach((s,i)=>el('p','快照 #'+(i+1)+'：事件 '+String(s.event).slice(0,8)+' · 固化 '+s.item_count+' 项 · SHA-256 '+String(s.hash).slice(0,16)+'…',sigBox));
+  const kpis=el('div',null,d);kpis.className='ux-kpi-row';
+  [['事件总数',sum.event_count??events.length],['冲突记录',sum.conflict_count??confs.length],['待裁决冲突',sum.open_conflicts??0],['签核快照',sum.signature_count??sigs.length],['隔离异常重放',sum.rejected_count??0]].forEach(([k,v])=>{const box=el('div',null,kpis);box.className='ux-kpi';el('b',String(v),box);el('span',k,box);});
+  const sigBox=el('section',null,d);sigBox.className='ux-sig-box';
+  if(!sigs.length){
+   el('p','尚无签核快照（当前评估处于未签署/草稿阶段；复核签署后将自动固化 SHA-256 不可篡改快照）。',sigBox);
+  }else{
+   const ok=sum.all_signatures_verified!==false&&sigs.every(s=>s.verified);
+   const badge=el('p',ok?'✔ 签核快照 SHA-256 完整性校验通过':'⚠ 警告：签核快照哈希校验异常，请立即核查',sigBox);
+   badge.className=ok?'ux-verify-ok':'ux-verify-bad';
+   sigs.forEach((s,i)=>el('p','快照 #'+(i+1)+'：事件 '+String(s.event).slice(0,8)+' · 固化 '+s.item_count+' 项 · SHA-256 '+String(s.hash).slice(0,16)+'…',sigBox));
+  }
  }
  const tabs=el('div',null,d);tabs.className='ux-actions';
  let mode='all';
  const listHost=el('div',null,d);listHost.className='ux-audit-list';
- const stateLabel={apply:'已应用',same:'同值幂等',conflict:'产生冲突',resolved:'人工裁决'};
+ const stateLabel={pending:'待同步',invalid:'未采纳',apply:'已应用',same:'同值幂等',conflict:'产生冲突',resolved:'人工裁决'};
  function renderEvents(){
   listHost.replaceChildren();
   const filtered=events.filter(ev=>{
@@ -181,7 +190,7 @@ function openAuditTrailModal(auditData={},labels={}){
   filtered.slice().reverse().forEach(ev=>{
    const item=el('article',null,listHost);item.className='ux-audit-item is-'+esc(ev.state||'apply');
    const head=el('div',null,item);head.className='ux-audit-head';
-   el('strong','#'+ev.seq+'　'+(labels[ev.key]||ev.key),head);
+   el('strong',(ev.seq==null?'本机事件 '+ev.id:'#'+ev.seq)+'　'+(labels[ev.key]||ev.key),head);
    const pill=el('span',stateLabel[ev.state]||ev.state||'记录',head);pill.className='ux-pill is-'+(ev.state||'apply');
    const valStr=ev.key==='@assessment'?'建立评估元数据':(typeof ev.value==='string'?ev.value:JSON.stringify(ev.value));
    el('p','内容：'+(valStr.length>140?valStr.slice(0,140)+'…':valStr),item);
@@ -189,7 +198,7 @@ function openAuditTrailModal(auditData={},labels={}){
    el('small',meta,item).className='ux-muted';
   });
  }
- [['all','全部事件（'+events.length+'）'],['conflict','冲突与裁决'],['status','状态与签核']].forEach(([key,label])=>{
+ [['all',auditData.offline?'本机事件':'全部事件（'+events.length+'）'],['conflict','冲突与裁决'],['status','状态与签核']].forEach(([key,label])=>{
   const b=button(label,()=>{mode=key;tabs.querySelectorAll('button').forEach(x=>x.classList.toggle('ux-primary',x===b));renderEvents();},tabs,key==='all'?'ux-primary':'');
  });
  renderEvents();
@@ -350,5 +359,5 @@ function renderSignoffBoard(container){
 
 function download(data,name,type){const blob=data instanceof Blob?data:new Blob([typeof data==='string'?data:JSON.stringify(data,null,2)],{type:type||'application/json'});const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
-window.ADWorkbenchUX={mountTopStatusBar,mountSandboxGuide,mountAssessmentAssist,renderScoreExplainCard,renderReadableConflictCard,openPrintableReportModal,openAuditTrailModal,openPatientTimelineModal,mountSharedDatasetPanel,renderSignoffBoard};
+window.ADWorkbenchUX={mountTopStatusBar,mountSandboxGuide,mountAssessmentAssist,renderScoreExplainCard,renderReadableConflictCard,conflictContext,openPrintableReportModal,openAuditTrailModal,openPatientTimelineModal,mountSharedDatasetPanel,renderSignoffBoard};
 })();

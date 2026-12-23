@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 import server
+from result_adapters import sheets
 from result_checks import verify_database, CHECKS
 from result_dictionary import SCALES, result
 from test_answers import scd_answers, moca_answers, cdr_answers, adas_answers
@@ -144,6 +145,39 @@ class ProjectionTests(unittest.TestCase):
                 self.push(self.submit('ADAS','a',None,status))
         self.assertFalse(self.rows('signatures'))
         self.assertEqual(result('adas_cog','total_score',38)[4],'38')
+
+    def test_each_wrapped_control_has_identical_public_rows(self):
+        scd = scd_answers()
+        for i in range(5):
+            scd[f'initial{i}']='否'
+            for suffix, value in zip(('', '.a', '.b', '.c', '.d', '.e'),
+                                     ('是','是','近 6 个月内','否','是','3')):
+                scd[f'inter{i}'+suffix]=value
+        scd.update(informant='配偶', extra0='否', extra1='否', extra2='慢性的', extra3='缓慢')
+        for i in range(6):
+            scd[f'family{i}']='是'
+            scd[f'family{i}.a']='超过 5 年'
+        moca={**moca_answers(), 'fluency.note':'原话', 'pay.note':'模拟付款'}
+        for kind, answers in [('SCD',scd),('MoCA-B',moca),('CDR',cdr_answers()),('ADAS',adas_answers())]:
+            expected=list(sheets(kind,answers))
+            for key,value in answers.items():
+                with self.subTest(kind=kind,key=key):
+                    wrapped={**answers,key:dict(answer_state='answered',value=value)}
+                    self.assertEqual(list(sheets(kind,wrapped)),expected)
+
+    def test_missing_group_members_do_not_contribute_to_subtotals(self):
+        refused=dict(answer_state='refused',value=None)
+        for kind,values,missing,excluded in [
+            ('MoCA-B',moca_answers(),['ori.0','delay.1'],['orientation_score','delayed_score']),
+            ('ADAS',adas_answers(),['q1.0.0','q7.1.1','remind.0'],['q1_score','q7_score','q8_score'])]:
+            values.update(dict.fromkeys(missing,refused))
+            self.push(self.registration(kind,kind),*(self.event(k,v,kind,kind) for k,v in values.items()))
+            fields=self.answers(kind)
+            self.assertTrue(fields)
+            self.assertFalse(set(excluded).intersection(fields))
+            self.assertCountEqual(server.shared.report(self.c,kind)['reminders']['refused_items'],missing)
+            with self.assertRaises(server.InvalidEvent):
+                self.push(self.submit(kind,kind,None))
 
     def test_explicit_moca_states_and_cdr_reminders(self):
         missing = dict(answer_state='not_checked', value=None)

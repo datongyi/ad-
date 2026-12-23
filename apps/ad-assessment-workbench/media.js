@@ -58,7 +58,7 @@ async function open(assessmentId,site=Store.currentSite,generation){
   const urls=[];let rec,stream,alive=true;function halt(){if(rec&&rec.state!=='inactive')rec.stop();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
   d.addEventListener('close',()=>{alive=false;halt();urls.forEach(URL.revokeObjectURL);d.remove();if(active===d)active=null;},{once:true});
   const run=fn=>async()=>{try{await fn();}catch(err){info.textContent='操作未完成：'+err.message;}};
-  async function refresh(){const items=await Store.listMedia(site,assessmentId);if(!alive)return;urls.splice(0).forEach(URL.revokeObjectURL);gallery.replaceChildren(el('h3','已保存的本机证据（'+items.length+'）'));
+  async function refresh(){const items=await Store.listMedia(site,assessmentId,generation);if(!alive)return;urls.splice(0).forEach(URL.revokeObjectURL);gallery.replaceChildren(el('h3','已保存的本机证据（'+items.length+'）'));
     for(const m of items){const entry=el('article');entry.append(el('strong',m.label),el('small',' · '+new Date(m.time).toLocaleString()));let preview;
       if(m.type==='trace'){
         preview=el('div');const canvas=el('canvas'),paths=m.paths,redraw=setupCanvas(canvas,paths,m.source);
@@ -95,7 +95,8 @@ async function open(assessmentId,site=Store.currentSite,generation){
     const choose=btn(grid?'使用空白纸':'使用 MoCA-B 连线底图',()=>{if(paths.length){info.textContent='当前已有笔迹，请先保存再更换材料。';return;}tracePanel(grid?null:'assets/s01.png');});
     content.append(el('h3','触屏或鼠标笔迹'),choose,el('p','请在下方模拟作答。保存的轨迹可以本机回看，不发送到服务器。'),c,btn('保存本次笔迹',run(async()=>{if(!paths.length)throw Error('请先留下笔迹。');if(path)throw Error('请先抬笔。');const b=c.getBoundingClientRect();await put({type:'trace',label:grid?'MoCA-B 执行连线笔迹':'模拟笔迹',source:grid?source:null,version:1,unit:'normalized, ms',size:[b.width,b.height],paths:structuredClone(paths)});paths.length=0;redraw();})));
   }
-  tabs.append(btn('语音',audioPanel),btn('照片',photoPanel),btn('笔迹',tracePanel));audioPanel();await refresh();
+  tabs.append(btn('语音',audioPanel),btn('照片',photoPanel),btn('笔迹',tracePanel));audioPanel();
+  try{await refresh()}catch(err){tabs.replaceChildren();content.replaceChildren();info.textContent=err.message;}
 }
 window.MediaUI={open};
 })();

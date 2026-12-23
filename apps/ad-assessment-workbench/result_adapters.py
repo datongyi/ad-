@@ -1,7 +1,7 @@
 """Translate workbench controls to v1.0.0 without inventing missing observations."""
 import re
 
-from result_dictionary import SCALES, result
+from result_dictionary import SCALES, STATES, result
 
 SCALE = {'SCD': 'scd_q9', 'MoCA-B': 'mocab', 'CDR': 'cdr', 'ADAS': 'adas_cog'}
 TOTAL = {'SCD': 'total', 'MoCA-B': 'total_score', 'CDR': 'cdr_sb'}
@@ -29,7 +29,7 @@ def option(scale, field, label):
     raise ValueError(f'{scale}.{field} 未登记选项')
 
 
-def interview(key, value):
+def interview(key, value, missing=False):
     if m := re.fullmatch(r'initial([0-4])', key):
         field = 'initial_' + TOPICS[int(m[1])]
     elif m := re.fullmatch(r'inter([0-4])(?:\.([a-e]))?', key):
@@ -45,6 +45,8 @@ def interview(key, value):
         field = 'additional_' + ('cause', 'fluctuation', 'onset', 'progress')[int(m[1])]
     else:
         raise ValueError(f'SCD 未登记字段 {key}')
+    if missing:
+        return field, value
     if field.endswith('.months'):
         if value == 'NA':
             return field, {'answer_state': 'na', 'value': None}
@@ -64,6 +66,19 @@ def answer_parts(answer):
     return 'answered', answer
 
 
+def control_value(kind, key, raw):
+    """Unwrap workbench controls only. Public fields keep their own option validation."""
+    if not isinstance(raw, dict) or key.startswith(('@','__')) or key in SCALES[SCALE[kind]]:
+        return raw
+    state, value = answer_parts(raw)
+    if (set(raw) - {'answer_state','value','option_code'} or 'value' not in raw
+            or not isinstance(state,str) or state not in STATES
+            or (state == 'answered' and (raw.get('option_code') is not None or type(value) not in (str,int,float)))
+            or (state != 'answered' and raw['value'] is not None)):
+        raise ValueError(f'{kind}.{key} 作答结构或状态无效')
+    return value
+
+
 def translate(kind, key, value):
     """Return (sheet, field, answer) or None for local evidence/group components."""
     scale = SCALE[kind]
@@ -79,17 +94,22 @@ def translate(kind, key, value):
         raise ValueError('ADAS 片段不接收整表总分')
     if key in SCALES[scale]:
         return scale, key, value
+    raw = value
+    value = control_value(kind, key, raw)
+    missing = isinstance(raw, dict) and value is None
+    if missing:
+        value = raw  # preserve the state for fields with a public result row
     if kind == 'SCD':
         if m := re.fullmatch('s([0-8])', key):
             field = 'q' + str(int(m[1]) + 1)
-            return scale, field, option(scale, field, value)
-        return (INTERVIEW, *interview(key, value))
+            return scale, field, value if missing else option(scale, field, value)
+        return (INTERVIEW, *interview(key, value, missing))
     if kind == 'MoCA-B':
-        if key == 'exec' and value in ('完全按顺序', '未完全按顺序'):
-            return scale, 'executive_score', int(value == '完全按顺序')
+        if key == 'exec' and (missing or value in ('完全按顺序', '未完全按顺序')):
+            return scale, 'executive_score', value if missing else int(value == '完全按顺序')
         if key in MOCA_NUMBERS:
             return scale, MOCA_NUMBERS[key], value
-        if key in ('fluency.note', 'pay.note') and isinstance(value, str):
+        if key in ('fluency.note', 'pay.note') and (missing or isinstance(value, str)):
             return None
         for prefix, (field, _) in GROUPS.items():
             if not key.startswith(prefix):
@@ -97,12 +117,12 @@ def translate(kind, key, value):
             choices = {'ori.': ('正确', '不正确', '待核对'),
                        'delay.': ('自由找回', '分类提示后找回', '多选提示后找回', '未找回')}
             keys = [prefix + str(i) for i, _ in enumerate(SCALES[scale][field]['options'])]
-            if key in keys and value in choices.get(prefix, ('命中', '未命中')):
+            if key in keys and (missing or value in choices.get(prefix, ('命中', '未命中'))):
                 return None
     if kind == 'CDR':
         if m := re.fullmatch(r'cdr\.([0-5])', key):
             return scale, DOMAINS[int(m[1])] + '_level', value
-        if re.fullmatch(r'cdr\.(family|self|basis[0-5])', key) and isinstance(value, str):
+        if re.fullmatch(r'cdr\.(family|self|basis[0-5])', key) and (missing or isinstance(value, str)):
             return None
     if kind == 'ADAS':
         if m := re.fullmatch(r'q([17])\.([0-2])\.(0|[1-9]|1[0-9]|2[0-3])', key):
@@ -110,10 +130,12 @@ def translate(kind, key, value):
             suffix = 'recalled' if recall else 'seen'
             field = f'q{m[1]}_r{int(m[2])+1}[w{int(m[3])+1:02}].{suffix}'
             labels = ('能回忆', '未回忆') if recall else ('回答正确', '回答错误')
+            if field in SCALES[scale] and missing:
+                return scale, field, value
             if field in SCALES[scale] and value in labels:
                 # For distractors, the first (correct) option is "0" (not seen).
                 return scale, field, SCALES[scale][field]['options'][labels.index(value)][0]
-        if re.fullmatch(r'remind\.[0-2]', key) and type(value) is int and value >= 0:
+        if re.fullmatch(r'remind\.[0-2]', key) and (missing or type(value) is int and value >= 0):
             return None
     raise ValueError(f'{kind} 未登记字段或作答无效 {key}')
 
@@ -122,6 +144,8 @@ def validate_answer(kind, key, value):
     mapped = translate(kind, key, value)
     if mapped:
         result(*mapped)
+    elif isinstance(value, dict) and not key.startswith(('@','__')) and value.get('option_code') is not None:
+        raise ValueError(f'{kind}.{key} 无对应缺失选项')
 
 
 def affects_total(kind, key):
@@ -134,7 +158,8 @@ def affects_total(kind, key):
     return kind == 'MoCA-B' and not key.endswith('.note')
 
 
-def moca_groups(answers):
+def moca_groups(raw):
+    answers = {k: control_value('MoCA-B', k, v) for k, v in raw.items()}
     for prefix, (field, subtotal) in GROUPS.items():
         options = [opt[0] for opt in SCALES['mocab'][field]['options']]
         values = [answers.get(prefix + str(i)) for i in range(len(options))]
@@ -152,12 +177,13 @@ def moca_groups(answers):
     for key, field, limits in [('fluency', 'fluency_score', (8, 13)),
                                ('att.white', 'attention_white_score', (1,)),
                                ('att.black', 'attention_black_score', (2, 3))]:
-        _, value = answer_parts(answers.get(key))
+        value = answers.get(key)
         if type(value) in (int, float):
             yield field, sum(value >= n if key == 'fluency' else value <= n for n in limits)
 
 
-def adas_groups(answers):
+def adas_groups(raw):
+    answers = {k: control_value('ADAS', k, v) for k, v in raw.items()}
     for question, count, suffix in [('q1', 10, 'missed'), ('q7', 24, 'target_errors')]:
         trials = []
         for r in range(3):
@@ -183,10 +209,11 @@ def adas_groups(answers):
 
 
 def active(answers, key):
-    if key.startswith('family') and answers.get('informant') not in ('配偶', '孩子', '兄弟姐妹', '朋友', '其他'):
+    if key.startswith('family') and control_value('SCD', 'informant', answers.get('informant')) not in ('配偶', '孩子', '兄弟姐妹', '朋友', '其他'):
         return False
     if key.startswith(('inter', 'family')) and '.' in key:
-        return answers.get(key.partition('.')[0]) == '是'
+        parent = key.partition('.')[0]
+        return control_value('SCD', parent, answers.get(parent)) == '是'
     return True
 
 

@@ -73,7 +73,7 @@ def run(base):
         a.evaluate("Store.sync('A')");ack=b.evaluate("Store.sync('A')")
         assert len(ack['conflicts'])==1 and ack['pending']==0,ack
         assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.fluency)()")==2
-        b.evaluate("""async()=>{const r=await(await fetch('/api/conflicts?site=A')).json();await ADSession.request('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({site:'A',id:r.rows[0].id,choice:'candidate',reviewer:'模拟复核',reason:'核对记录'})});await Store.sync('A');}""")
+        b.evaluate("""async()=>{const r=await(await fetch('/api/conflicts?site=A')).json();await ADSession.request('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({site:'A',id:r.rows[0].id,expectedHead:r.rows[0].head,choice:'candidate',reviewer:'模拟复核',reason:'核对记录'})});await Store.sync('A');}""")
         assert b.evaluate("(async()=>(await Store.load('A')).answers.a1.fluency)()")==4
         assert b.evaluate("(async()=>(await Store.listMedia('A','a1')).length)()")==0
         ctx3,c=device();c.evaluate("s=>Store.restore('A',new Blob([s]))",backup)
@@ -194,8 +194,9 @@ def run(base):
           await Store.save('A','a1','fluency',1);
           for(let i=0;i<198;i++)await Store.save('A','left','s1','是');
           const fork=(await Store.sync('A')).conflicts.find(c=>c.assessment==='a1');
+          const current=(await (await fetch('/api/conflicts?site=A')).json()).rows.find(c=>c.id===fork.id);
           const result=await ADSession.request('/api/resolve',{method:'POST',headers:{'Content-Type':'application/json'},
-             body:JSON.stringify({site:'A',id:fork.id,choice:'candidate',reason:'核对后更正'})});
+             body:JSON.stringify({site:'A',id:fork.id,expectedHead:current.head,choice:'candidate',reason:'核对后更正'})});
           if(!result.ok)throw Error(await result.text());
           await Store.save('A','left','s2','否');await Store.sync('A');
         }""")

@@ -72,9 +72,17 @@ function valuesOf(raw){
 const missingLabels={refused:'拒答',informant_refused:'知情者拒答',interrupted:'中断',not_checked:'待核对',
  unknown:'未知',blank:'未作答',not_tested:'未施测',not_obtained:'未获取',not_applicable:'不适用',
  na:'不适用',skipped:'跳过',unable:'无法完成',no_informant:'无知情者'};
-function missingLabel(raw){
- const {state}=answerParts(raw);
- return state==='answered'?'':missingLabels[state]||'待核对';
+const evidenceWords=new Map([...Object.entries(missingLabels),...Object.values(missingLabels).map(v=>[v,v]),
+ ['未问','未问'],['not_asked','未问'],['skipped_by_rule','规则跳过'],['规则跳过','规则跳过'],['依规则跳过','依规则跳过'],
+ ['unanswered','未作答'],['unable_to_complete','不能完成'],
+ ['不能完成','不能完成'],['受访者不希望知情者提供信息','知情者拒答']]);
+function evidenceLabel(f,v){
+ return f.text&&f.id.startsWith('cdr.')&&typeof v==='string'?evidenceWords.get(v.trim().toLowerCase()):'';
+}
+function missingLabel(f,raw){
+ const {state,value}=answerParts(raw);
+ if(state==='answered')return evidenceLabel(f,value)||'';
+ return missingLabels[state]||'待核对';
 }
 function optionalField(kind,f,a){
  return (kind==='MoCA-B'&&f.text)||(kind==='SCD'&&!/^s\d$/.test(f.id)
@@ -84,12 +92,13 @@ function answerCounts(kind,raw){
  const values=valuesOf(raw),counts={unanswered:0,refused:0,interrupted:0,unchecked:0,unknown:0,otherMissing:0};
  for(const f of stages[kind].flatMap(s=>s.fields)){
   if(!visible(f,values))continue;
-  const {state,value}=answerParts(raw[f.id]);
-  if(['refused','informant_refused'].includes(state)||['受访者不希望知情者提供信息','拒答','refused'].includes(value))counts.refused++;
+  const {state,value:original}=answerParts(raw[f.id]);
+  const value=evidenceLabel(f,original)||original;
+  if(['refused','informant_refused'].includes(state)||['受访者不希望知情者提供信息','知情者拒答','拒答','refused'].includes(value))counts.refused++;
   else if(state==='interrupted'||['中断','interrupted'].includes(value))counts.interrupted++;
   else if(state==='not_checked'||value==='待核对')counts.unchecked++;
-  else if(state==='unknown')counts.unknown++;
-  else if(state!=='answered'&&state!=='blank')counts.otherMissing++;
+  else if(state==='unknown'||value==='未知')counts.unknown++;
+  else if((state!=='answered'&&state!=='blank')||evidenceLabel(f,original))counts.otherMissing++;
   else if(!valid(f,value)&&!optionalField(kind,f,values))counts.unanswered++;
  }
  return counts;
@@ -99,7 +108,7 @@ function valid(f,v){
  if(f.opts)return f.opts.includes(v);
  if(/^inter[0-4]\.e$/.test(f.id))return typeof v==='string'&&/^(?:[0-9]+|NA)$/.test(v)&&v.length<=4300;
  if(f.number)return Number.isSafeInteger(v)&&v>=0&&(f.max===undefined||v<=f.max);
- return typeof v==='string'&&v.trim().length>0;
+ return typeof v==='string'&&v.trim().length>0&&!evidenceLabel(f,v);
 }
 const answered=(f,a)=>valid(f,a[f.id]);
 const at=(a,p,n,v)=>range(n).filter(i=>a[p+i]===v).length;
@@ -157,7 +166,7 @@ function printable(kind,raw){
    if(!visible(f,a))continue;
    const label=stage.title+' · '+f.label,v=a[f.id];
    if(!answered(f,a)){
-    const reason=missingLabel(raw[f.id]);
+    const reason=missingLabel(f,raw[f.id]);
     if(reason)checks.push(label+' · '+reason);
     else if(!optionalField(kind,f,a))missing.push(label);
     continue;
@@ -216,7 +225,7 @@ function render(root,ctx){
  if(multi){let missing=fields.findIndex(f=>!answered(f,a));focused=missing<0?0:missing;}
  fields.forEach((f,fi)=>{
  let set=el('fieldset',null,section);set.style.cssText='border:1px solid #c6d5d1;border-radius:10px;padding:10px 14px;margin:12px 0;min-width:0';el('legend',f.label,set);
- const reason=missingLabel(raw[f.id]);if(reason)el('p',reason,set);
+ const reason=missingLabel(f,raw[f.id]);if(reason)el('p',reason,set);
  if(f.opts){
  const buttons=[];
  f.opts.forEach((v,i)=>{
@@ -229,7 +238,7 @@ function render(root,ctx){
  }else{
  const input=el(f.number?'input':'textarea',null,set);input.setAttribute('aria-label',f.label);input.value=a[f.id]??'';
  if(f.number){input.type='number';input.min='0';input.step='1';if(f.max!==undefined)input.max=f.max;}
- input.style.maxWidth='100%';btn('保存此项',()=>{const v=f.number?input.valueAsNumber:input.value.trim();if(!valid(f,v)){status.textContent=f.number?'请输入范围内的非负整数。':f.id.endsWith('.e')?'请输入非负整数或 NA。':'请输入内容后保存。';input.focus();return;}save(f.id,v,!multi)},set);
+ input.style.maxWidth='100%';btn('保存此项',()=>{const v=f.number?input.valueAsNumber:input.value.trim();if(!valid(f,v)&&!evidenceLabel(f,v)){status.textContent=f.number?'请输入范围内的非负整数。':f.id.endsWith('.e')?'请输入非负整数或 NA。':'请输入内容后保存。';input.focus();return;}save(f.id,v,!multi)},set);
  }
  });
  if(ctx.readOnly){

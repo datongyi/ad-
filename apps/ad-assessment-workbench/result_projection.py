@@ -8,6 +8,13 @@ from result_adapters import INTERVIEW, TOTAL, affects_total, answer_parts, sheet
 LOCAL = timezone(timedelta(hours=8))
 
 
+def utc_stamp(value):
+    instant = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if instant.tzinfo is None:
+        raise ValueError('时间必须带时区')
+    return instant.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
+
+
 def fingerprint(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False).encode()).hexdigest()
 
@@ -79,8 +86,11 @@ def project(c, site, assessment, repair=False):
         _, score = answer_parts(answers.get('__score', answers.get(total)))
         if score != meta['score']:
             c.execute('UPDATE assessments SET score=? WHERE site=? AND id=?', (score, site, assessment))
-    created = answers.get('@assessment', {}).get('assessment', {}).get('created') or meta['at']
-    instant = datetime.fromisoformat(created.replace('Z', '+00:00'))
+    created = answers.get('@assessment', {}).get('assessment', {}).get('created')
+    at = utc_stamp(created) if created else meta['at']
+    if at != meta['at']:
+        c.execute('UPDATE assessments SET at=? WHERE site=? AND id=?', (at, site, assessment))
+    instant = datetime.fromisoformat(at.replace('Z', '+00:00'))
     if instant.tzinfo is None:
         raise ValueError('评估时间必须带时区')
     day = instant.astimezone(LOCAL).date().isoformat()

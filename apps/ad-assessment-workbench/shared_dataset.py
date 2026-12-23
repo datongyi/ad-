@@ -15,7 +15,8 @@ import uuid
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from result_adapters import active, answer_parts, SCALE
+from result_adapters import active, answer_parts, control_value, SCALE
+from result_dictionary import STATES
 from result_projection import write_sheet, fingerprint
 
 SCHEMA = 'ad-shared-dataset/1.0.0'
@@ -720,6 +721,16 @@ def export_data(c, fmt='json', site_id=None):
     files['manifest.json'] = _json({'schema':SCHEMA,'created':_now(),'record_count':len(records),'files':list(files)})
     return {'format':'csv_bundle','files':files}
 
+MISSING_EVIDENCE = (STATES - {'answered'}) | set(
+    'interrupted not_asked skipped_by_rule unanswered unable_to_complete 规则跳过 拒答 知情者拒答 受访者不希望知情者提供信息 中断 未问 未作答 '
+    '待核对 未知 未施测 未获取 不适用 跳过 依规则跳过 不能完成 无法完成 无知情者'.split())
+
+
+def missing_evidence(kind, key, value):
+    return (kind == 'CDR' and key.startswith(('cdr.family','cdr.self','cdr.basis'))
+            and (not isinstance(value,str) or not value.strip() or value.strip().lower() in MISSING_EVIDENCE))
+
+
 def required_items(kind, answers):
     if kind == 'SCD':
         keys = [f's{i}' for i in range(9)]
@@ -764,7 +775,11 @@ def report(c, assessment_id=None, patient_code=None, site_id=None):
     except (ValueError,TypeError):
         visit_date=''
     clean_answers=_clean({k:v for k,v in answers.items() if not k.startswith(('@','__')) and active(answers,k)})
-    details=[{'key':k,'value':v,'explanation':_explain(a['kind'],k,v),'source':_source(a['kind'],k)} for k,v in clean_answers.items()]
+    details=[]
+    for key, raw in clean_answers.items():
+        value = control_value(a['kind'], key, raw) if answer_parts(raw)[0] == 'answered' else raw
+        details.append({'key':key,'value':value,'explanation':_explain(a['kind'],key,answer_parts(value)[1]),
+                        'source':_source(a['kind'],key)})
     states = {}
     for key, answer in clean_answers.items():
         state, value = answer_parts(answer)
@@ -772,9 +787,9 @@ def report(c, assessment_id=None, patient_code=None, site_id=None):
     incomplete = []
     for key in required_items(a['kind'], answers):
         _, value = answer_parts(answers.get(key))
-        if value is None or str(value).strip() in ('', '待核对'):
+        if value is None or str(value).strip() in ('', '待核对') or missing_evidence(a['kind'],key,value):
             incomplete.append(key)
-    refused=[k for k,state in states.items() if state in ('refused','informant_refused','拒答','受访者不希望知情者提供信息')]
+    refused=[k for k,state in states.items() if state in ('refused','informant_refused','拒答','知情者拒答','受访者不希望知情者提供信息')]
     interrupted=[k for k,state in states.items() if state in ('interrupted','中断')]
     status=answers.get('__status','draft');score=a['score']
     return {'assessment_id':a['id'],'deidentified_profile':{'patient_code':'院内-'+fingerprint([a['site'],a['patient']])[:10],'site_id':a['site']},'scale':a['kind'],'scale_version':assessment_meta.get('version') or clean_answers.get('version'),'administered_at':created,'visit_id':a['visit'],'visit_date':visit_date,'status':status,'total_score':score,'subscale_details':details,'reminders':{'missing_items':incomplete,'refused_items':refused,'interrupted_items':interrupted},'clinical_signoff':{'required':True,'signed':status=='signed','boundary':'课程系统摘要仅整理已记录数据；由有资质临床人员核对原卷、计分规则及冲突后签核。'},'disclaimer':'不构成诊断或治疗建议；纸本来源页码仅供核验，需结合当前适用版本。'}
@@ -892,6 +907,7 @@ def seed(c, sync_fn):
         patient_record={'id':patient,'code':code,'education':'文盲/小学','years':'6','created':_now()}
         assessment_record={'id':assessment,'patient':patient,'visit':visit,'kind':kind,'created':_now(),'version':kind+' / 课程演示','staff':'演示评估员','informant':'','researchConsent':False}
         assessment_record['generation']=generation
+        assessment_record['education']=patient_record['education']
         es=[{**base,'id':generation+'-meta','key':'@assessment','value':{'patient':patient_record,'assessment':assessment_record},'base':None}]
         if kind=='MoCA-B':
             values={'exec':'完全按顺序','fluency':9,'ori.0':'正确','ori.1':'正确','ori.2':'正确','ori.3':'正确','ori.4':'正确','ori.5':'正确','pay':2,'abstract.0':'命中','abstract.1':'命中','abstract.2':'命中'}

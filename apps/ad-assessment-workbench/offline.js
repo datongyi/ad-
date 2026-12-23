@@ -248,10 +248,26 @@ async function restore(site,file){
     await rq(s.meta.put({id:'cursor:'+site,value:b.cursor}));return {patients:b.patients.length,assessments:b.assessments.length,pending:b.queue.length};
   });
 }
-async function listMedia(site,id){
+async function currentAssessment(s,site,id,generation){
+  const a=await rq(s.assessments.get([site,id]));
+  if(!a||a.generation!==generation)throw Error('病例已重置，请刷新后再查看。');
+  return a;
+}
+async function localAudit(site,id,generation){
+  return trans(['assessments','heads','events'],'readonly',async s=>{
+    const a=await currentAssessment(s,site,id,generation);
+    const status=await rq(s.heads.get([site,id,'__status']));
+    const events=(await allAt(s.events,site))
+      .filter(e=>e.assessment===id&&e.generation===generation)
+      .sort((x,y)=>(x.cursor??Infinity)-(y.cursor??Infinity)||x.time.localeCompare(y.time))
+      .map(e=>({id:e.id,seq:e.cursor,key:e.key,value:e.value,time:e.time,device:e.device,
+                state:e.invalid?'invalid':e.status||'pending',reviewer:e.reviewer,reason:e.reason||e.invalid}));
+    return {offline:true,assessment:{site,id,kind:a.kind,status:status?.value||'draft'},events};
+  });
+}
+async function listMedia(site,id,generation){
   return trans(['media','assessments'],'readonly',async s=>{
-    const a=await rq(s.assessments.get([site,id]));
-    if(!a)return [];
+    const a=await currentAssessment(s,site,id,generation);
     const items=await rq(s.media.index('assessment').getAll([site,id]));
     return items.filter(m=>m.generation===a.generation);
   });
@@ -267,5 +283,5 @@ async function putMedia(site,id,record){
   });
 }
 const returnForCorrection=(site,assessment,versions,reason)=>json('/api/return-for-correction',{site,assessment,versions,reason});
-window.Store={init,load,addPatient,addAssessment,save,submit,returnForCorrection,sync,backup,restore,offlineReady,listMedia,putMedia,uuid,get currentSite(){return currentSite;}};
+window.Store={init,load,addPatient,addAssessment,save,submit,returnForCorrection,sync,backup,restore,offlineReady,localAudit,listMedia,putMedia,uuid,get currentSite(){return currentSite;}};
 })();

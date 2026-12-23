@@ -58,7 +58,8 @@ def check_workbench(page, browser, base, guide):
     show.click()  # Re-displaying an unfinished trial must retain both strokes.
     patient.click('#submit')
     patient.locator('#receipt').wait_for(state='visible',timeout=5500)
-    paths=page.evaluate("async id=>(await Store.listMedia('A',id)).at(-1).paths",aid)
+    generation=page.evaluate("id=>state.assessments.find(a=>a.id===id).generation",aid)
+    paths=page.evaluate("async ([id,g])=>(await Store.listMedia('A',id,g)).at(-1).paths",[aid,generation])
     assert len(paths)==2 and paths[0]['interrupted'] and len(paths[0]['points'])==1,paths
     old_url=patient.url
     show.click()
@@ -90,7 +91,7 @@ def check_workbench(page, browser, base, guide):
     page.get_by_text('确认并保存',exact=True).click()
     page.get_by_text('已保存的本机证据（3）').wait_for()
     page.locator('dialog[open]').get_by_role('button',name='关闭',exact=True).click()
-    evidence=page.evaluate("id=>Store.listMedia('A',id)",aid)
+    evidence=page.evaluate("([id,g])=>Store.listMedia('A',id,g)",[aid,generation])
     assert [len(m['paths']) for m in evidence if m['type']=='trace']==[2,1]
     assert len({m['generation'] for m in evidence})==1
 
@@ -146,7 +147,8 @@ def check_workbench(page, browser, base, guide):
     patient.click('#submit')
     patient.get_by_text('作答暂未保存，请告诉医护人员。').wait_for(timeout=5000)
     patient.close()
-    assert page.evaluate("id=>Store.listMedia('A',id)",aid)==[]
+    current=page.evaluate("id=>state.assessments.find(a=>a.id===id).generation",aid)
+    assert current!=generation and page.evaluate("([id,g])=>Store.listMedia('A',id,g)",[aid,current])==[]
     history=page.evaluate("""async id=>JSON.parse(await(await Store.backup('A',false)).text())
                           .media.filter(m=>m.assessment===id)""",aid)
     assert len(history)==3 and any(m.get('text')=='模拟第一代原话' for m in history)
@@ -156,6 +158,38 @@ def check_workbench(page, browser, base, guide):
     assert '模拟第一代原话' not in page.inner_text('dialog[open]')
     page.locator('dialog[open]').get_by_role('button',name='关闭',exact=True).click()
     second.close()
+    # A second tab in this same profile replaces a 24-point draft with a signed 25.
+    fresh=page.context.new_page()
+    fresh.goto(base,wait_until='networkidle')
+    fresh.evaluate("""async id=>{
+      const r=await ADSession.request('/api/sandbox/seed',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      if(!r.ok)throw Error(await r.text());
+      await Store.sync('A');
+      const a=(await Store.load('A')).assessments.find(x=>x.id===id);
+      await Store.putMedia('A',id,{generation:a.generation,type:'audio',text:'NEWGEN'});
+      await Store.save('A',a,'pay',3);
+      await Store.submit('A',id,(await Store.load('A')).versions[id],25,{by:'模拟复核'});
+      await Store.sync('A');
+    }""",aid)
+    fresh.click('[data-view=home]')
+    fresh.click(f'[data-a="{aid}"]')
+    fresh.get_by_text('已复核 · 只读',exact=True).wait_for()
+    fresh.click('#clinical-report')
+    printed=fresh.inner_text('#ux-report-dialog')
+    assert '院内已签核' in printed and '25 / 30' in printed
+    fresh.close()
+    assert '24 / 30' in page.inner_text('#clinical')
+    page.click('#clinical-report')
+    page.locator('#notice',has_text='刷新后再打印').wait_for()
+    assert not page.locator('#ux-report-dialog').count()
+    page.click('#media')
+    page.locator('dialog[open] [role=status]',has_text='刷新').wait_for()
+    assert 'NEWGEN' not in page.inner_text('dialog[open]')
+    page.keyboard.press('Escape')
+    page.evaluate('refresh()')
+    local=page.evaluate("id=>Store.localAudit('A',id,state.assessments.find(a=>a.id===id).generation)",aid)
+    assert sum(e['key']=='@assessment' for e in local['events'])==1
+    assert not any(e['value']=='旧付款原话' for e in local['events'])
     page.locator('.ux-case-links button').filter(has_text='DEMO-SYNC').click()
     page.wait_for_function("active==='sandbox-demo-sync' && document.querySelector('#saved')?.textContent==='本机草稿'")
     page.evaluate("document.querySelector('#notice').textContent=''")
@@ -250,6 +284,8 @@ def run():
                 page.locator(".ux-score-card").get_by_role("heading", name="分值解释").wait_for()
                 assert "24" in page.locator(".ux-score-card").inner_text()
                 assert "19 分" in page.locator(".ux-score-card").inner_text()
+                assert "文盲/小学节点 19 分" in page.inner_text("#clinical")
+                assert "教育层别未确认" not in page.inner_text("#main")
                 page.locator(".ux-instructions summary").click()
                 page.locator("#clinical select").select_option("7")
                 page.locator(".ux-instructions").get_by_text("当前步骤：延迟回忆", exact=True).wait_for()

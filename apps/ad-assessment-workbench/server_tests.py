@@ -50,8 +50,8 @@ class ServiceTests(unittest.TestCase):
     def test_concurrent_equal_then_descendant_and_different(self):
         self.push(event(),event('same'),event('next',value=2,base='same'),event('fork',value=3,base='v1',device='tablet.2'))
         rows=conflicts(self.c,{'site':'A'})['rows'];self.assertEqual(len(rows),1);self.assertEqual((rows[0]['head_value'],rows[0]['candidate_value']),(2,3))
-        with self.assertRaises(ValueError):resolve(self.c,dict(site='B',id=rows[0]['id'],choice='candidate',reviewer='r',reason='test'))
-        r=resolve(self.c,dict(site='A',id=rows[0]['id'],choice='candidate',reviewer='r',reason='compare records'))
+        with self.assertRaises(ValueError):resolve(self.c,dict(expectedHead=rows[0]['head'],site='B',id=rows[0]['id'],choice='candidate',reviewer='r',reason='test'))
+        r=resolve(self.c,dict(expectedHead=rows[0]['head'],site='A',id=rows[0]['id'],choice='candidate',reviewer='r',reason='compare records'))
         self.assertEqual(r['value'],3);self.assertEqual(r['status'],'resolved');self.assertFalse(conflicts(self.c,{'site':'A'})['rows'])
     def test_empty_registered_assessment_cannot_be_signed_or_scored(self):
         profile = {'patient': {'id': 'test-patient-100', 'code':'007'}, 'assessment': {
@@ -76,7 +76,7 @@ class ServiceTests(unittest.TestCase):
                 with self.subTest(kind=kind, status=status), self.assertRaises(InvalidEvent):
                     self.push(close)
                 fork = self.push(dict(close, base='stale'))['conflicts'][0]
-                args = dict(site='A', id=fork['id'], reviewer='r', reason='check')
+                args = dict(expectedHead=None,site='A', id=fork['id'], reviewer='r', reason='check')
                 with self.assertRaises(ValueError):
                     resolve(self.c, dict(args, choice='candidate'))
                 resolve(self.c, dict(args, choice='head'))
@@ -95,6 +95,94 @@ class ServiceTests(unittest.TestCase):
         ingest(self.c, {'package':package}, self.keys)
         self.assertEqual([(r['kind'],r['completed']) for r in stats(self.c,{})['rows']], [('ADAS',0)])
 
+    def test_cdr_missing_evidence_blocks_closure_and_adoption(self):
+        answers = cdr_answers()
+        evidence = ['cdr.family', 'cdr.self', *(f'cdr.basis{i}' for i in range(6))]
+        markers = [' 拒答 ', '中断', '未问', '待核对', '不适用', '不能完成', ' REFUSED ', 'interrupted']
+        answers.update(zip(evidence, markers))
+        events = registered([event(k,k,v,kind='CDR') for k,v in answers.items()])
+        self.push(*events)
+        reminders = shared.report(self.c, 'assessment.1')['reminders']
+        self.assertCountEqual(reminders['missing_items'], evidence)
+        self.assertCountEqual(reminders['refused_items'], ['cdr.family','cdr.basis4'])
+        self.assertCountEqual(reminders['interrupted_items'], ['cdr.self','cdr.basis5'])
+        for status in ('completed','signed'):
+            close = event(status,'__status',status,kind='CDR',submission=submission(versions_of(events),1.5))
+            with self.assertRaisesRegex(InvalidEvent, 'cdr.family'):
+                self.push(close)
+            fork = self.push(dict(close, base='stale'))['conflicts'][0]
+            args = dict(site='A',id=fork['id'],expectedHead=None,reviewer='r',reason='核对')
+            with self.assertRaisesRegex(ValueError, 'cdr.family'):
+                resolve(self.c, dict(args, choice='candidate'))
+            with self.c:
+                resolve(self.c, dict(args, choice='head'))
+        edits = [event('edit-'+k,k,'曾经拒答，现可独立描述日常安排',k,kind='CDR') for k in evidence]
+        self.push(*edits, event('valid','__status','signed',kind='CDR',
+                                submission=submission(versions_of(events+edits),1.5)))
+        self.assertEqual(shared.report(self.c,'assessment.1')['status'], 'signed')
+
+    def test_wrapped_controls_match_scalar_results_and_reports(self):
+        scd = dict(scd_answers(), inter0='是', inter1='否', informant='配偶', family0='是')
+        scd.update({'inter0.a':'是','inter0.b':'近 6 个月内','inter0.e':'0',
+                    'inter1.a':'是','family0.a':'超过 5 年'})
+        for kind, answers, score in [('SCD',scd,9), ('MoCA-B',moca_answers(),23),
+                                     ('CDR',cdr_answers(),1.5), ('ADAS',adas_answers(),None)]:
+            def results(aid):
+                report = shared.report(self.c, aid)
+                self.assertEqual((report['status'],report['total_score']), ('signed',score))
+                rows = self.c.execute('SELECT field_code,value,answer_state FROM scale_result '
+                                      'WHERE response_id IN (?,?) ORDER BY field_code',
+                                      (aid,'interview-'+shared.fingerprint(aid)))
+                return [tuple(row) for row in rows], report['subscale_details'], report['reminders']
+            for wrapped in (False,True):
+                aid = kind + str(wrapped)
+                events = registered([event(aid+k,k,dict(answer_state='answered',value=v) if wrapped else v,
+                                           kind=kind,assessment=aid) for k,v in answers.items()])
+                self.push(*events, event(aid+'sign','__status','signed',kind=kind,assessment=aid,
+                                         submission=submission(versions_of(events),score)))
+                if not wrapped:
+                    scalar = results(aid)
+                    continue
+                self.assertEqual(results(aid),scalar)
+                for e in events[1:]:
+                    self.assertEqual(json.loads(gethead(self.c,'A',aid,e['key'])['v']),e['value'])
+                with self.c:
+                    rebuild(self.c)
+                self.assertEqual(results(aid),scalar)
+        for obj in ({'answer_state':'answered'}, {'answer_state':'answered','value':'是','extra':0},
+                    {'answer_state':'answered','value':'是','option_code':'1'},
+                    {'answer_state':'refused','value':'是'}, {'answer_state':'bad','value':None}):
+            with self.assertRaises(InvalidEvent):
+                self.push(event('bad','s0',obj,kind='SCD'))
+
+    def test_late_registration_reindexes_visit_on_apply_resolution_and_rebuild(self):
+        for adopt in (False,True):
+            aid = 'day'+str(adopt)
+            meta = registration('SCD',aid)
+            late = '2026-11-24T16:01:00Z'
+            items = [event(aid+k,k,v,kind='SCD',assessment=aid,patient=meta['patient'],time=late)
+                     for k,v in scd_answers().items()]
+            self.push(*items)
+            def by_day(day):
+                return query(self.c,{'site':'A','patient':meta['patient'],'from':day,'to':day})['rows']
+            self.assertEqual(len(by_day('2026-11-25')),1)
+            out = self.push(meta)
+            if adopt:
+                self.assertEqual(len(by_day('2026-11-25')),1)
+                with self.c:
+                    meta = resolve(self.c,dict(site='A',id=out['conflicts'][0]['id'],expectedHead=None,
+                                              reviewer='r',reason='核对',choice='candidate',patientCode='008'))
+            self.push(event(aid+'done','__status','completed',kind='SCD',assessment=aid,patient=meta['patient'],
+                            time=late,submission=submission(versions_of([meta,*items]),9)))
+            for repair in (False,True):
+                if repair:
+                    with self.c:
+                        self.c.execute('UPDATE assessments SET at=? WHERE id=?',(utc_stamp(late),aid))
+                        rebuild(self.c)
+                self.assertEqual(by_day('2026-11-25'),[])
+                self.assertEqual(by_day('2026-11-24')[0]['at'],'2026-11-24T06:00:00.000Z')
+                self.assertEqual(shared.report(self.c,aid)['visit_date'],'2026-11-24')
+
     def test_registration_requires_nonempty_string_code(self):
         for code in (None, '', '  ', 7, False):
             meta = registration('SCD', 'empty', code)
@@ -112,7 +200,7 @@ class ServiceTests(unittest.TestCase):
             with self.assertRaisesRegex(InvalidEvent, '建档'):
                 self.push(close)
             fork = self.push(dict(close, base='stale'))['conflicts'][0]
-            args = dict(site='A', id=fork['id'], reviewer='r', reason='check')
+            args = dict(expectedHead=None,site='A', id=fork['id'], reviewer='r', reason='check')
             with self.assertRaisesRegex(ValueError, '建档'):
                 resolve(self.c, dict(args, choice='candidate'))
             with self.c:
@@ -217,7 +305,7 @@ class ServiceTests(unittest.TestCase):
         out = self.push(event('fork', value=2), event('sign', '__status', 'signed',
                         submission=submission(versions_of(events), 24)))
         def close(index, choice):
-            resolve(self.c, dict(site='A', id=out['conflicts'][index]['id'], choice=choice,
+            resolve(self.c, dict(expectedHead=('v1',None)[index],site='A', id=out['conflicts'][index]['id'], choice=choice,
                                  reviewer='r', reason='check'))
         close(0, 'head')
         with self.assertRaisesRegex(ValueError, '分值'):
@@ -232,7 +320,7 @@ class ServiceTests(unittest.TestCase):
         snapshot=self.c.execute('select hash from signatures').fetchone()[0]
         self.push(event('late',value=7,base='v1'));self.assertEqual(gethead(self.c,'A','assessment.1','fluency')['v'],'1')
         row=conflicts(self.c,{'site':'A'})['rows'][0]
-        resolve(self.c,dict(site='A',id=row['id'],choice='candidate',reviewer='r',reason='verified'))
+        resolve(self.c,dict(expectedHead=row['head'],site='A',id=row['id'],choice='candidate',reviewer='r',reason='verified'))
         self.assertEqual(self.c.execute('select status from assessments').fetchone()[0],'draft')
         self.assertEqual(gethead(self.c,'A','assessment.1','fluency')['v'],'7')
         self.assertEqual(self.c.execute('select hash from signatures').fetchone()[0],snapshot)
@@ -271,6 +359,32 @@ class ServiceTests(unittest.TestCase):
                     self.assertEqual(exc.exception.code,404)
                     exc.exception.close()
             finally:srv.shutdown();t.join()
+    def test_http_resolve_requires_observed_head_even_if_absent(self):
+        self.push(event('pay1','pay',1),event('pay2','pay',2))
+        fork = conflicts(self.c,{'site':'A'})['rows'][0]
+        self.push(event('pay3','pay',3,'pay1'))
+        self.push(registration('SCD','first'),registration('SCD','second'))
+        unregistered = conflicts(self.c,{'site':'A'})['rows'][1]
+        self.assertIsNone(unregistered['head'])
+        with Server(('127.0.0.1',0),self.path) as srv:
+            thread=threading.Thread(target=srv.serve_forever,daemon=True)
+            thread.start()
+            try:
+                client=LocalClient(srv,'reviewer-A')
+                request=dict(site='A',choice='candidate',reason='核对')
+                for row, extra in [(fork,{}),(fork,{'expectedHead':fork['head']}),(unregistered,{})]:
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        client.request('/api/resolve',dict(request,id=row['id'],**extra))
+                    with error.exception as response:
+                        self.assertEqual(response.code,400)
+                self.assertEqual(gethead(self.c,'A','assessment.1','pay')['id'],'pay3')
+                result = client.request('/api/resolve',dict(request,id=unregistered['id'],
+                                        patientCode='008',expectedHead=None))
+                self.assertEqual(result['status'],'resolved')
+            finally:
+                srv.shutdown()
+                thread.join()
+
     def test_http_projection_error_names_event_and_rolls_back_batch(self):
         with Server(('127.0.0.1',0),self.path) as srv:
             t=threading.Thread(target=srv.serve_forever,daemon=True);t.start()
@@ -357,9 +471,9 @@ class ServiceTests(unittest.TestCase):
         status_row=next(r for r in rows if r['key']=='__status')
         item_row=next(r for r in rows if r['key']=='fluency')
         with self.assertRaises(ValueError):
-            resolve(self.c,dict(site='A',id=status_row['id'],choice='candidate',reviewer='r',reason='too early'))
-        resolve(self.c,dict(site='A',id=item_row['id'],choice='head',reviewer='r',reason='keep v1'))
-        resolve(self.c,dict(site='A',id=status_row['id'],choice='candidate',reviewer='r',reason='now ready'))
+            resolve(self.c,dict(expectedHead=status_row['head'],site='A',id=status_row['id'],choice='candidate',reviewer='r',reason='too early'))
+        resolve(self.c,dict(expectedHead=item_row['head'],site='A',id=item_row['id'],choice='head',reviewer='r',reason='keep v1'))
+        resolve(self.c,dict(expectedHead=status_row['head'],site='A',id=status_row['id'],choice='candidate',reviewer='r',reason='now ready'))
         self.assertEqual(self.c.execute('select status from assessments where id=?',('assessment.1',)).fetchone()[0],'signed')
 
     def test_sync_validation_rejects_malformed_events_and_oversized_batches(self):
@@ -383,7 +497,7 @@ class ServiceTests(unittest.TestCase):
         events = moca_events()
         self.push(*events,event('e2','fluency',8,base=None,device='tablet.2'))
         c_row=conflicts(self.c,{'site':'A'})['rows'][0]
-        rep_id=resolve(self.c,dict(site='A',id=c_row['id'],choice='candidate',reviewer='审校员A',reason='核对原卷'))['id']
+        rep_id=resolve(self.c,dict(expectedHead=c_row['head'],site='A',id=c_row['id'],choice='candidate',reviewer='审校员A',reason='核对原卷'))['id']
         self.push(event('e4','__status','signed',submission=submission(dict(versions_of(events),fluency=rep_id),24)))
         rep=audit(self.c,{'site':'A','assessment':'assessment.1'})
         self.assertEqual(rep['assessment']['status'],'signed')
@@ -408,7 +522,7 @@ class ServiceTests(unittest.TestCase):
         self.push(event('changed','s0','否','a0',kind='SCD'))
         for status in ('completed','signed'):
             out=self.push(event(status,'__status',status,kind='SCD',submission=submission(versions,9)))
-            args=dict(site='A',id=out['conflicts'][0]['id'],reviewer='a',reason='check')
+            args=dict(expectedHead=None,site='A',id=out['conflicts'][0]['id'],reviewer='a',reason='check')
             with self.assertRaisesRegex(ValueError,'版本'):resolve(self.c,dict(args,choice='candidate'))
             resolve(self.c,dict(args,choice='head'))
         self.assertEqual(tuple(self.c.execute('select status,score from assessments').fetchone()),('draft',None))
@@ -430,7 +544,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(tuple(self.c.execute('select status,score from assessments').fetchone()),('completed',23))
         versions=dict(self.c.execute('select k,id from heads'))
         def close(row,choice):
-            return resolve(self.c,dict(site='A',id=row['id'],choice=choice,reviewer='r',reason='verified'))
+            return resolve(self.c,dict(expectedHead=versions[row['key']],site='A',id=row['id'],choice=choice,reviewer='r',reason='verified'))
         rows=[self.push(event(k,'__status','signed','done',submission=submission(versions,23)))['conflicts'][0] for k in ('s1','s2')]
         close(late['conflicts'][0],'head')
         with self.assertRaisesRegex(ValueError,'其他分歧'):close(rows[0],'candidate')
@@ -459,7 +573,7 @@ class ServiceTests(unittest.TestCase):
                                 submission=submission(versions_of(events),9)))
         fork=self.push(event('late','s0','否','as0',kind='SCD'))['conflicts'][0]
         self.push(*(event(f'fill-{i}',assessment='fill') for i in range(199-len(events)-4)))
-        adopted=resolve(self.c,dict(site='A',id=fork['id'],choice='candidate',reviewer='r',reason='check'))
+        adopted=resolve(self.c,dict(expectedHead='as0',site='A',id=fork['id'],choice='candidate',reviewer='r',reason='check'))
         self.push(event('after',assessment='after'))
         page=pull(self.c,dict(site='A'))
         self.assertTrue(page['more'])

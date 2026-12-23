@@ -8,9 +8,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import shared_dataset as shared
 import access
-from result_adapters import DuplicateSource, answer_parts, validate_answer
+from result_adapters import DuplicateSource, control_value, validate_answer
 from result_checks import inspect_database
-from result_projection import project, rebuild
+from result_projection import LOCAL, project, rebuild, utc_stamp
 
 ROOT = Path(__file__).resolve().parent
 UNIFIED_SCHEMA = ROOT.parent.parent / 'docs' / 'database' / 'sql' / 'schema.sql'
@@ -24,10 +24,6 @@ def uid(): return str(uuid.uuid4())
 def require(ok, message):
     if not ok: raise ValueError(message)
 def string(v): return isinstance(v,str) and bool(v.strip())
-def utc_stamp(value):
-    instant = datetime.fromisoformat(value.replace('Z', '+00:00'))
-    require(instant.tzinfo is not None, '时间必须带时区')
-    return instant.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
 def siteof(x):
     s=x.get('site');require(s in ('A','B'),'请选择 A 院或 B 院');return s
 def projectof(x):
@@ -142,13 +138,14 @@ def validate_submission_snapshot(c, e):
                                  AND alias.state='same' AND h.id=alias.canonical""",
                             (e['site'], e['assessment'], key, version)).fetchone()
         if row is not None:
-            answers[key] = answer_parts(json.loads(row['v']))[1]
+            answers[key] = control_value(kind, key, json.loads(row['v']))
 
     # SCD-Q9 is scored independently from the optional structured interview.
     required = shared.required_items(kind, {})
     for key in required:
         value = answers.get(key)
-        require(type(value) in (int, float) or string(value), f'{kind} 必答项未答齐（{key}）')
+        require((type(value) in (int, float) or string(value)) and not shared.missing_evidence(kind,key,value),
+                f'{kind} 必答项未答齐（{key}）')
 
     if kind == 'SCD':
         if '从未' in [answers[k] for k in required]:
@@ -317,14 +314,23 @@ def conflicts(c,x):
     s=siteof(x);rows=[]
     for r in c.execute('select * from conflicts where site=? and closed is null order by rowid',(s,)):
         h=gethead(c,s,r['assessment'],r['k']);body=json.loads(c.execute('select body from events where site=? and id=?',(s,r['candidate'])).fetchone()[0])
-        rows.append(dict(id=r['id'],assessment=r['assessment'],key=r['k'],head=h['id'] if h else None,candidate=r['candidate'],head_value=json.loads(h['v']) if h else None,candidate_value=body['value'],base=body['base'],candidate_device=body['device']))
+        registration = gethead(c,s,r['assessment'],'@assessment')
+        profile = json.loads(registration['v']) if registration else body['value'] if r['k']=='@assessment' else {}
+        created = profile.get('assessment',{}).get('created')
+        day = datetime.fromisoformat(created.replace('Z','+00:00')).astimezone(LOCAL).date() if created else None
+        rows.append(dict(id=r['id'],site=s,assessment=r['assessment'],key=r['k'],kind=body['kind'],
+                         patient_code=profile.get('patient',{}).get('code'),visit_date=day.isoformat() if day else None,
+                         head=h['id'] if h else None,head_value=json.loads(h['v']) if h else None,
+                         candidate=r['candidate'],candidate_value=body['value'],base=body['base'],
+                         candidate_device=body['device'],candidate_time=body['time']))
     return {'rows':rows}
 def resolve(c,x):
     s=siteof(x);require(x.get('choice') in ('head','candidate') and string(x.get('reviewer')) and string(x.get('reason')),'请选择版本并填写复核人与原因')
     row=c.execute('select * from conflicts where site=? and id=? and closed is null',(s,x.get('id'))).fetchone();require(row,'冲突不存在或已裁决')
     e=json.loads(c.execute('select body from events where site=? and id=?',(s,row['candidate'])).fetchone()[0]);head=gethead(c,s,row['assessment'],row['k'])
     old=head['id'] if head else None
-    require(x.get('expectedHead',old)==old,'当前版本已改变，请刷新后裁决')
+    require('expectedHead' in x,'请明确提供所见版本 expectedHead，无当前版本时传 null')
+    require(x['expectedHead']==old,'当前版本已改变，请刷新后裁决')
     require(e['key']!='@assessment' or head is not None or x['choice']!='head',
             '建档尚未生效，请核对后用未使用的院内编号采纳候选')
     e.update(id=uid(),base=old,device='review:'+x['reviewer'],time=now(),reviewer=x['reviewer'],reason=x['reason'],candidate=row['candidate'])

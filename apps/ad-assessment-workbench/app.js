@@ -15,7 +15,23 @@ window.addEventListener('storage',e=>{if(e.key==='patient-notice')updatePauseBut
 const fmtDate=d=>d?new Date(d).toLocaleString('zh-CN',{hour12:false}):'—';
 function fieldLabels(kind){const map={'@assessment':'建立评估档案','__status':'评估状态','__score':'评估总分','__review':'临床复核留痕','__researchConsent':'课程研究统计授权'};(Clinical.stages[kind]||[]).flatMap(st=>st.fields).forEach(f=>{map[f.id]=f.label;});return map;}
 function openPatientTimeline(pid){const p=state?.patients?.find(x=>x.id===pid);if(!p||!window.ADWorkbenchUX?.openPatientTimelineModal){notice('暂无可查看的随访档案');return;}const list=(state.assessments||[]).filter(x=>x.patient===pid);ADWorkbenchUX.openPatientTimelineModal(p,list,state.answers||{},aid=>{active=aid;go('work');},state.reconcile);}
-async function openAssessmentAudit(a,s){if(!window.ADWorkbenchUX?.openAuditTrailModal)return;let data;try{const res=await ADSession.request('/api/audit?site='+encodeURIComponent(s)+'&assessment='+encodeURIComponent(a.id),{cache:'no-store'});const body=await res.json();if(!res.ok||!body.assessment)throw Error(body.error||'尚无院内同步记录');data=body;}catch{if(state?.reconcile?.[a.id]){notice('本机改动待核对，请联网查看院内审计记录');return}const ans=state?.answers?.[a.id]||{};const keys=Object.keys(ans);data={assessment:{site:s,id:a.id,patient:a.patient,visit:a.visit,kind:a.kind,at:a.created,status:ans.__status||'draft',score:ans.__score??null},events:keys.map((k,i)=>({seq:i+1,id:'local-'+i,key:k,value:ans[k],device:'本机离线草稿（未同步）',time:a.created,state:'apply',hash:''})),signatures:[],conflicts:[],summary:{event_count:keys.length,conflict_count:0,open_conflicts:0,signature_count:0,all_signatures_verified:null,rejected_count:0}};}ADWorkbenchUX.openAuditTrailModal(data,fieldLabels(a.kind));}
+async function openAssessmentAudit(a,s){
+ if(!window.ADWorkbenchUX?.openAuditTrailModal)return;
+ let data;
+ try{
+  if(navigator.onLine){
+   const params=new URLSearchParams({site:s,assessment:a.id});
+   const res=await ADSession.request('/api/audit?'+params,{cache:'no-store'});
+   if(res.ok)data=await res.json();
+  }
+ }catch{ /* The device log remains available when the service cannot be reached. */ }
+ if(!data?.assessment){
+  data=await Store.localAudit(s,a.id,a.generation);
+ }else if(a.generation&&data.events.find(e=>e.key==='@assessment')?.value?.assessment?.generation!==a.generation){
+  notice('病例已重置，请刷新后再查看审计。');return;
+ }
+ ADWorkbenchUX.openAuditTrailModal(data,fieldLabels(a.kind));
+}
 window.openAssessmentAudit=openAssessmentAudit;window.fieldLabels=fieldLabels;
 function notice(t){$('#notice').textContent=t;clearTimeout(nt);nt=setTimeout(()=>$('#notice').textContent='',4300)}
 function bad(e){notice('未完成：'+(e.message||e));console.error(e)}
@@ -78,7 +94,7 @@ function syncUxPanels(){
  const score=Clinical.summary(a.kind,ans),values=Clinical.valuesOf(ans);
  assistCtrl?.update({assessment:a,answers:values,stages:stageList,stepIndex:currentStepIndex()});
  const scoreRoot=$('#ux-score-root');
- if(scoreRoot)scoreRoot.innerHTML=ADWorkbenchUX.renderScoreExplainCard({...score,kind:a.kind,education:a.education||p?.education||'',answers:values,...Clinical.answerCounts(a.kind,ans)},stageList.map(st=>st.source));
+ if(scoreRoot)scoreRoot.innerHTML=ADWorkbenchUX.renderScoreExplainCard({...score,kind:a.kind,education:a.education,answers:values,...Clinical.answerCounts(a.kind,ans)},stageList.map(st=>st.source));
 }
 async function save(key,value){if(closed||completed||pending||reconcile||submitting)throw Error('该评估已复核');writing++;try{const event=await Store.save(s,a,key,value,versions[key]??null);versions[key]=event.id;ans[key]=value;if(!state.dirty.includes(a.id))state.dirty.push(a.id);if($('#saved')&&active===a.id)$('#saved').textContent='已存本机 · '+new Date().toLocaleTimeString('zh-CN');syncUxPanels();uxStatus?.refresh()}catch(e){bad(e);throw e}finally{writing--}}
 const role=ADSession.user.role;
@@ -144,14 +160,16 @@ click('patient-timeline',()=>openPatientTimeline(a.patient));
 click('audit-trail',()=>openAssessmentAudit(a,s));
 click('clinical-report',async()=>{
  if(writing)throw Error('正在写入本机，请稍候');
- const local=await Store.load(s),current=local.answers[a.id]||{};
+ const local=await Store.load(s),record=local.assessments.find(row=>row.id===a.id);
+ if(!record||record.generation!==a.generation){notice('病例已重置，请刷新后再打印。');return}
+ const current=local.answers[record.id]||{};
  // Match json.dumps([site, patient], ensure_ascii=False), including the separator space.
- const identity='['+JSON.stringify(s)+', '+JSON.stringify(a.patient)+']';
+ const identity='['+JSON.stringify(s)+', '+JSON.stringify(record.patient)+']';
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity));
  const code='院内-'+Array.from(new Uint8Array(bytes).slice(0,5),v=>v.toString(16).padStart(2,'0')).join('');
  const version=local.reconcile[a.id]?'本机改动待核对 · 非院内签核结果':local.dirty.includes(a.id)?'本机草稿 · 尚未同步':local.issues.some(i=>i.assessment===a.id)?'本机记录 · 待核对':current.__status==='signed'?'院内已签核':'本机记录';
- ADWorkbenchUX.openPrintableReportModal({title:'认知评估记录摘要',patientCode:code,kind:a.kind,date:fmtDate(a.created),
-  profile:code+' · '+s+' · '+version,...Clinical.printable(a.kind,current)});
+ ADWorkbenchUX.openPrintableReportModal({title:'认知评估记录摘要',patientCode:code,kind:record.kind,date:fmtDate(record.created),
+  profile:code+' · '+s+' · '+version,...Clinical.printable(record.kind,current)});
 });
 click('mode',()=>{if(closed||completed||pending||reconcile||role==='reviewer')return;setScoreMode(!scoreMode);if(scoreMode)$('#mode').focus()});click('back',()=>go('home'));click('media',()=>MediaUI.open(a.id,s,a.generation));if(!reconcile&&(role!=='clinician'||closed))click('review',()=>{if(closed){dialog('本次复核留痕','<p>记录员：'+esc(ans.__review?.by)+'<br>时间：'+esc(fmtDate(ans.__review?.at))+'<br>摘要：'+esc(ans.__review?.detail)+'</p>',async()=>{},'关闭');return}if(writing)throw Error('正在写入本机，请稍候');const r=Clinical.summary(a.kind,ans),snapshot={...versions};dialog('复核本次课程记录','<p>'+esc(r.detail)+'</p><p>院内确认签核后，当前课程记录将设为只读。CDR / ADAS 的复核范围仅为已实现的演示片段。</p>'+txt('by','复核人',ADSession.user.demo?'required maxlength="32"':'readonly value="'+esc(ADSession.user.account)+'"'),async f=>{if(!r.complete)throw Error('请先补齐演示范围内的必填记录');const by=f.get('by').trim();if(!by)throw Error('请填写复核人');await submitRecord(snapshot,r,{by,at:new Date().toISOString(),detail:r.detail,version:a.version})},'确认复核')})}
 document.addEventListener('keydown',e=>{if(!state)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!writing&&!document.querySelector('dialog[open]')){e.preventDefault();go('home');setTimeout(()=>$('#search')?.focus(),80);return}if(e.key==='Escape'){setScoreMode(false);return}if(view!=='work'||!scoreMode||e.repeat||e.isComposing||pressed||writing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!document.hasFocus()||document.querySelector('dialog[open]')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;const m=/^(?:Numpad|Digit)([0-5])$/.exec(e.code);if(!m)return;e.preventDefault();const keys=[...document.querySelectorAll('#clinical [data-score-key="'+m[1]+'"]')].filter(b=>!b.disabled&&b.getClientRects().length);if(keys.length!==1){notice('请先选定一道可用按键评分的题');return}pressed=e.code;keys[0].click()});window.addEventListener('keyup',e=>{if(pressed===e.code)pressed=''});window.addEventListener('blur',()=>{setScoreMode(false)});

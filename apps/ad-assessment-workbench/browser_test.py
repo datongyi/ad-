@@ -3,10 +3,84 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from server import Server
-from test_answers import moca_answers, scd_answers
+from test_answers import moca_answers, scd_answers, cdr_answers
 from result_checks import verify_database
 from playwright.sync_api import sync_playwright
 import json, os, re
+
+
+def offline_audit_and_evidence(browser,base):
+    ctx=browser.new_context()
+    page=ctx.new_page()
+    page.goto(base,wait_until='networkidle')
+    page.evaluate("""async ([scd,cdr])=>{
+      await Store.addPatient('A',{id:'history',code:'SYN-HISTORY'});
+      for(const [id,kind,answers] of [['history','SCD',scd],['evidence','CDR',cdr]]){
+        await Store.addAssessment('A',{id,patient:'history',kind,visit:id,created:new Date().toISOString()});
+        for(const [key,value] of Object.entries(answers))await Store.save('A',id,key,value);
+      }
+      await Store.save('A','history','s0','否');
+      await Store.sync('A');await refresh();
+    }""",[scd_answers(),{**cdr_answers(),'cdr.family':'拒答','cdr.self':'中断'}])
+    page.click('[data-a=evidence]')
+    assert 'CDR-SB 1.5' in page.inner_text('#clinical')
+    assert page.locator('.ux-missing-list button').count()==2
+    page.click('#review')
+    page.fill('dialog [name=by]','模拟复核')
+    page.click('dialog [type=submit]')
+    page.locator('dialog [role=alert]',has_text='请先补齐').wait_for()
+    page.keyboard.press('Escape')
+    page.click('#back')
+    page.click('[data-a=history]')
+    page.click('#review')
+    page.fill('dialog [name=by]','模拟复核')
+    page.click('dialog [type=submit]')
+    page.get_by_text('已复核 · 只读',exact=True).wait_for()
+    page.click('#audit-trail')
+    dialog=page.locator('#ux-audit-dialog')
+    dialog.get_by_text('完整性校验通过',exact=False).wait_for()
+    online=dialog.locator('.ux-audit-item').all_inner_texts()
+    assert len(online)==14
+    dialog.get_by_role('button',name='关闭').click()
+    page.route('**/api/audit?*',lambda route:route.abort())
+    for disconnected in (False,True):
+        ctx.set_offline(disconnected)
+        page.click('#audit-trail')
+        dialog.get_by_text('联网后可核验',exact=False).wait_for()
+        body=dialog.inner_text()
+        assert '离线视图' in body and '已复核' in body and '草稿' not in body
+        assert '校验通过' not in body and not dialog.locator('.ux-kpi,.ux-sig-box').count()
+        offline=dialog.locator('.ux-audit-item').all_inner_texts()
+        assert offline==[line.partition(' · 摘要：')[0] for line in online]
+        dialog.get_by_role('button',name='关闭').click()
+    ctx.close()
+
+
+def conflict_owners(browser,base):
+    ctx=browser.new_context()
+    page=ctx.new_page()
+    page.goto(base,wait_until='networkidle')
+    page.evaluate("""async()=>{
+      const events=[];
+      for(const [id,code] of [['visitA1','SYN-ALPHA'],['visitA2','SYN-BETA']]){
+        const e={site:'A',device:'same-device',assessment:id,patient:id,visit:id,kind:'SCD',
+                 base:null,time:'2026-11-24T16:01:00Z'};
+        const assessment={id,patient:id,visit:id,kind:e.kind,created:e.time};
+        events.push({...e,id:id+'-meta',key:'@assessment',value:{assessment,patient:{id,code}}},
+                    {...e,id:id+'-head',key:'s0',value:'是'},{...e,id:id+'-fork',key:'s0',value:'否'});
+      }
+      const r=await ADSession.request('/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({site:'A',events})});
+      if(!r.ok)throw Error(await r.text());
+    }""")
+    page.click('#nav [data-view=data]')
+    for aid,code in [('visitA1','SYN-ALPHA'),('visitA2','SYN-BETA')]:
+        card=page.locator('.ux-conflict-card',has_text=code)
+        card.get_by_role('button',name='采纳本机提交值').click()
+        for text in [card.inner_text(),page.inner_text('dialog[open]')]:
+            assert all(v in text for v in ('院区 A',code,aid,'SCD','2026-11-25','候选设备 same-device')),text
+        page.click('dialog[open] .cancel')
+    ctx.close()
 
 
 def stale_tabs(browser,base):
@@ -107,7 +181,7 @@ def explicit_answers_and_print(browser,base):
     p=ctx.new_page()
     p.goto(base,wait_until='networkidle')
     p.evaluate("""async answers=>{
-      await Store.addPatient('A',{id:'objects',code:'OBJECTS'});
+      await Store.addPatient('A',{id:'objects',code:'OBJECTS',education:'文盲/小学'});
       for(const [id,pay] of Object.entries({scalar:2,wrapped:{answer_state:'answered',value:2},
                                             refusal:{answer_state:'refused',value:null}})){
         await Store.addAssessment('A',{id,patient:'objects',kind:'MoCA-B',visit:id});
@@ -121,6 +195,9 @@ def explicit_answers_and_print(browser,base):
         p.select_option('#clinical select','5')
         pay=p.locator('#clinical input[type=number]')
         card=p.inner_text('#ux-score-root')
+        if aid=='scalar':
+            assert '教育层别未确认' in card and '教育层别未确认' in p.inner_text('#clinical')
+            assert '19 分' not in card
         p.click('#clinical-report')
         report=p.inner_text('#ux-report-dialog')
         if aid=='refusal':
@@ -359,6 +436,8 @@ def run():
         signed_tabs_and_pending_edits(browser,base)
         explicit_answers_and_print(browser,base)
         legacy_codes_and_site_steps(browser,base)
+        offline_audit_and_evidence(browser,base)
+        conflict_owners(browser,base)
         assert not errors, errors
         browser.close();server.shutdown()
         verify_database(server.path)

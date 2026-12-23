@@ -54,6 +54,19 @@ a['att.black']=4;assert.equal(summary('MoCA-B',a).score,27);
 a['ori.0']='待核对';assert.equal(summary('MoCA-B',a).score,null);
 a['ori.0']='正确';delete a['imm1.4'];assert.equal(summary('MoCA-B',a).complete,false);
 });
+test('CDR 缺失词不作证据，保留六域 SB 和含状态字样的原话',()=>{
+ const a=fill('CDR',f=>f.text?'之前拒答，今天能独立回忆近期事件':.5);
+ assert.equal(summary('CDR',a).complete,true);
+ for(const f of fields('CDR').filter(f=>f.text)){
+  for(const word of ['拒答','中断','未问','待核对','不适用','不能完成','规则跳过','REFUSED','interrupted','not_asked','未知','无法完成']){
+   const raw={...a,[f.id]:'  '+word+' '},r=summary('CDR',raw);
+   assert.equal(r.score,3);assert.equal(r.complete,false,word);
+   assert.equal(printable('CDR',raw).checks.length,1);
+  }
+ }
+ const counts=answerCounts('CDR',{...a,'cdr.family':' 拒答 ','cdr.self':' 中断 '});
+ assert.deepEqual([counts.refused,counts.interrupted],[1,1]);
+});
 test('CDR 两条命中异值，SB 仍可算，不能用排序遮掉冲突',()=>{
 const a=Object.fromEntries([0,0,0,0,1,1].map((v,i)=>['cdr.'+i,v]));
 const r=summary('CDR',a);assert.equal(r.global,null);assert.equal(r.score,2);assert.deepEqual(r.matches,[{rule:'3.1',value:0},{rule:'4.3',value:.5}]);assert.equal(r.complete,false);
