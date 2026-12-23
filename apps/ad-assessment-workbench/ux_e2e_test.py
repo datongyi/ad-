@@ -97,9 +97,19 @@ def check_workbench(page, browser, base, guide):
 
     report=page.locator('#ux-report-dialog')
     page.select_option('#clinical select','3')
+    page.fill('#clinical textarea','梨、苹果、桃子')
+    assert page.locator('#clinical [data-unsaved]').first.is_visible()
     page.fill('#clinical input[type=number]','14')
     page.locator('#clinical fieldset').last.get_by_text('保存此项').click()
     page.wait_for_function("writing===0")
+    assert page.locator('#clinical textarea').input_value()=='梨、苹果、桃子'
+    assert '尚未保存' in page.inner_text('#clinical')
+    saved_mid=page.evaluate("Store.load('A')")['answers'][aid]
+    assert saved_mid['fluency']==14 and 'fluency.note' not in saved_mid
+    page.locator('#clinical fieldset').first.get_by_text('保存此项').click()
+    page.wait_for_function("writing===0")
+    assert not page.locator('#clinical [data-unsaved]').first.is_visible()
+    assert page.evaluate("Store.load('A')")['answers'][aid]['fluency.note']=='梨、苹果、桃子'
     page.click('#clinical-report')
     assert '25 / 30' in report.inner_text() and '本机草稿' in report.inner_text()
     assert '有效水果个数　14' in report.text_content()
@@ -264,12 +274,36 @@ def run():
 
                 page.get_by_role("button", name="3分钟快速验收").click()
                 guide = page.locator("#ux-sandbox")
+                for step_idx in (0, 1):
+                    guide.locator(".ux-checklist li").nth(step_idx).get_by_role("button", name="开始").click()
+                    guide.locator("[data-ux-status]").get_by_text("请先一键载入演示病例", exact=False).wait_for()
+                    assert guide.locator(".ux-progress-text").inner_text() == "已完成 0 / 5"
+                    assert guide.locator(".ux-checklist input:checked").count() == 0
+                    assert len(context.pages) == 1
                 guide.get_by_role("button", name="一键载入演示病例").click()
                 page.locator(".ux-case-links button").first.wait_for()
                 assert page.locator(".ux-case-links button").count() == 3
                 guide.get_by_role("button", name="一键载入演示病例").click()
                 page.wait_for_function("document.querySelectorAll('.ux-case-links button').length === 3")
                 assert page.locator(".ux-case-links button").count() == 3
+                guide.locator(".ux-checklist li").nth(0).get_by_role("button", name="开始").click()
+                guide.get_by_text("已完成 1 / 5", exact=True).wait_for()
+                assert page.evaluate("active") == "sandbox-demo-moca"
+                with page.expect_popup() as guide_popup:
+                    guide.locator(".ux-checklist li").nth(1).get_by_role("button", name="开始").click()
+                guide_patient = guide_popup.value
+                guide.get_by_text("已完成 2 / 5", exact=True).wait_for()
+                guide_patient.locator("img").wait_for(state="visible")
+                guide_patient.wait_for_function("document.querySelector('img').naturalWidth > 0")
+                assert "s01.png" in guide_patient.url
+                assert "正在准备本题材料" not in guide_patient.inner_text("#guide")
+                page.select_option("#clinical select", "8")
+                page.get_by_role("button", name="在受试屏展示本题图版").click()
+                guide_patient.wait_for_url("**/*s02.png*")
+                guide_patient.wait_for_function("document.querySelector('img').naturalWidth > 0")
+                assert len(context.pages) == 2
+                guide_patient.close()
+                page.select_option("#clinical select", "0")
                 page.locator(".ux-case-links button").filter(has_text="DEMO-MOCA").click()
 
                 try:
@@ -332,6 +366,21 @@ def run():
                 page.locator(".ux-case-links button").filter(has_text="DEMO-CDR").click()
                 page.locator('.ux-score-card[data-scale="CDR"]').wait_for()
                 assert "Global CDR 规则匹配" in page.locator(".ux-score-card").inner_text()
+                page.select_option("#clinical select", "2")
+                page.fill("#clinical textarea", "家庭账单无法按时处理")
+                page.locator("#clinical fieldset").last.get_by_role("button", name="1 · 近事遗忘突出，妨碍日常").click()
+                page.wait_for_function("writing===0")
+                assert page.locator("#clinical textarea").input_value() == "家庭账单无法按时处理"
+                assert "尚未保存" in page.inner_text("#clinical")
+                cdr_saved = page.evaluate("Store.load('A')")["answers"]["sandbox-demo-cdr"]
+                assert cdr_saved["cdr.0"] == 1 and cdr_saved["cdr.basis0"] == "近期功能变化证据"
+                page.locator(".ux-case-links button").filter(has_text="DEMO-MOCA").click()
+                page.locator('.ux-score-card[data-scale="MoCA-B"]').wait_for()
+                page.locator(".ux-case-links button").filter(has_text="DEMO-CDR").click()
+                page.locator('.ux-score-card[data-scale="CDR"]').wait_for()
+                page.select_option("#clinical select", "2")
+                assert page.locator("#clinical textarea").input_value() == "近期功能变化证据"
+                assert "尚未保存" not in page.inner_text("#clinical")
 
                 page.locator('#nav button[data-view="data"]').click()
                 try:

@@ -157,7 +157,8 @@ function adasScore(a){
  return {complete:!!(f1&&f7&&q8!==null),score:null,q1:f1,q7:f7,q8,q1counts,q7counts,q7DistractorCounts,reminders:n,detail:'片段 Q1 '+fmt(f1)+'，Q7 '+fmt(f7)+'，Q8 '+(q8??'未齐')+'；不输出整表总分'};
 }
 function summary(kind,a={}){return ({SCD:scdScore,'MoCA-B':mocaScore,CDR:cdrScore,ADAS:adasScore}[kind]||(()=>({complete:false,score:null,detail:'未知量表'})))(valuesOf(a));}
-const active=new Map(), mounted=new WeakMap();
+const active=new Map(), mounted=new WeakMap(), drafts=new Map();
+let draftScope='';
 function printable(kind,raw){
  const a=valuesOf(raw);
  const result=summary(kind,a),missing=[],checks=[],observations=[],sourceRefs=[];
@@ -194,6 +195,10 @@ function render(root,ctx){
  const {kind,id,site,generation}=ctx.assessment,raw=ctx.answers||{},a=valuesOf(raw),all=stages[kind];
  if(!all){root.textContent='未知量表版本';return;}
  const token={};mounted.set(root,token);
+ const scopeKey=JSON.stringify([ctx.site??site,id,generation??null]);
+ if(draftScope&&draftScope!==scopeKey)drafts.clear();
+ draftScope=scopeKey;
+ if(ctx.readOnly)drafts.clear();
  const cacheKey=JSON.stringify([ctx.site??site,id,kind,generation]);
  let index=active.get(cacheKey);
  if(!Number.isInteger(index)||index<0||index>=all.length){
@@ -212,10 +217,10 @@ function render(root,ctx){
  el('h3',s.title,section);el('p',s.help,section);
  if(s.asset)btn('在受试屏展示本题图版',()=>ctx.stimulus('assets/'+s.asset+'.png'),section);
  const status=el('p','',section);status.setAttribute('aria-live','polite');
- let busy=false;
- async function save(k,v,advance){
+ let busy=false,restoredDraft=false;
+ async function save(k,v,advance,dKey){
  if(ctx.readOnly||busy||mounted.get(root)!==token)return;busy=true;
- try{await ctx.save(k,v);raw[k]=v;if(mounted.get(root)===token&&root.isConnected){go(advance&&index<all.length-1?index+1:index);}}
+ try{await ctx.save(k,v);raw[k]=v;if(dKey)drafts.delete(dKey);if(mounted.get(root)===token&&root.isConnected){go(advance&&index<all.length-1?index+1:index);}}
  catch(e){status.textContent='本次未保存：'+(e.message||e);}
  finally{busy=false;}
  }
@@ -236,11 +241,23 @@ function render(root,ctx){
  const focus=()=>{for(const b of section.querySelectorAll('[data-score-key]'))delete b.dataset.scoreKey;buttons.forEach((b,i)=>b.dataset.scoreKey=i)};
  set.onfocusin=focus;
  }else{
- const input=el(f.number?'input':'textarea',null,set);input.setAttribute('aria-label',f.label);input.value=a[f.id]??'';
+ const savedValue=a[f.id]===undefined||a[f.id]===null?'':String(a[f.id]);
+ const dKey=JSON.stringify([ctx.site??site,id,generation??null,f.id]);
+ if(ctx.readOnly||drafts.get(dKey)===savedValue)drafts.delete(dKey);
+ const hasDraft=drafts.has(dKey);
+ if(hasDraft)restoredDraft=true;
+ const input=el(f.number?'input':'textarea',null,set);input.setAttribute('aria-label',f.label);input.value=hasDraft?drafts.get(dKey):savedValue;
+ const draftNote=el('small',hasDraft?'当前输入尚未保存':'',set);
+ draftNote.hidden=!hasDraft;draftNote.dataset.unsaved='';draftNote.style.cssText='display:block;color:#9a4d00;margin:4px 0';
+ input.oninput=()=>{
+  if(input.value===savedValue){drafts.delete(dKey);draftNote.textContent='';draftNote.hidden=true;}
+  else{drafts.set(dKey,input.value);draftNote.textContent='当前输入尚未保存';draftNote.hidden=false;}
+ };
  if(f.number){input.type='number';input.min='0';input.step='1';if(f.max!==undefined)input.max=f.max;}
- input.style.maxWidth='100%';btn('保存此项',()=>{const v=f.number?input.valueAsNumber:input.value.trim();if(!valid(f,v)&&!evidenceLabel(f,v)){status.textContent=f.number?'请输入范围内的非负整数。':f.id.endsWith('.e')?'请输入非负整数或 NA。':'请输入内容后保存。';input.focus();return;}save(f.id,v,!multi)},set);
+ input.style.maxWidth='100%';btn('保存此项',()=>{const v=f.number?input.valueAsNumber:input.value.trim();if(!valid(f,v)&&!evidenceLabel(f,v)){status.textContent=f.number?'请输入范围内的非负整数。':f.id.endsWith('.e')?'请输入非负整数或 NA。':'请输入内容后保存。';input.focus();return;}save(f.id,v,!multi,dKey)},set);
  }
  });
+ if(restoredDraft&&!ctx.readOnly)status.textContent='同组另有尚未保存的输入，请核对后单独保存';
  if(ctx.readOnly){
  for(const control of section.querySelectorAll('fieldset button, fieldset input, fieldset textarea'))control.disabled=true;
  for(const control of section.querySelectorAll('[data-score-key]'))delete control.dataset.scoreKey;

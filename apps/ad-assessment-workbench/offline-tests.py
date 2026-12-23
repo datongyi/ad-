@@ -145,7 +145,7 @@ def run(base):
           for(const [key,value] of Object.entries(answers))await Store.save('A','a1',key,value);
         }""")
         assert not a.evaluate("Store.sync('A')")['conflicts']
-        d.evaluate("Store.sync('A')")
+        for page in (c,d):page.evaluate("Store.sync('A')")
         answers=d.evaluate("async()=> (await Store.load('A')).answers")
         assert answers['left']['inter0.e']=='3' and answers['a1']['fluency']==7
         a.evaluate("Store.save('A','left','inter0.e','-1')")

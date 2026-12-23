@@ -83,6 +83,86 @@ def conflict_owners(browser,base):
     ctx.close()
 
 
+def duplicate_demo_registration_and_recovery(browser,base):
+    first=browser.new_context()
+    p=first.new_page()
+    p.goto(base,wait_until='networkidle')
+    p.evaluate("""async()=>{
+      await Store.addPatient('A',{id:'existing-demo',code:'DEMO-MOCA'});
+      await Store.addAssessment('A',{id:'existing-scd',patient:'existing-demo',kind:'SCD',visit:'v-existing'});
+      await Store.save('A','existing-scd','s0','是');
+      await Store.sync('A');await refresh();await Store.offlineReady();
+    }""")
+    p.get_by_role('button',name='3分钟快速验收').click()
+    p.locator('#ux-sandbox').get_by_role('button',name='一键载入演示病例').click()
+    p.locator('.ux-case-links button').first.wait_for()
+    before=p.evaluate("Store.load('A')")['answers']['sandbox-demo-moca']
+    assert len(before)==44 and before['__score']==24
+    p.click('#nav [data-view=data]')
+    card=p.locator('.ux-conflict-card',has_text='DEMO-MOCA')
+    card.get_by_role('button',name='采纳本机提交值').click()
+    p.fill('dialog[open] [name=patientCode]','DEMO-MOCA-02')
+    p.fill('dialog[open] [name=reviewer]','复核员')
+    p.fill('dialog[open] [name=reason]','同院重号改为独立演示编号')
+    p.click('dialog[open] [type=submit]')
+    p.locator('dialog[open]').wait_for(state='hidden')
+    p.locator('#notice',has_text='裁决已记录').wait_for()
+    p.evaluate("async()=>{await Store.sync('A');await refresh()}")
+    after_first=p.evaluate("Store.load('A')")
+    assert any(pt['code']=='DEMO-MOCA-02' for pt in after_first['patients'])
+    assert len(after_first['answers']['sandbox-demo-moca'])==44 and after_first['answers']['sandbox-demo-moca']['__score']==24
+    p.click('#nav [data-view=home]')
+    p.click('[data-a=sandbox-demo-moca]')
+    assert 'DEMO-MOCA-02' in p.inner_text('#main') and '24 / 30' in p.inner_text('#clinical')
+
+    fresh_ctx=browser.new_context()
+    fresh=fresh_ctx.new_page()
+    fresh.goto(base,wait_until='networkidle')
+    fresh.evaluate("async()=>{await Store.sync('A');await refresh()}")
+    after_fresh=fresh.evaluate("Store.load('A')")
+    assert any(pt['code']=='DEMO-MOCA-02' for pt in after_fresh['patients'])
+    assert len(after_fresh['answers']['sandbox-demo-moca'])==44 and after_fresh['answers']['sandbox-demo-moca']['__score']==24
+    fresh.click('[data-a=sandbox-demo-moca]')
+    assert 'DEMO-MOCA-02' in fresh.inner_text('#main') and '24 / 30' in fresh.inner_text('#clinical')
+    report=fresh.evaluate("fetch('/api/reports/assessment?site_id=A&assessment_id=sandbox-demo-moca').then(r=>r.json())")
+    assert report['total_score']==24
+    fresh_ctx.close()
+
+    # Simulate a client already wiped by a legacy resetSize resolution, while keeping pending edits and media.
+    gen=p.evaluate("""async()=>{
+      const data=await Store.load('A');
+      const a=data.assessments.find(x=>x.id==='sandbox-demo-moca');
+      await Store.putMedia('A',a.id,{generation:a.generation,type:'audio',label:'模拟语音',text:'同代保留附件'});
+      return a.generation;
+    }""")
+    first.set_offline(True)
+    p.evaluate("""async gen=>{
+      await Store.save('A',{id:'sandbox-demo-moca',generation:gen},'pay.note','同代待传原话');
+      await new Promise((resolve,reject)=>{
+        const req=indexedDB.open('ad-course-terminal-v1');
+        req.onsuccess=()=>{
+          const db=req.result,tx=db.transaction('heads','readwrite'),st=tx.objectStore('heads');
+          const cur=st.openCursor(IDBKeyRange.bound(['A','sandbox-demo-moca'],['A','sandbox-demo-moca',[]]));
+          cur.onsuccess=()=>{const c=cur.result;if(!c)return;if(c.value.key!=='@assessment')c.delete();c.continue();};
+          tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);
+        };
+      });
+    }""",gen)
+    p.reload()
+    p.click('[data-a=sandbox-demo-moca]')
+    assert '24 / 30' in p.inner_text('#clinical')
+    rebuilt=p.evaluate("Store.load('A')")
+    assert rebuilt['pending']==1 and rebuilt['answers']['sandbox-demo-moca']['__score']==24
+    assert rebuilt['answers']['sandbox-demo-moca']['pay.note']=='同代待传原话'
+    media=p.evaluate("gen=>Store.listMedia('A','sandbox-demo-moca',gen)",gen)
+    assert len(media)==1 and media[0]['text']=='同代保留附件'
+    first.set_offline(False)
+    assert not p.evaluate("Store.sync('A')")['pending']
+    report=p.evaluate("fetch('/api/reports/assessment?site_id=A&assessment_id=sandbox-demo-moca').then(r=>r.json())")
+    assert report['total_score']==24
+    first.close()
+
+
 def stale_tabs(browser,base):
     profile=browser.new_context()
     a,b=profile.new_page(),profile.new_page()
@@ -224,6 +304,84 @@ def explicit_answers_and_print(browser,base):
     report=p.inner_text('#ux-report-dialog')
     for label in ('拒答','中断','待核对','未知'):
         assert label+' 1 项' in card and ' · '+label in report
+    ctx.set_offline(False)
+    assert not p.evaluate("Store.sync('A')")['invalid']
+    p.reload(wait_until='networkidle')
+    p.click('[data-a=refusal]')
+    card=p.inner_text('#ux-score-root')
+    for label in ('拒答','中断','待核对','未知'):
+        assert label+' 1 项' in card
+    ctx.close()
+
+
+def offline_interruption_and_quarantine(browser,base):
+    ctx=browser.new_context()
+    p=ctx.new_page()
+    p.goto(base,wait_until='networkidle')
+    p.evaluate("""async answers=>{
+      await Store.addPatient('A',{id:'m7',code:'RECONNECT'});
+      await Store.addAssessment('A',{id:'m7',patient:'m7',kind:'MoCA-B',visit:'v'});
+      for(const [k,v] of Object.entries(answers))await Store.save('A','m7',k,v);
+      await Store.save('A','m7','__score',23);
+      await Store.sync('A');await refresh();await Store.offlineReady();
+    }""",moca_answers())
+    p.click('[data-a=m7]')
+    assert '23 / 30' in p.inner_text('#clinical')
+    ctx.set_offline(True)
+    p.evaluate("Store.save('A','m7','att.white',{answer_state:'interrupted',value:null})")
+    p.reload()
+    p.click('[data-a=m7]')
+    assert '中断 1 项' in p.inner_text('#ux-score-root')
+    assert p.evaluate("Store.load('A')")['pending']==1
+    ctx.set_offline(False)
+    receipt=p.evaluate("Store.sync('A')")
+    assert not receipt['invalid'] and not receipt['pending']
+    p.close()
+    p=ctx.new_page()
+    p.goto(base,wait_until='networkidle')
+    p.click('[data-a=m7]')
+    def report():
+        return p.evaluate("fetch('/api/reports/assessment?site_id=A&assessment_id=m7').then(r=>r.json())")
+    def review():
+        p.click('#review')
+        p.fill('dialog [name=by]','复核员')
+        p.click('dialog [type=submit]')
+    def blocked():
+        for sign in (False,True):
+            reason=p.evaluate("""async sign=>{
+              const data=await Store.load('A');
+              try{await Store.submit('A','m7',data.versions.m7,23,sign?{by:'复核员'}:undefined)}
+              catch(e){return e.message}
+            }""",sign)
+            assert reason and '必答' in reason,reason
+        review()
+        p.locator('dialog[open] [role=alert]').filter(has_text=re.compile('必填|必答')).wait_for()
+        p.click('dialog[open] .cancel')
+        assert report()['status']=='draft' and not p.evaluate("Store.load('A')")['pending']
+    r=report()
+    assert r['total_score'] is None and r['reminders']['interrupted_items']==['att.white']
+    assert r['reminders']['missing_items']==['att.white'] and '中断 1 项' in p.inner_text('#ux-score-root')
+    blocked()
+    p.evaluate("""async()=>{
+      await Store.save('A','m7','att.white',1);await Store.sync('A');
+      await Store.save('A','m7','att.white',-1);
+      await Store.save('A','m7','pay.note',123);
+      await Store.sync('A');
+    }""")
+    p.reload(wait_until='networkidle')
+    p.click('[data-a=m7]')
+    data=p.evaluate("Store.load('A')")
+    assert data['answers']['m7']['att.white']==1
+    assert {i['key'] for i in data['issues'] if i['assessment']=='m7'}=={'att.white','pay.note'}
+    blocked()
+    p.select_option('#clinical select','10')
+    p.fill('#clinical input','1')
+    p.get_by_role('button',name='保存此项').click()
+    p.wait_for_function('writing===0')
+    review()
+    p.get_by_text('已复核 · 只读',exact=True).wait_for()
+    r=report()
+    assert r['status']=='signed' and r['total_score']==23 and not r['reminders']['interrupted_items']
     ctx.close()
 
 
@@ -435,9 +593,11 @@ def run():
         corrected_review_and_print(browser,base)
         signed_tabs_and_pending_edits(browser,base)
         explicit_answers_and_print(browser,base)
+        offline_interruption_and_quarantine(browser,base)
         legacy_codes_and_site_steps(browser,base)
         offline_audit_and_evidence(browser,base)
         conflict_owners(browser,base)
+        duplicate_demo_registration_and_recovery(browser,base)
         assert not errors, errors
         browser.close();server.shutdown()
         verify_database(server.path)

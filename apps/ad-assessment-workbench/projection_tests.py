@@ -207,13 +207,43 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(self.answers('a')['attention_white_score'],1)
         self.push(*(self.event(k,v,'CDR','b') for k,v in {**cdr_answers(),'cdr.1':refused}.items()))
         self.assertEqual(server.shared.report(self.c,'b')['reminders']['refused_items'],['cdr.1'])
-        # A local interruption has no separate v1.0.0 option. Report it from the original head.
-        with self.c:
-            self.c.execute("update heads set v=? where assessment='b' and k='cdr.1'",
-                           (json.dumps(dict(answer_state='interrupted',value=None)),))
+        base=server.gethead(self.c,'A','b','cdr.1')['id']
+        self.push(self.event('cdr.1',dict(answer_state='interrupted',value=None),'CDR','b',base=base))
         report=server.shared.report(self.c,'b')['reminders']
         self.assertEqual(report['interrupted_items'],['cdr.1'])
         self.assertEqual(report['missing_items'],['cdr.1'])
+
+    def test_interruption_withdraws_old_detail_subtotal_and_total_until_reanswered(self):
+        kind = 'MoCA-B'
+        events = [self.event(k,v,kind) for k,v in moca_answers().items()]
+        self.push(self.registration(kind), *events, self.event('__score',23,kind))
+        affected = {'attention_white_errors','attention_white_score','total_score'}
+        self.assertTrue(affected.issubset(self.answers('a')))
+        missing = dict(answer_state='interrupted',value=None)
+        for key, value in [('attention_white_errors',missing), ('unknown.key',missing),
+                           ('att.white',dict(missing,value=1)), ('att.white',dict(missing,option_code='1'))]:
+            with self.assertRaises(server.InvalidEvent):
+                self.push(self.event(key,value,kind))
+        base = server.gethead(self.c,'A','a','att.white')['id']
+        interrupted = self.event('att.white',missing,kind,base=base)
+        self.push(interrupted)
+        for status in ('completed','signed'):
+            with self.assertRaisesRegex(server.InvalidEvent,'att.white'):
+                self.push(self.submit(kind,'a',23,status))
+        for repair in (False,True):
+            if repair:
+                with self.c:
+                    server.rebuild(self.c)
+            self.assertFalse(affected.intersection(self.answers('a')))
+            report = server.shared.report(self.c,'a')
+            self.assertEqual((report['status'],report['total_score']),('draft',None))
+            self.assertEqual(report['reminders']['interrupted_items'],['att.white'])
+            self.assertEqual(report['reminders']['missing_items'],['att.white'])
+            self.assertEqual(verify_database(self.path),dict.fromkeys(CHECKS,0))
+        self.push(self.event('att.white',1,kind,base=interrupted['id']))
+        self.push(self.submit(kind,'a',23))
+        self.assertTrue(affected.issubset(self.answers('a')))
+        self.assertEqual(server.shared.report(self.c,'a')['status'],'signed')
 
     def test_failed_projection_rolls_back_event_heads_signature_and_public_rows(self):
         self.push(*(self.event(k, v) for k, v in scd_answers().items()), self.registration('SCD'))

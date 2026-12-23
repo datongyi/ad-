@@ -3,6 +3,7 @@ import re
 
 from result_dictionary import SCALES, STATES, result
 
+CONTROL_STATES = STATES | {'interrupted'}
 SCALE = {'SCD': 'scd_q9', 'MoCA-B': 'mocab', 'CDR': 'cdr', 'ADAS': 'adas_cog'}
 TOTAL = {'SCD': 'total', 'MoCA-B': 'total_score', 'CDR': 'cdr_sb'}
 INTERVIEW = 'structured_interview'
@@ -72,7 +73,8 @@ def control_value(kind, key, raw):
         return raw
     state, value = answer_parts(raw)
     if (set(raw) - {'answer_state','value','option_code'} or 'value' not in raw
-            or not isinstance(state,str) or state not in STATES
+            or not isinstance(state,str) or state not in CONTROL_STATES
+            or (state == 'interrupted' and raw.get('option_code') is not None)
             or (state == 'answered' and (raw.get('option_code') is not None or type(value) not in (str,int,float)))
             or (state != 'answered' and raw['value'] is not None)):
         raise ValueError(f'{kind}.{key} 作答结构或状态无效')
@@ -94,7 +96,16 @@ def translate(kind, key, value):
         raise ValueError('ADAS 片段不接收整表总分')
     if key in SCALES[scale]:
         return scale, key, value
-    raw = value
+    mapped = translate_control(kind, key, value)
+    # v1.0.0 has no interruption state. Validate the control first, then omit
+    # its row from the replacement sheet. The original event stays in the ledger.
+    if answer_parts(value)[0] == 'interrupted':
+        return None
+    return mapped
+
+
+def translate_control(kind, key, raw):
+    scale = SCALE[kind]
     value = control_value(kind, key, raw)
     missing = isinstance(raw, dict) and value is None
     if missing:

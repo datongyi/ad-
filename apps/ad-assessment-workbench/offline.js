@@ -52,8 +52,89 @@ async function offlineReady(){
   let timer;
   try{return await Promise.race([swReady.then(()=>true),new Promise((_,no)=>timer=setTimeout(()=>no(Error('离线包尚未就绪，请联网重试。')),15000))]);}finally{clearTimeout(timer);}
 }
+const rangeOf=n=>Array.from({length:n},(_,i)=>i);
+const missingEvidenceWords=new Set(['blank','unknown','not_tested','not_checked','not_obtained','not_applicable','na','skipped','refused','informant_refused','unable','no_informant','interrupted','not_asked','skipped_by_rule','unanswered','unable_to_complete','规则跳过','拒答','知情者拒答','受访者不希望知情者提供信息','中断','未问','未作答','待核对','未知','未施测','未获取','不适用','跳过','依规则跳过','不能完成','无法完成','无知情者']);
+function requiredKeys(kind){
+  if(kind==='SCD')return rangeOf(9).map(i=>'s'+i);
+  if(kind==='MoCA-B')return ['exec','fluency','pay','att.white','att.black',...[['imm0',5],['imm1',5],['ori',6],['abstract',3],['delay',5],['visual',10],['name',4]].flatMap(([p,n])=>rangeOf(n).map(i=>p+'.'+i))];
+  if(kind==='CDR')return ['cdr.family','cdr.self',...rangeOf(6).flatMap(i=>['cdr.'+i,'cdr.basis'+i])];
+  if(kind==='ADAS')return [...[[1,10],[7,24]].flatMap(([q,n])=>rangeOf(3).flatMap(r=>rangeOf(n).map(i=>'q'+q+'.'+r+'.'+i))),...rangeOf(3).map(r=>'remind.'+r)];
+  return [];
+}
+function validRequired(kind,key,raw){
+  let v=raw;
+  if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+    if(raw.answer_state!=='answered')return false;
+    v=raw.value;
+  }
+  if(v===undefined||v===null||(typeof v==='string'&&!v.trim()))return false;
+  if(kind==='CDR'&&/^cdr\.(?:family|self|basis[0-5])$/.test(key)){
+    const s=typeof v==='string'?v.trim().toLowerCase():'';
+    return !!s&&!missingEvidenceWords.has(s);
+  }
+  if(globalThis.Clinical?.stages?.[kind]){
+    const f=globalThis.Clinical.stages[kind].flatMap(s=>s.fields).find(x=>x.id===key);
+    if(f)return globalThis.Clinical.valid(f,v);
+  }
+  return typeof v==='number'?Number.isFinite(v)&&v>=0:typeof v==='string';
+}
+async function rebuildWiped(site,ids){
+  return trans(['patients','assessments','heads','events','queue'],'readwrite',async s=>{
+    const allEvents=await allAt(s.events,site);
+    for(const id of ids){
+      const a=await rq(s.assessments.get([site,id]));
+      if(!a?.generation)continue;
+      const range=assessmentRange(site,id),curHeads=await rq(s.heads.getAll(range));
+      if(curHeads.some(h=>h.key!=='@assessment'&&h.remoteId))continue;
+      const genEvents=allEvents.filter(e=>e.assessment===id&&e.generation===a.generation&&Number.isInteger(e.cursor)).sort((x,y)=>x.cursor-y.cursor);
+      if(!genEvents.some(e=>e.key!=='@assessment'))continue;
+      const prevByKey=new Map(curHeads.map(h=>[h.key,h]));
+      const pendingAll=(await rq(s.queue.index('item').getAll(range))).filter(x=>!x.generation||x.generation===a.generation);
+      const rebuilt=new Map();
+      for(const e of genEvents){
+        const prev=prevByKey.get(e.key);
+        const h=rebuilt.get(e.key)||{site,assessment:id,key:e.key,...(prev?.error?{error:prev.error,errorGeneration:prev.errorGeneration}:{})};
+        if(e.status==='conflict'&&!h.open?.includes(e.id))(h.open??=[]).push(e.id);
+        if(e.candidate&&h.open)h.open=h.open.filter(cid=>cid!==e.candidate);
+        if(e.status==='apply'||e.status==='resolved'){
+          h.remoteId=e.id;h.remoteValue=e.value;
+          if(e.key==='__status'){
+            if(e.value==='draft'&&e.reason&&!e.candidate)h.correction={by:e.reviewer,reason:e.reason};
+            else delete h.correction;
+          }
+          if(e.key==='__status'&&['completed','signed'].includes(e.value)&&(h.errorGeneration??null)===(e.generation??null)){
+            delete h.error;delete h.errorGeneration;
+          }
+        }
+        if(e.key==='@assessment'&&(h.remoteId===e.id||(!h.remoteId&&e.status==='conflict'))){
+          const {patient:p,assessment:ar}=e.value;
+          if(p?.id===e.patient&&ar?.id===e.assessment&&ar?.patient===p.id){
+            await rq(s.patients.put({...p,site}));await rq(s.assessments.put({...ar,site}));
+          }
+        }
+        rebuilt.set(e.key,h);
+      }
+      for(const [k,prev] of prevByKey)if(!rebuilt.has(k))rebuilt.set(k,{...prev});
+      for(const x of pendingAll)if(!rebuilt.has(x.key))rebuilt.set(x.key,{site,assessment:id,key:x.key});
+      for(const [key,h] of rebuilt){
+        const keyPending=pendingAll.filter(x=>x.key===key),last=keyPending.filter(x=>!x.submission).at(-1);
+        h.localId=last?.id??h.remoteId??null;h.value=last?last.value:h.remoteValue;
+        await rq(s.heads.put(h));
+      }
+    }
+  });
+}
+async function repairIfWiped(site){
+  const ids=await trans(['assessments','heads'],'readonly',async s=>{
+    const [assessments,heads]=await Promise.all([allAt(s.assessments,site),allAt(s.heads,site)]);
+    const ok=new Set(heads.filter(h=>h.key!=='@assessment'&&h.remoteId).map(h=>h.assessment));
+    return assessments.filter(a=>a.generation&&!ok.has(a.id)).map(a=>a.id);
+  });
+  if(ids.length)await rebuildWiped(site,ids);
+}
 async function load(site){
   currentSite=site;
+  await repairIfWiped(site);
   return trans(['patients','assessments','heads','queue'],'readonly',async s=>{
     const [patients,assessments,heads,queue]=await Promise.all([allAt(s.patients,site),allAt(s.assessments,site),allAt(s.heads,site),allAt(s.queue,site)]);
     const answers=Object.create(null),versions=Object.create(null),issues=[],codes=new Map();
@@ -115,6 +196,7 @@ async function save(site,assessment,key,value,displayed){
   });
 }
 async function submit(site,id,versions,score,review){
+  await repairIfWiped(site);
   return trans(eventStores,'readwrite',async s=>{
     const a=await rq(s.assessments.get([site,id]));
     if(!a||await rq(s.queue.index('item').count([site,id,'__status'])))throw Error('请先同步本次记录');
@@ -124,6 +206,14 @@ async function submit(site,id,versions,score,review){
     const heads=all.filter(h=>h.localId);
     if(heads.length!==Object.keys(versions).length||heads.some(h=>versions[h.key]!==h.localId))
       throw Error('本机作答已改变，请刷新后重新复核');
+    const byKey=new Map(all.map(h=>[h.key,h]));
+    for(const key of requiredKeys(a.kind)){
+      const h=byKey.get(key);
+      if(h?.error&&(h.errorGeneration??null)===(a.generation??null))
+        throw Error('必答项存在未处理的同步错误（'+key+'），请重新核对并保存后再提交');
+      if(!h?.localId||!validRequired(a.kind,key,h.value))
+        throw Error('请先补齐必答项（'+key+'）后再提交');
+    }
     // The envelope counts as one queue entry even at a page boundary.
     return enqueue(s,site,a,'__status',review?'signed':'completed',{versions,score,review});
   });
@@ -160,7 +250,7 @@ async function absorb(site,packet){
     for(const e of packet.events){
       if(e.site!==site)throw Error('院区不一致，已回滚本次拉取。');
       if(e.cursor<=old)continue;
-      if(e.resetSize&&e.key==='@assessment'){
+      if(e.resetSize&&e.key==='@assessment'&&!e.candidate){
         const range=assessmentRange(site,e.assessment);
         const stale=await rq(s.queue.index('item').getAll(range));
         for(const row of stale)if(row.generation!==e.generation)await quarantine(s,row,'病例重置前未上传，已另存');
@@ -223,6 +313,7 @@ async function doSync(site){
   }
   let cursor=await trans(['meta'],'readonly',async s=>(await rq(s.meta.get('cursor:'+site)))?.value||0);
   for(;;){const packet=await json('/api/pull?site='+encodeURIComponent(site)+'&cursor='+cursor);await absorb(site,packet);if(!packet.more)break;if(packet.next<=cursor)throw Error('同步游标没有推进。');cursor=packet.next;}
+  await repairIfWiped(site);
   const pending=await trans(['queue'],'readonly',s=>rq(s.queue.index('site').count(site)));
   return {acked,conflicts,pending,invalid};
 }

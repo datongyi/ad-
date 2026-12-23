@@ -1,5 +1,5 @@
 /* Bump VERSION when changing shell or stimuli; install is all-or-nothing. */
-const VERSION='ad-course-shell-20261223.7', ROOT=new URL('./',self.location.href);
+const VERSION='ad-course-shell-20261223.9', ROOT=new URL('./',self.location.href);
 const shell=['index.html','style.css','ux_enhancements.css','ux_enhancements.js','session.js','app.js','exchange.js','clinical.js','offline.js','media.js','patient.html','assets/stimuli.json','assets/demo.wav'];
 const url=p=>new URL(p,ROOT).href;
 self.addEventListener('install',ev=>ev.waitUntil((async()=>{

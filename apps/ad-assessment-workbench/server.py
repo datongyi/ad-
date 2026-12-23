@@ -243,6 +243,20 @@ def validate_new(c, e):
             require(isinstance(data.get('review'), dict) and string(data['review'].get('by')), '缺少复核人')
 
 
+def same_value(head, event):
+    """Only validated workbench answers can have a scalar/wrapped alias."""
+    value = event['value']
+    if head['v'] == pack(value):
+        return True
+    previous = json.loads(head['v'])
+    if isinstance(previous, dict) == isinstance(value, dict):
+        return False
+    kind, key = event['kind'], event['key']
+    left = control_value(kind, key, previous)
+    right = control_value(kind, key, value)
+    return type(left) in (str, int, float) and type(left) is type(right) and left == right
+
+
 def sync(c,x,*,first_seq=None):
     s=siteof(x);es=x.get('events');require(isinstance(es,list) and len(es)<=1000,'每批最多 1000 条')
     out={'acked':[],'conflicts':[],'rejected':[]}
@@ -274,7 +288,7 @@ def sync(c,x,*,first_seq=None):
             closing_record = k=='__status' and e['value'] in ('signed','completed')
             editable = meta['status']=='draft' or (meta['status']=='completed' and
                        (k=='__researchConsent' or (closing_record and e['value']=='signed')))
-            state='apply' if hid==base and editable else 'same' if head and head['v']==pack(e['value']) else 'conflict'
+            state='apply' if hid==base and editable else 'same' if head and same_value(head,e) else 'conflict'
             if k=='@assessment' and duplicate_code(c,e):
                 state='conflict'
             if closing_record:
@@ -334,6 +348,7 @@ def resolve(c,x):
     require(e['key']!='@assessment' or head is not None or x['choice']!='head',
             '建档尚未生效，请核对后用未使用的院内编号采纳候选')
     e.update(id=uid(),base=old,device='review:'+x['reviewer'],time=now(),reviewer=x['reviewer'],reason=x['reason'],candidate=row['candidate'])
+    e.pop('resetSize', None)
     if x['choice']=='head':e['value']=json.loads(head['v']) if head else None
     # Keeping a signed projection does not open a revision; accepting a change does.
     preserve=x['choice']=='head'
@@ -364,7 +379,7 @@ def pull(c,x):
     es=[{**json.loads(t[1]),'cursor':t[0],'status':t[2]} for t in r[:200]]
     # Extend a page when its limit would split a submission, resolution or reset.
     for i,event in enumerate(es):
-        size=event.get('resetSize',0) if event['key']=='@assessment' else 0
+        size=event.get('resetSize',0) if event['key']=='@assessment' and 'candidate' not in event else 0
         if size and i+size>len(es):
             es=[{**json.loads(t[1]),'cursor':t[0],'status':t[2]} for t in r[:i+size]]
             break

@@ -53,6 +53,22 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):resolve(self.c,dict(expectedHead=rows[0]['head'],site='B',id=rows[0]['id'],choice='candidate',reviewer='r',reason='test'))
         r=resolve(self.c,dict(expectedHead=rows[0]['head'],site='A',id=rows[0]['id'],choice='candidate',reviewer='r',reason='compare records'))
         self.assertEqual(r['value'],3);self.assertEqual(r['status'],'resolved');self.assertFalse(conflicts(self.c,{'site':'A'})['rows'])
+    def test_answered_alias_keeps_original_and_accepts_its_descendant(self):
+        self.push(*moca_events())
+        wrapped = dict(answer_state='answered',value=3)
+        second = event('b','pay',wrapped,'m-pay',device='tablet.2')
+        result = self.push(event('a','pay',3,'m-pay'),second,event('c','pay',0,'b',device='tablet.2'))
+        self.assertFalse(result['conflicts'])
+        body, state, canonical = self.c.execute("SELECT body,state,canonical FROM events WHERE id='b'").fetchone()
+        self.assertEqual((json.loads(body),state,canonical),(second,'same','a'))
+        self.assertEqual(gethead(self.c,'A','assessment.1','pay')['v'],'0')
+        self.assertFalse(self.push(event('d','pay',wrapped,'c'),event('e','pay',3,'c'))['conflicts'])
+        for key,left,right in [('pay',dict(answer_state='refused',value=None),dict(answer_state='unknown',value=None)),
+                               ('calculation_score',3,wrapped),('__review',3,wrapped)]:
+            result=self.push(event(key+'-a',key,left,assessment=key),
+                             event(key+'-b',key,right,assessment=key))
+            self.assertEqual(len(result['conflicts']),1)
+
     def test_empty_registered_assessment_cannot_be_signed_or_scored(self):
         profile = {'patient': {'id': 'test-patient-100', 'code':'007'}, 'assessment': {
             'patient': 'test-patient-100', 'id': 'assessment.1', 'visit': 'visit.1', 'kind': 'SCD'}}
@@ -590,6 +606,23 @@ class ServiceTests(unittest.TestCase):
         page=pull(self.c,{'site':'A','cursor':0})
         i=next(i for i,e in enumerate(page['events']) if e['key']=='@assessment' and e.get('resetSize'))
         self.assertEqual(len(page['events'])-i,page['events'][i]['resetSize'])
+
+    def test_adopted_registration_is_not_a_second_reset_even_on_legacy_pages(self):
+        self.push(registration('SCD','other','DEMO-MOCA'))
+        shared.seed(self.c,sync)
+        aid='sandbox-demo-moca'
+        row=next(r for r in conflicts(self.c,dict(site='A'))['rows'] if r['assessment']==aid)
+        size=self.c.execute('SELECT count(*) FROM events').fetchone()[0]
+        self.push(*(event(f'f{i}',assessment=f'f{i}') for i in range(199-size)))
+        adopted=resolve(self.c,dict(site='A',id=row['id'],expectedHead=None,choice='candidate',
+                                    patientCode='DEMO-MOCA-02',reviewer='r',reason='确认同号'))
+        self.assertNotIn('resetSize',adopted)
+        self.assertEqual(adopted['generation'],row['candidate_value']['assessment']['generation'])
+        self.assertEqual(shared.report(self.c,aid)['total_score'],24)
+        self.push(event('next',assessment='next'))
+        self.c.execute("UPDATE events SET body=json_set(body,'$.resetSize',45) WHERE id=?",(adopted['id'],))
+        page=pull(self.c,dict(site='A',cursor=0))
+        self.assertEqual((page['events'][-1]['id'],page['next'],page['more']),(adopted['id'],200,True))
 
     def test_http_audit_route(self):
         with Server(('127.0.0.1',0),self.path) as srv:
