@@ -250,6 +250,34 @@ class SharedDatasetTests(unittest.TestCase):
                 self.assertGreaterEqual(sdata['by_scale'].get('MoCA-B',0),4)
             finally:srv.shutdown();thread.join()
 
+    def test_typed_state_correction_changes_digest_and_survives_export(self):
+        item={'fieldId':'moca.ori.0','value':None}
+        package={'packageId':'PKG-PEER-A','records':[
+            {'recordType':'scaleRecord','sourceRecordId':'HA-R1','sourcePatientId':'P1',
+             'assessedAt':'2026-11-20T09:00:00+08:00','scaleCode':'MoCA-B','answers':[item]}]}
+        states=['not_asked','not_checked','refused']
+        for state in states:
+            item['answerState']=state.upper()
+            result=shared.import_data(self.c,package)
+            row,=result['preview_records']
+            self.assertEqual(row['visit_date'],'2026-11-20')
+            self.assertEqual(row['details']['moca.ori.0'],dict(state=state,value=None))
+            self.assertEqual((result['duplicate'],result['imported_count']),(False,1))
+            replay=shared.import_data(self.c,package)
+            self.assertEqual((replay['duplicate'],replay['imported_count']),(True,0))
+        records=shared.export_data(self.c)['records']
+        self.assertEqual([r['details']['moca.ori.0']['state'] for r in records],states)
+        answers=shared.export_data(self.c,'csv_bundle')['files']['answers.csv']
+        self.assertCountEqual([json.loads(r['value'])['state'] for r in csv.DictReader(io.StringIO(answers))],states)
+        package['records'][0]['status']='NOT_CHECKED'
+        preview=shared.parse(package)
+        row,=preview['records']
+        self.assertEqual((row['status'],row['original_status']),('unknown','not_checked'))
+        self.assertIn('not_checked',' '.join(preview['warnings']))
+        normative=normative_package()
+        normative['assessments'][0]['answers'][0]['status']='not_checked'
+        self.assertEqual(shared.parse(normative)['valid_count'],9)
+
     def test_cross_group_typed_records_and_multi_entity_envelopes(self):
         typed_pkg={
             'formatVersion':'0.1-draft',
@@ -271,6 +299,7 @@ class SharedDatasetTests(unittest.TestCase):
         self.assertEqual(r1['preview_records'][0]['site_id'],'HOSP-A')
         self.assertEqual(r1['preview_records'][0]['status'],'signed')
         self.assertEqual(r1['preview_records'][0]['details']['moca.exec'],1)
+        self.assertEqual(r1['preview_records'][0]['details']['moca.ori.0']['state'],'not_checked')
         invalid_typed={**typed_pkg,'packageId':'PKG-PEER-B','records':typed_pkg['records']+[
             {'recordType':'scaleRecord','sourceRecordId':'bad-row','sourceAssessmentId':'HA-E1','scaleCode':'CDR','status':'DRAFT','answers':[{'value':3}]}
         ]}
@@ -486,6 +515,24 @@ class SharedDatasetTests(unittest.TestCase):
         self.assertTrue(g07['details']['moca.delayed.word_1']['prompt_events'])
         with self.assertRaisesRegex(ValueError,'主版本'):
             shared.parse({'schema_version':'ad-shared-dataset/2.0.0','dataset_id':'bad','patients':[],'visits':[],'assessments':[]},'json')
+
+    def test_normative_visit_uses_strict_calendar_date_and_original_row(self):
+        package=normative_package()
+        visit=next(v for v in package['visits'] if v['visit_id']=='V-G01')
+        visit['date']='2024-02-29'
+        self.assertEqual(shared.parse(package)['valid_count'],10)
+        for value in ('20260228','2026-02-28T00:00:00Z',20260228,'2026-02-31'):
+            visit['date']=value
+            preview=shared.import_data(self.c,package,dry_run=True)
+            self.assertEqual(preview['valid_count'],9)
+            error,=preview['rejected_rows']
+            self.assertEqual((error['row'],error['assessment_id']),(1,'A-G01'))
+            self.assertIn('日期',error['reason'])
+        result=shared.import_data(self.c,package)
+        self.assertEqual((result['imported_count'],result['status']),(9,'partial'))
+        self.assertEqual(result['rejected_rows'],[error])
+        self.assertNotIn('A-G01',[r['assessment_id'] for r in shared.export_data(self.c)['records']])
+        self.assertNotIn('2026-02-31',shared.export_data(self.c,'csv_bundle')['files']['visits.csv'])
 
     def test_normative_duplicate_keys_reject_only_affected_assessments_in_either_order(self):
         for duplicate in (('patients',), ('visits',), ('patients','visits')):

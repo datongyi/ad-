@@ -13,7 +13,7 @@ import math
 import re
 import uuid
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from result_adapters import active, answer_parts, control_value, SCALE
 from result_dictionary import STATES
@@ -28,6 +28,7 @@ ALIASES = {
     'scale': ('scale','kind','form','instrument','scalecode','scale_code','量表','量表名称'),
     'score': ('score','total_score','总分','评分','计分'),
     'status': ('status','状态','答案状态'),
+    'original_status': ('original_status',),
     'site_id': ('site_id','site','hospitalid','hospital_id','hospital_code','院区','中心'),
     'assessment_id': ('assessment_id','assessment','assessmentid','sourcerecordid','record_id','评估编号'),
     'version': ('version','scaleversion','scale_version','量表版本','版本'),
@@ -119,7 +120,7 @@ def _record(raw, index, warnings, stripped=None, *, csv_row=False):
         'withdrawn':'withdrawn','撤回':'withdrawn',
         'answered':'answered','已答':'answered',
         'refused':'refused','拒答':'refused',
-        'not_asked':'not_asked','not_checked':'not_asked','未问':'not_asked',
+        'not_asked':'not_asked','未问':'not_asked',
         'skipped_by_rule':'skipped_by_rule','规则跳过':'skipped_by_rule',
         'interrupted':'interrupted','中断':'interrupted',
         'unable':'unable','unable_to_complete':'unable','不能完成':'unable',
@@ -127,7 +128,12 @@ def _record(raw, index, warnings, stripped=None, *, csv_row=False):
         'unknown':'unknown','unanswered':'unknown','待核对':'unknown',
     }
     record['status'] = states.get(status, 'unknown')
-    if record['status'] == 'unknown' and status not in ('unknown', '待核对'): warnings.append(f'第 {index} 行状态“{status}”无法识别，归为 unknown')
+    original = record.pop('original_status', None)
+    if status in ('not_checked','待核对') or (status == 'unknown' and original == 'not_checked'):
+        record['original_status'] = 'not_checked'
+        warnings.append(f'第 {index} 行 not_checked 表示待核对，评估状态映射为 unknown，原状态保存在 original_status')
+    elif record['status'] == 'unknown' and status != 'unknown':
+        warnings.append(f'第 {index} 行状态“{status}”无法识别，归为 unknown')
     record['patient_code'] = code.strip()
     for k in ('visit_date','scale','assessment_id','version','rules_version','site_id','patient_id','visit_id','source'):
         if k in record: record[k] = str(record[k]).strip()
@@ -172,7 +178,7 @@ def _normalize_details(raw):
         if occurrence not in (None, '', 'default', 0, '0'):
             key += '#' + str(occurrence).strip()
         state = str(answer.get('answerState') or answer.get('answer_state') or answer.get('status') or 'answered').strip().lower()
-        state = {'answered':'answered','answer':'answered','answered_value':'answered','not_checked':'not_asked','not_asked':'not_asked','refused':'refused','skipped_by_rule':'skipped_by_rule','interrupted':'interrupted','unable':'unable','not_applicable':'not_applicable','unknown':'unknown'}.get(state, state)
+        state = {'answer':'answered','answered_value':'answered','待核对':'not_checked','未问':'not_asked'}.get(state, state)
         if key in details:
             return None, f'answers[{pos}] 项目重复（{key}），已拒收整行'
         value = answer.get('value')
@@ -256,6 +262,14 @@ def _schema_rows(package, rejected, *, golden=False):
             rejected.append({'row':pos, 'assessment_id':aid, 'reason':'；'.join(problems)})
             continue
         patient, visit = patient_rows[0][1], visit_rows[0][1]
+        day = visit.get('date', visit.get('visit_date'))
+        try:
+            valid_day = isinstance(day, str) and date.fromisoformat(day).isoformat() == day
+        except ValueError:
+            valid_day = False
+        if not valid_day:
+            rejected.append({'row':pos, 'assessment_id':aid, 'reason':'访视日期无效，须为 YYYY-MM-DD 日历日期'})
+            continue
         if str(visit.get('patient_id') or '').strip() != pid:
             rejected.append({'row':pos, 'assessment_id':aid, 'reason':'规范评估的访视不属于该患者'})
             continue
@@ -271,7 +285,7 @@ def _schema_rows(package, rejected, *, golden=False):
         instrument = assessment.get('instrument')
         row = {'patient_code':patient.get('local_identifier') or pid, 'patient_id':pid,
                'site_id':visit.get('site_id') or '', 'visit_id':vid,
-               'visit_date':visit.get('date') or visit.get('visit_date') or '',
+               'visit_date':day,
                'scale':instrument, 'assessment_id':aid, 'version':assessment.get('instrument_version'),
                'rules_version':assessment.get('rules_version'), 'source_refs':assessment.get('source_refs', []),
                'status':statuses.get(assessment.get('completion_status'), 'unknown'),
@@ -714,7 +728,7 @@ def export_data(c, fmt='json', site_id=None):
         'patients.csv':csv_text(['hospital_id','patient_id','patient_code','original_patient_id'],patients.values()),
         'visits.csv':csv_text(['hospital_id','patient_id','visit_id','visit_date','original_patient_id','original_visit_id'],visits.values()),
         'assessments.csv':csv_text(['hospital_id','patient_id','patient_code','visit_id','visit_date','assessment_id',
-                                    'scale','version','status','score','rules_version','scenario']+original,records),
+                                    'scale','version','status','score','rules_version','scenario']+original+['original_status'],records),
         'answers.csv':csv_text(parent+['key','value']+original,answers),
         'sources.csv':csv_text(parent+['source','source_refs']+original,records),
     }
