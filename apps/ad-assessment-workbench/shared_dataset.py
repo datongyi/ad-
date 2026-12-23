@@ -244,6 +244,10 @@ def _schema_rows(package, rejected, *, golden=False):
         if str(visit.get('patient_id') or '').strip() != pid:
             rejected.append({'row':pos, 'assessment_id':aid, 'reason':'规范评估的访视不属于该患者'})
             continue
+        sites = patient.get('site_ids')
+        if not isinstance(sites, list) or not visit.get('site_id') or visit['site_id'] not in sites:
+            rejected.append({'row':pos, 'assessment_id':aid, 'reason':'访视院区不在患者声明的 site_ids 中'})
+            continue
         try:
             details = _schema_details(assessment.get('answers', []))
         except ValueError as exc:
@@ -512,8 +516,25 @@ def parse(content, fmt=None, source_group=None):
             else:
                 rows = raw_assessments
         elif isinstance(obj.get('visits'), list):
-            patient_sites={str(p.get('id') or p.get('patient_id') or '').strip(): p.get('site') or p.get('site_id') for p in (obj.get('patients') or []) if isinstance(p, dict)}
-            rows=[{**v, **({'site_id': patient_sites[str(v.get('patient') or v.get('patient_id') or '').strip()]} if not v.get('site') and not v.get('site_id') and patient_sites.get(str(v.get('patient') or v.get('patient_id') or '').strip()) else {})} if isinstance(v, dict) else v for v in obj['visits']]
+            rows, patient_sites = [], {}
+            for patient in obj.get('patients') or []:
+                if isinstance(patient, dict):
+                    pid = str(patient.get('id') or patient.get('patient_id') or '').strip()
+                    site = str(patient.get('site_id') or patient.get('site') or '').strip()
+                    if pid:
+                        patient_sites.setdefault(pid, []).append(site)
+            for pos, visit in enumerate(obj['visits'], 1):
+                if isinstance(visit, dict) and 'patients' in obj:
+                    pid = str(visit.get('patient') or visit.get('patient_id') or '').strip()
+                    site = str(visit.get('site_id') or visit.get('site') or '').strip()
+                    candidates = [s for s in patient_sites.get(pid, []) if not site or s == site]
+                    if len(candidates) != 1:
+                        rejected.append({'row':pos, 'reason':'患者院区/编号关联不唯一或不存在，已拒收'})
+                        continue
+                    if candidates[0]:
+                        visit = {**visit, 'site_id':candidates[0]}
+                rows.append(visit)
+                source_rows.append(pos)
         else: rows=[]
     else: rows=obj
     if not isinstance(rows,list): raise ValueError('共享数据必须包含记录数组')
@@ -579,14 +600,44 @@ def _clinical_records(c, site_id=None, *, for_csv=False):
         details={k:v for k,v in heads.items() if not k.startswith(('@','__')) and active(heads,k) and not any(t in k.lower() for t in ('.note','.basis','.family','.self'))}
         out.append(_clean({'patient_code':code,'patient_id':patient,'visit_id':a['visit'],'visit_date':visit_date,'scale':a['kind'],'score':a['score'],'status':a['status'],'site_id':a['site'],'assessment_id':a['id'],'version':assessment_meta.get('version') or details.pop('version',None),'source':'院内课程记录','details':details}))
     if c.execute("select 1 from sqlite_master where type='table' and name='shared_dataset_records'").fetchone():
-        for payload, batch, row_id in c.execute('select record_json,import_id,id from shared_dataset_records order by id'):
+        positions = Counter()
+        for payload, batch, group, package, digest in c.execute("""
+                SELECT r.record_json,r.import_id,i.source_group,i.package_id,i.payload_hash
+                FROM shared_dataset_records r JOIN shared_dataset_imports i ON i.id=r.import_id ORDER BY r.id"""):
+            positions[batch] += 1
             rec = _clean(json.loads(payload), scope='record')
-            rec.setdefault('source','共享导入')
+            rec.setdefault('source',group if for_csv and group else '共享导入')
             if site_id and rec.get('site_id') != site_id: continue
             if for_csv:
-                rec['_import_key'] = (batch, row_id)
+                rec['_source_key'] = (group or rec['source'], package)
+                rec['_import_key'] = (rec['_source_key'], digest, positions[batch])
             out.append(rec)
     return out
+
+def _split_csv_keys(records, field, attributes):
+    # Compute ownership on the original keys, before replacing the patient IDs.
+    groups = {}
+    reserved = {r.get(field) for r in records}
+    for r in records:
+        key = (r['hospital_id'], r['patient_id'])
+        if field == 'visit_id':
+            key += (r.get('visit_id') or '',)
+        groups.setdefault(key, []).append(r)
+    for key, rows in groups.items():
+        if len({tuple(r.get(k) for k in attributes) for r in rows}) == 1:
+            continue
+        replacements = {}
+        for r in rows:
+            identity = (r.get('_source_key'), *(r.get(k) for k in attributes))
+            if identity not in replacements:
+                candidate = 'export-' + field[:-3] + '-' + _hash([key, identity])[:24]
+                while candidate in reserved:
+                    candidate += '-1'
+                reserved.add(candidate)
+                replacements[identity] = candidate
+            r['original_'+field] = r.get(field) or ''
+            r[field] = replacements[identity]
+
 
 def export_data(c, fmt='json', site_id=None):
     records=_clinical_records(c,site_id,for_csv=fmt=='csv_bundle')
@@ -618,25 +669,24 @@ def export_data(c, fmt='json', site_id=None):
             reserved.add(candidate)
             r['original_assessment_id'] = original
             r['assessment_id'] = candidate
-    patients={}
+    _split_csv_keys(records, 'visit_id', ('visit_date',))
+    _split_csv_keys(records, 'patient_id', ('patient_code',))
+    patients, visits = {}, {}
     for r in records:
-        patients[(r['hospital_id'],r['patient_id'])]={'hospital_id':r['hospital_id'],'patient_id':r['patient_id'],'patient_code':r['patient_code']}
-    seen_visits=set(); visits=[]
-    for r in records:
-        vkey=(r['hospital_id'],r['patient_id'], r.get('visit_id') or r.get('visit_date'))
-        if vkey in seen_visits: continue
-        seen_visits.add(vkey)
-        visits.append({'hospital_id':r['hospital_id'],'patient_id':r['patient_id'],'visit_id':r.get('visit_id') or '', 'visit_date':r.get('visit_date')})
-    parent = ['hospital_id','patient_id','assessment_id']
-    answers = [{**{k:r[k] for k in parent}, 'key':key, 'value':value}
+        key = (r['hospital_id'],r['patient_id'])
+        patients.setdefault(key,r)
+        visits.setdefault((*key,r.get('visit_id') or ''),r)
+    parent = ['hospital_id','patient_id','visit_id','assessment_id']
+    original = ['original_patient_id','original_visit_id','original_assessment_id']
+    answers = [{**{k:r.get(k) for k in parent+original}, 'key':key, 'value':value}
                for r in records for key,value in r['details'].items()]
     files = {
-        'patients.csv':csv_text(['hospital_id','patient_id','patient_code'],list(patients.values())),
-        'visits.csv':csv_text(['hospital_id','patient_id','visit_id','visit_date'],visits),
+        'patients.csv':csv_text(['hospital_id','patient_id','patient_code','original_patient_id'],patients.values()),
+        'visits.csv':csv_text(['hospital_id','patient_id','visit_id','visit_date','original_patient_id','original_visit_id'],visits.values()),
         'assessments.csv':csv_text(['hospital_id','patient_id','patient_code','visit_id','visit_date','assessment_id',
-                                    'scale','version','status','score','original_assessment_id','rules_version','scenario'],records),
-        'answers.csv':csv_text(parent+['key','value'],answers),
-        'sources.csv':csv_text(parent+['source','source_refs'],records),
+                                    'scale','version','status','score','rules_version','scenario']+original,records),
+        'answers.csv':csv_text(parent+['key','value']+original,answers),
+        'sources.csv':csv_text(parent+['source','source_refs']+original,records),
     }
     files['manifest.json'] = _json({'schema':SCHEMA,'created':_now(),'record_count':len(records),'files':list(files)})
     return {'format':'csv_bundle','files':files}

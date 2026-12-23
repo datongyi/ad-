@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from unittest.mock import patch
 from local_client import LocalClient
 from pathlib import Path
@@ -376,6 +377,25 @@ class SharedDatasetTests(unittest.TestCase):
         self.assertTrue(all(r['source']=='共享导入' for r in sources))
         self.assertTrue(all({'hospital_id','patient_id'}.issubset(r) for r in patients+assessments+answers))
 
+    def test_compact_visit_requires_unique_patient_in_both_orders(self):
+        people = [dict(id='007', site=s) for s in ('SITE-A','SITE-B')] + [dict(id='008', site='SITE-C')]
+        v = dict(patient='007', date='2026-02-01', form='MoCA-B', score=24)
+        visits = [v, dict(v,site_id='SITE-B'), dict(v,site='SITE-A'), dict(v,site='SITE-C'), dict(v,patient='008')]
+        for patients in (people, people[::-1]):
+            parsed = shared.parse(dict(patients=patients, visits=visits))
+            self.assertEqual([r['row'] for r in parsed['rejected_rows']], [1,4])
+            self.assertEqual([r['site_id'] for r in parsed['records']], ['SITE-B','SITE-A','SITE-C'])
+
+    def test_schema_visit_must_belong_to_declared_site(self):
+        package = normative_package()
+        package['visits'][0]['site_id'] = 'SITE-B'
+        parsed = shared.parse(package)
+        self.assertEqual(parsed['valid_count'], 9)
+        self.assertEqual([r['assessment_id'] for r in parsed['rejected_rows']], ['A-G01'])
+        self.assertIn('site_ids',parsed['rejected_rows'][0]['reason'])
+        package['patients'][0]['site_ids'].append('SITE-B')
+        self.assertEqual(shared.parse(package)['valid_count'], 10)
+
     def test_multi_entity_patient_ids_are_scoped_by_hospital(self):
         package={'schemaVersion':1,
             'patients':[{'patientId':'same','hospitalId':'H1','localNo':'001'},{'patientId':'same','hospitalId':'H2','localNo':'001'}],
@@ -536,6 +556,46 @@ class SharedDatasetTests(unittest.TestCase):
             self.assertIsNone(rows['A-G07']['score'])
             details=rows['A-G01']['details']
             self.assertEqual(details.get('items',details)['scd.q9']['value'],0)
+
+    def test_csv_master_keys_are_stable_across_import_order(self):
+        def export(order):
+            path = Path(self.temp.name) / f'groups-{order[0]}.db'
+            init(path)
+            with closing(db(path)) as c:
+                for i in order:
+                    row = dict(site_id='H1',patient_id='P1',visit_id='V1',assessment_id='A1',
+                               patient_code=f'CODE-{i}',visit_date=f'2026-01-0{i}',scale='SCD',
+                               score=i,details={'s0':str(i)})
+                    shared.import_data(c, dict(package_id=f'g{i}',records=[row]), source_group=f'group{i}')
+                files = shared.export_data(c,'csv_bundle')['files']
+            def rows(name):
+                return list(csv.DictReader(io.StringIO(files[name+'.csv'])))
+            def key(r):
+                return tuple(r[k] for k in ('hospital_id','patient_id','visit_id','assessment_id'))
+            patients = {key(r)[:2]:r['patient_code'] for r in rows('assessments')}
+            self.assertEqual(len(patients),2)
+            self.assertEqual(patients,{(r['hospital_id'],r['patient_id']):r['patient_code'] for r in rows('patients')})
+            visits = {(r['hospital_id'],r['patient_id'],r['visit_id']):r['visit_date'] for r in rows('visits')}
+            answers = {key(r):r['value'] for r in rows('answers')}
+            sources = {key(r):r['source'] for r in rows('sources')}
+            for r in rows('assessments'):
+                i = int(float(r['score']))
+                self.assertEqual(visits[key(r)[:3]], r['visit_date'])
+                self.assertEqual((r['patient_code'],r['visit_date']), (f'CODE-{i}',f'2026-01-0{i}'))
+                self.assertEqual((answers[key(r)],sources[key(r)]),(str(i),f'group{i}'))
+                self.assertEqual([r['original_'+k+'_id'] for k in ('patient','visit','assessment')],['P1','V1','A1'])
+            return sources
+        self.assertEqual(export([1,2]), export([2,1]))
+
+    def test_csv_date_conflict_splits_only_visit_and_deduplicates_identical_rows(self):
+        row = dict(patient_id='p',patient_code='007',visit_id='v',site_id='A',scale='SCD')
+        shared.import_data(self.c,dict(records=[dict(row,visit_date=f'2026-01-0{i}') for i in (1,1,2)]))
+        files = shared.export_data(self.c,'csv_bundle')['files']
+        self.assertEqual(len(list(csv.DictReader(io.StringIO(files['patients.csv'])))),1)
+        visits = list(csv.DictReader(io.StringIO(files['visits.csv'])))
+        self.assertEqual(len(visits),2)
+        self.assertEqual(len({r['visit_id'] for r in visits}),2)
+        self.assertTrue(all(r['original_visit_id']=='v' and r['patient_id']=='p' for r in visits))
 
     def test_csv_export_disambiguates_repeated_assessments_and_keeps_source_id(self):
         row={'patient_code':'p','site_id':'H','visit_date':'2026-01-01','visit_id':'v','assessment_id':'r','scale':'SCD'}

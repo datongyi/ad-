@@ -301,7 +301,11 @@ def validate():
         patient_by_id={p.get("patient_id"):p for p in document.get("patients",[]) if isinstance(p,dict)}
         visit_by_id={v.get("visit_id"):v for v in document.get("visits",[]) if isinstance(v,dict)}
         for visit in visit_by_id.values():
-            if visit.get("patient_id") not in patient_by_id: fail(found,f"{visit.get('visit_id')}: missing patient FK")
+            patient=patient_by_id.get(visit.get("patient_id"))
+            if not patient:
+                fail(found,f"{visit.get('visit_id')}: missing patient FK")
+            elif not isinstance(patient.get("site_ids"),list) or visit.get("site_id") not in patient["site_ids"]:
+                fail(found,f"{visit.get('visit_id')}: visit site_id outside patient site_ids")
         for assessment in document.get("assessments",[]):
             if not isinstance(assessment,dict): continue
             visit=visit_by_id.get(assessment.get("visit_id"))
@@ -334,6 +338,7 @@ def validate():
         ("answer item_id",lambda d:d["assessments"][0]["answers"][0].pop("item_id",None),"missing item_id"),
         ("source physical_pages",lambda d:d["assessments"][0]["answers"][0]["source_refs"][0].pop("physical_pages",None),"missing physical_pages"),
         ("visit ownership",lambda d:d["assessments"][0].update(patient_id="P-G10-B"),"visit belongs to another patient"),
+        ("visit site",lambda d:d["visits"][0].update(site_id="SITE-B"),"visit site_id outside patient site_ids"),
         ("invalid visit date",lambda d:d["visits"][0].update(date="2026-02-31"),"visits[0].date: invalid date '2026-02-31'"),
         ("compact visit date",lambda d:d["visits"][0].update(date="20260228"),"visits[0].date: invalid date '20260228'"),
         ("patient primary key",lambda d:d["patients"].append(dict(d["patients"][0])),"duplicate patient_id"),
