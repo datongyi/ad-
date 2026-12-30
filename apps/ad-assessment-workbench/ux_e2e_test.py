@@ -321,6 +321,7 @@ def run():
                 assert "文盲/小学节点 19 分" in page.inner_text("#clinical")
                 assert "教育层别未确认" not in page.inner_text("#main")
                 page.locator(".ux-instructions summary").click()
+                page.wait_for_function("document.querySelector('.ux-instructions')?.open === true")
                 page.locator("#clinical select").select_option("7")
                 page.locator(".ux-instructions").get_by_text("当前步骤：延迟回忆", exact=True).wait_for()
 
@@ -443,14 +444,35 @@ def run():
                 page.locator("#access-audit table tbody tr").first.wait_for()
 
                 page.locator('#nav button[data-view="guide"]').click()
-                page.locator(".ux-signoff-board").get_by_text("D-CDR-01", exact=True).wait_for()
+                page.locator(".ux-signoff-board").get_by_text("AMB-01", exact=True).wait_for()
+                assert page.locator(".ux-signoff-board tbody tr").count() == 12
                 page.locator(".ux-signoff-board").get_by_role("button", name="CDR", exact=True).click()
                 assert page.locator(".ux-signoff-board tbody tr").count() == 1
+
+                # Verify MediaUI speech-assist control and extended v1.0.0 26-scale dynamic form end-to-end
+                page.locator('#nav button[data-view="home"]').click()
+                page.locator("#new-p").wait_for()
+                page.locator('#people .item', has_text='DEMO-MOCA').get_by_role('button', name='新建评估').click()
+                page.locator('dialog select[name=kind]').select_option('mmse')
+                page.locator('dialog input[type=checkbox]').first.check()
+                page.locator('dialog [type=submit]').click()
+                page.locator('.ux-score-card[data-scale="mmse"]').wait_for()
+                page.locator('#clinical fieldset').first.locator('button').first.click()
+                page.wait_for_function("writing===0")
+                page.locator('#clinical .ux-v1-ext').count()
+                page.locator('#media').click()
+                page.locator('dialog[open]').get_by_role('button', name='语音辅助转写（zh-CN）').wait_for()
+                page.locator('dialog[open]').get_by_role('button', name='关闭').click()
+                page.locator('#nav button[data-view="data"]').click()
+                page.locator('#sync').click()
+                page.wait_for_function("document.querySelector('#sync-state')?.textContent.includes('待传 0')")
+                page.locator('#unified-verify').click()
+                page.locator('#unified-verify-result .ux-verify-ok').get_by_text('9 类异常检查均为 0 行', exact=False).wait_for()
 
                 assert not page_errors, page_errors
                 assert not console_errors, console_errors
                 assert not bad_responses, bad_responses
-                print("PASS: online/cache status; quick acceptance and sandbox seed; MoCA-B & CDR scale-aware score cards; audit trail modal; longitudinal SVG timeline; patient break screen; deidentified clinical report; readable conflict cards; PII strip banner & G01-G10 golden dataset + quality summary; messy CSV dry-run/import; standard JSON export; guide sign-off board; zero browser errors or HTTP 404/500")
+                print("PASS: online/cache status; quick acceptance and sandbox seed; MoCA-B & CDR scale-aware score cards; audit trail modal; longitudinal SVG timeline; patient break screen; deidentified clinical report; readable conflict cards; PII strip banner & G01-G10 golden dataset + quality summary; messy CSV dry-run/import; standard JSON export; 12-item AMB sign-off board; extended v1.0.0 mmse dynamic form & speech-assist UI; zero browser errors or HTTP 404/500")
             finally:
                 context.close()
                 browser.close()

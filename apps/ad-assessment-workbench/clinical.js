@@ -86,11 +86,85 @@ function missingLabel(f,raw){
 }
 function optionalField(kind,f,a){
  return (kind==='MoCA-B'&&f.text)||(kind==='SCD'&&!/^s\d$/.test(f.id)
-   &&!Object.keys(a).some(k=>/^(initial|inter|family|extra|informant)/.test(k)));
+   &&!Object.keys(a).some(k=>/^(initial|inter|family|extra|informant)/.test(k)))||Boolean(f.v1&&!f.core);
 }
+const catalogMeta={}, extraKinds=[], extendedCatalog={};
+const V1_MISSING_BTNS=[['not_checked','未查'],['refused','拒答'],['na','不适用'],['unable','不能完成'],['interrupted','中断']];
+function validV1(spec,v){
+ if(v===undefined||v===null)return false;
+ const kind=spec.value_type;
+ const opts=(spec.options||[]).filter(o=>o[2]===null).map(o=>o[0]);
+ if(kind==='choice')return typeof v==='string'&&opts.includes(v);
+ if(kind==='number'||kind==='duration'){
+  if(typeof v!=='number'||!Number.isFinite(v))return false;
+  if(kind==='duration'&&(!Number.isInteger(v)||v<0||v>4294967295))return false;
+  if(spec.minimum!==''&&v<Number(spec.minimum))return false;
+  if(spec.maximum!==''&&v>Number(spec.maximum))return false;
+  if(spec.decimals!==''&&spec.decimals!==undefined){
+   const dec=Number(spec.decimals),scaled=v*(10**dec);
+   if(Math.abs(scaled-Math.round(scaled))>1e-7)return false;
+  }
+  if(spec.levels&&spec.levels.length)return spec.levels.some(([lv])=>Math.abs(Number(lv)-v)<1e-9);
+  return true;
+ }
+ if(kind==='choices'){
+  if(!Array.isArray(v)||(!v.length&&!spec.allow_empty))return false;
+  if(!v.every(x=>typeof x==='string'&&x.trim()))return false;
+  if(v.length>1&&(spec.exclusive||[]).some(ex=>v.includes(ex)))return false;
+  const ordered=opts.filter(c=>v.includes(c));
+  return ordered.length===v.length&&ordered.every((c,i)=>c===v[i]);
+ }
+ if(kind==='texts')return Array.isArray(v)&&(v.length>0||spec.allow_empty)&&v.every(x=>typeof x==='string'&&x.trim());
+ if(typeof v!=='string'||!v.trim())return false;
+ if(kind==='date'){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
+  const [y,m,d]=v.split('-').map(Number);const dt=new Date(Date.UTC(y,m-1,d));
+  return dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d;
+ }
+ if(kind==='time')return /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?$/.test(v);
+ return kind==='text';
+}
+function groupV1Steps(def){
+ const buckets=new Map();
+ for(const f of def.fields){
+  const pg=f.source_page||def.title||def.scale_code;
+  if(!buckets.has(pg))buckets.set(pg,[]);
+  buckets.get(pg).push({id:f.field_code,label:f.label,v1:f,core:!!f.core,text:f.value_type==='text'||f.value_type==='texts',number:f.value_type==='number'||f.value_type==='duration'});
+ }
+ const out=[];
+ for(const [pg,list] of buckets.entries()){
+  for(let i=0;i<list.length;i+=12){
+   const chunk=list.slice(i,i+12),part=list.length>12?'（'+Math.floor(i/12+1)+'/'+Math.ceil(list.length/12)+'）':'';
+   out.push(step(pg+part,pg,'v1.0.0 标准量表字段；按原卷逐项录入，原始作答直接投影至统一结果库。',chunk));
+  }
+ }
+ return out;
+}
+function registerCatalog(catalog){
+ if(!catalog||!catalog.scales)return;
+ const coreSheets=new Set(['scd_q9','structured_interview','mocab','cdr','adas_cog']);
+ extraKinds.length=0;
+ for(const code of (catalog.order||Object.keys(catalog.scales))){
+  const def=catalog.scales[code];
+  if(!def)continue;
+  if(coreSheets.has(code)){
+   if(code==='cdr'){
+    const covered=new Set(['memory_level','orientation_level','judgment_level','community_level','home_level','care_level','cdr_sb']);
+    extendedCatalog.CDR=groupV1Steps({...def,fields:def.fields.filter(f=>!covered.has(f.field_code))});
+   }else if(code==='adas_cog'){
+    extendedCatalog.ADAS=groupV1Steps({...def,fields:def.fields.filter(f=>!/^q[17]_r[1-3]\[/.test(f.field_code)&&!/^q[17]_r[1-3]_(?:missed|target_errors)$/.test(f.field_code)&&!['q1_score','q7_score','q8_score','total_score'].includes(f.field_code))});
+   }
+   continue;
+  }
+  catalogMeta[code]={code,title:def.title||code,totalFields:def.fields.length,coreFields:def.fields.filter(f=>f.core).map(f=>f.field_code)};
+  stages[code]=groupV1Steps(def);
+  extraKinds.push(code);
+ }
+}
+function kindTitle(kind){return catalogMeta[kind]?kind+' · '+catalogMeta[kind].title:kind;}
 function answerCounts(kind,raw){
  const values=valuesOf(raw),counts={unanswered:0,refused:0,interrupted:0,unchecked:0,unknown:0,otherMissing:0};
- for(const f of stages[kind].flatMap(s=>s.fields)){
+ for(const f of (stages[kind]||[]).flatMap(s=>s.fields)){
   if(!visible(f,values))continue;
   const {state,value:original}=answerParts(raw[f.id]);
   const value=evidenceLabel(f,original)||original;
@@ -104,6 +178,7 @@ function answerCounts(kind,raw){
  return counts;
 }
 function valid(f,v){
+ if(f.v1)return validV1(f.v1,v);
  if(v===undefined||v===null||v==='')return false;
  if(f.opts)return f.opts.includes(v);
  if(/^inter[0-4]\.e$/.test(f.id))return typeof v==='string'&&/^(?:[0-9]+|NA)$/.test(v)&&v.length<=4300;
@@ -156,13 +231,35 @@ function adasScore(a){
  const fmt=f=>f?f.numerator+'/3':'未齐';
  return {complete:!!(f1&&f7&&q8!==null),score:null,q1:f1,q7:f7,q8,q1counts,q7counts,q7DistractorCounts,reminders:n,detail:'片段 Q1 '+fmt(f1)+'，Q7 '+fmt(f7)+'，Q8 '+(q8??'未齐')+'；不输出整表总分'};
 }
-function summary(kind,a={}){return ({SCD:scdScore,'MoCA-B':mocaScore,CDR:cdrScore,ADAS:adasScore}[kind]||(()=>({complete:false,score:null,detail:'未知量表'})))(valuesOf(a));}
+function catalogScore(kind,raw){
+ const meta=catalogMeta[kind];
+ if(!meta)return {complete:false,score:null,detail:'未知量表'};
+ const values=valuesOf(raw);
+ const list=(stages[kind]||[]).flatMap(s=>s.fields);
+ let recorded=0, coreRecorded=0;
+ for(const f of list){
+  const entry=raw[f.id];
+  if(entry===undefined)continue;
+  const {state,value}=answerParts(entry);
+  const ok=state==='answered'?validV1(f.v1,value):state!=='interrupted';
+  if(ok){recorded++;if(f.core)coreRecorded++;}
+ }
+ const complete=coreRecorded>0;
+ return {complete,score:null,recorded,coreRecorded,totalFields:meta.totalFields,title:meta.title,
+  detail:meta.title+' · 已录 '+recorded+' / '+meta.totalFields+' 项（核心项已录 '+coreRecorded+' 项）；原始作答已对接 v1.0.0 统一结果库，未签核自动总分暂缓'};
+}
+function summary(kind,a={}){
+ const core={SCD:scdScore,'MoCA-B':mocaScore,CDR:cdrScore,ADAS:adasScore}[kind];
+ if(core)return core(valuesOf(a));
+ if(catalogMeta[kind])return catalogScore(kind,a);
+ return {complete:false,score:null,detail:'未知量表'};
+}
 const active=new Map(), mounted=new WeakMap(), drafts=new Map();
 let draftScope='';
 function printable(kind,raw){
  const a=valuesOf(raw);
- const result=summary(kind,a),missing=[],checks=[],observations=[],sourceRefs=[];
- for(const stage of stages[kind]){
+ const result=summary(kind,raw),missing=[],checks=[],observations=[],sourceRefs=[];
+ for(const stage of (stages[kind]||[])){
   for(const f of stage.fields){
    if(!visible(f,a))continue;
    const label=stage.title+' · '+f.label,v=a[f.id];
@@ -173,7 +270,7 @@ function printable(kind,raw){
     continue;
    }
    if(['待核对','从未','受访者不希望知情者提供信息','拒答','中断'].includes(v))checks.push(label+' · '+v);
-   if(!f.text||kind==='SCD')observations.push({label,value:v});
+   if(!f.text||kind==='SCD'||f.v1)observations.push({label,value:Array.isArray(v)?v.join('、'):v});
    sourceRefs.push(stage.source);
   }
  }
@@ -228,10 +325,72 @@ function render(root,ctx){
  const multi=fields.length>1;
  let focused=0;
  if(multi){let missing=fields.findIndex(f=>!answered(f,a));focused=missing<0?0:missing;}
+ function renderV1Control(set,f,saveFn,statusEl,allowAdvance){
+  const spec=f.v1,vt=spec.value_type,curRaw=raw[f.id],{state:curState,value:curVal}=answerParts(curRaw);
+  const metaNote=[spec.source_no?'原题 '+spec.source_no:'',spec.core?'核心项':'',spec.unit?'单位：'+spec.unit:''].filter(Boolean).join(' · ');
+  if(metaNote)el('small',metaNote,set).className='muted';
+  if(vt==='choice'){
+   (spec.options||[]).forEach(([code,text,missState])=>{
+    const isSel=missState?curState===missState&&curRaw?.option_code===code:curState==='answered'&&curVal===code;
+    const label=(isSel?'✓ ':'')+code+' · '+text+(missState?'（缺失项）':'');
+    const b=btn(label,()=>saveFn(f.id,missState?{answer_state:missState,value:null,option_code:code}:code,allowAdvance),set);
+    b.setAttribute('aria-pressed',String(isSel));b.style.margin='3px';
+   });
+  }else if(vt==='choices'){
+   const selected=new Set(Array.isArray(curVal)?curVal:[]);
+   const exclusive=new Set(spec.exclusive||[]);
+   const boxes=[];
+   (spec.options||[]).filter(o=>o[2]===null).forEach(([code,text])=>{
+    const lb=el('label',null,set);lb.style.cssText='display:inline-flex;align-items:center;gap:6px;margin:4px 10px 4px 0';
+    const cb=el('input',null,lb);cb.type='checkbox';cb.value=code;cb.checked=selected.has(code);
+    cb.onchange=()=>{if(cb.checked){if(exclusive.has(code))boxes.forEach(x=>{if(x!==cb)x.checked=false;});else boxes.forEach(x=>{if(exclusive.has(x.value))x.checked=false;});}};
+    lb.append(document.createTextNode(code+' · '+text));boxes.push(cb);
+   });
+   btn('保存多选项',()=>{const vals=boxes.filter(x=>x.checked).map(x=>x.value);if(!validV1(spec,vals)){statusEl.textContent='请至少选择一项有效选项（注意互斥项）。';return;}saveFn(f.id,vals,false);},set);
+  }else if((vt==='number'||vt==='duration')&&spec.levels&&spec.levels.length){
+   spec.levels.forEach(([lv,text])=>{
+    const num=Number(lv),isSel=curState==='answered'&&curVal===num;
+    const b=btn((isSel?'✓ ':'')+lv+(text?' · '+text:''),()=>saveFn(f.id,num,allowAdvance),set);
+    b.setAttribute('aria-pressed',String(isSel));b.style.margin='3px';
+   });
+  }else{
+   const savedValue=curVal===undefined||curVal===null?'':Array.isArray(curVal)?curVal.join('\n'):String(curVal);
+   const dKey=JSON.stringify([ctx.site??site,id,generation??null,f.id]);
+   if(ctx.readOnly||drafts.get(dKey)===savedValue)drafts.delete(dKey);
+   const hasDraft=drafts.has(dKey);if(hasDraft)restoredDraft=true;
+   const tag=(vt==='text'||vt==='texts')?'textarea':'input';
+   const input=el(tag,null,set);input.setAttribute('aria-label',f.label);input.value=hasDraft?drafts.get(dKey):savedValue;
+   if(vt==='number'||vt==='duration'){input.type='number';if(spec.minimum!=='')input.min=spec.minimum;if(spec.maximum!=='')input.max=spec.maximum;input.step=spec.decimals&&Number(spec.decimals)>0?String(10**-Number(spec.decimals)):'1';}
+   else if(vt==='date'){input.type='date';}
+   else if(vt==='time'){input.type='time';input.step='1';}
+   else if(vt==='texts'){input.placeholder='每行输入一项内容';}
+   const draftNote=el('small',hasDraft?'当前输入尚未保存':'',set);
+   draftNote.hidden=!hasDraft;draftNote.dataset.unsaved='';draftNote.style.cssText='display:block;color:#9a4d00;margin:4px 0';
+   input.oninput=()=>{if(input.value===savedValue){drafts.delete(dKey);draftNote.textContent='';draftNote.hidden=true;}else{drafts.set(dKey,input.value);draftNote.textContent='当前输入尚未保存';draftNote.hidden=false;}};
+   input.style.maxWidth='100%';
+   btn('保存此项',()=>{
+    let val;
+    if(vt==='number'||vt==='duration'){val=input.value===''?NaN:Number(input.value);}
+    else if(vt==='time'){val=input.value.trim();if(/^\d{2}:\d{2}$/.test(val))val+=':00';}
+    else if(vt==='texts'){val=input.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);}
+    else{val=input.value.trim();}
+    if(!validV1(spec,val)){statusEl.textContent='输入不符合 v1.0.0 字典类型或范围要求，请核对。';input.focus();return;}
+    saveFn(f.id,val,false,dKey);
+   },set);
+  }
+  const miss=el('details',null,set);miss.className='ux-missing-bar';el('summary','标记缺失 / 中断状态',miss);
+  V1_MISSING_BTNS.forEach(([st,lbl])=>{
+   const isSel=curState===st&&!curRaw?.option_code;
+   const mb=btn((isSel?'✓ ':'')+lbl,()=>saveFn(f.id,{answer_state:st,value:null},false),miss);
+   mb.setAttribute('aria-pressed',String(isSel));mb.style.margin='3px';
+  });
+ }
  fields.forEach((f,fi)=>{
  let set=el('fieldset',null,section);set.style.cssText='border:1px solid #c6d5d1;border-radius:10px;padding:10px 14px;margin:12px 0;min-width:0';el('legend',f.label,set);
  const reason=missingLabel(f,raw[f.id]);if(reason)el('p',reason,set);
- if(f.opts){
+ if(f.v1){
+  renderV1Control(set,f,save,status,!multi);
+ }else if(f.opts){
  const buttons=[];
  f.opts.forEach((v,i)=>{
  const b=btn((a[f.id]===v?'✓ ':'')+(f.captions?String(v)+' · '+f.captions[i]:String(v)),()=>save(f.id,v,!multi&&!s.fields.some(k=>k.when)),set);
@@ -264,12 +423,40 @@ function render(root,ctx){
  status.textContent='已锁定 · 可按步骤查阅当时记录';
  }
  const foot=el('div',null,root);const prev=btn('上一步',()=>go(index-1),foot);prev.disabled=index===0;const next=btn('下一步',()=>go(index+1),foot);next.disabled=index===all.length-1;
- const result=summary(kind,a);
+ if(extendedCatalog[kind]&&extendedCatalog[kind].length){
+  const ext=el('details',null,root);ext.className='ux-v1-ext';
+  el('summary','展开完整原表扩展题项（v1.0.0：'+(kind==='CDR'?'CDR 知情者/受试者逐问访谈 117 项':'ADAS-Cog Q2–Q6、Q9–Q12 扩展题项')+'）',ext);
+  const extPages=extendedCatalog[kind];
+  const extBody=el('div',null,ext);
+  let extIdx=0;
+  function drawExt(){
+   extBody.replaceChildren();
+   const pnav=el('div',null,extBody);const plab=el('label','扩展分组　',pnav);const psel=el('select',null,plab);
+   extPages.forEach((pg,i)=>{const o=el('option',(i+1)+' · '+pg.title,psel);o.value=i;o.selected=i===extIdx;});
+   psel.onchange=()=>{extIdx=Number(psel.value);drawExt();};
+   const extStatus=el('p','',extBody);extStatus.setAttribute('aria-live','polite');
+   const saveExt=async(k,v,adv,dKey)=>{
+    if(ctx.readOnly||busy||mounted.get(root)!==token)return;busy=true;
+    try{await ctx.save(k,v);raw[k]=v;if(dKey)drafts.delete(dKey);extStatus.textContent='扩展题项已存本机。';drawExt();}
+    catch(e){extStatus.textContent='扩展题项未保存：'+(e.message||e);}
+    finally{busy=false;}
+   };
+   extPages[extIdx].fields.forEach(ef=>{
+    const fset=el('fieldset',null,extBody);fset.style.cssText='border:1px solid #c6d5d1;border-radius:10px;padding:10px 14px;margin:10px 0;min-width:0';
+    el('legend',ef.label,fset);
+    const rsn=missingLabel(ef,raw[ef.id]);if(rsn)el('p',rsn,fset);
+    renderV1Control(fset,ef,saveExt,extStatus,false);
+   });
+   if(ctx.readOnly){for(const ctrl of extBody.querySelectorAll('fieldset button, fieldset input, fieldset textarea'))ctrl.disabled=true;}
+  }
+  ext.ontoggle=()=>{if(ext.open&&!extBody.childElementCount)drawExt();};
+ }
+ const result=summary(kind,raw);
  el('p',result.detail,root).setAttribute('aria-live','polite');
  if(kind==='MoCA-B'&&result.score!==null){
  const level=ctx.assessment.education,threshold={'文盲/小学':19,'中学':22,'大学':24}[level];
  el('p',threshold===undefined?'教育层别未确认；仅显示原始分，不解释节点。':'F4 p12 · '+level+'节点 '+threshold+' 分。本次原始分'+(result.score<=threshold?'小于或等于':'高于')+'该节点；供医护复核。',root);
  }
 }
-const api={render,summary,stages,clinicalVersion,printable,valid,answerParts,valuesOf,answerCounts,optionalField};global.Clinical=api;if(typeof module!=='undefined')module.exports=api;
+const api={render,summary,stages,clinicalVersion,printable,valid,answerParts,valuesOf,answerCounts,optionalField,registerCatalog,extraKinds,catalogMeta,kindTitle};global.Clinical=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

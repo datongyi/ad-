@@ -98,8 +98,15 @@ function renderScoreExplainCard(assessmentResult={},sourceRefs=[]){
   const hasNever=Object.keys(answers).filter(k=>/^s[0-8]$/.test(k)).some(k=>answers[k]==='从未');
   const informant=answers.informant||'尚未记录';
   bodyHtml+='<p><strong>知情者信息状态：</strong>'+esc(informant)+'（“无知情者”与“拒绝提供信息”分开留痕）。</p>';
-  if(hasNever)bodyHtml+='<p class="ux-inline-alert"><strong>歧义提示（D-SCD-01）：</strong>检测到“从未”作答。原卷题面“从未”与脚注“否”措辞不一致，系统暂缓总分待临床签核。</p>';
+  if(hasNever)bodyHtml+='<p class="ux-inline-alert"><strong>歧义提示：</strong>检测到“从未”作答。原卷题面“从未”与脚注“否”措辞不一致，系统暂缓总分待临床签核。</p>';
   else bodyHtml+='<p><strong>计分说明：</strong>自评 9 题中“经常/是”计 1 分、“偶尔”计 0.5 分、“否”计 0 分；条件追问 A–E 与知情者访谈另存不混入总分。</p>';
+ }else if(kind!=='MoCA-B'&&globalThis.Clinical?.catalogMeta?.[kind]){
+  const meta=globalThis.Clinical.catalogMeta[kind];
+  scoreLabel='v1.0.0 标准量表记录';
+  scoreDisplay=Number(assessmentResult.recorded??0)+' / '+meta.totalFields+' 项';
+  bodyHtml+='<p><strong>量表全称：</strong>'+esc(meta.title)+'（编码 <code>'+esc(kind)+'</code>）</p>'
+   +'<p><strong>核心字段完成：</strong>已录 '+esc(assessmentResult.coreRecorded??0)+' 项核心字段（至少录入 1 项核心字段即可提交复核并同步至统一结果库 v1.0.0）。</p>'
+   +'<p><strong>保守策略：</strong>扩展表以原始作答与标准缺失状态入库，未获临床签核的派生总分不自动计算。</p>';
  }else{
   const parts=assessmentResult.parts||[];const names=['执行功能','词语流畅性','定向','计算','抽象','延迟回忆','视知觉','命名','注意 · 白底','注意 · 黑底'];const earned=parts.map((score,i)=>({name:names[i]||('分项 '+(i+1)),score:Number(score)||0,max:[1,2,6,3,3,5,3,4,1,2][i]||1}));
   const edu=assessmentResult.education||'';
@@ -331,14 +338,18 @@ function mountSharedDatasetPanel(container,apiBase='/api',options={}){
 }
 
 const SIGNOFF_ITEMS=[
- {id:'D-SCD-01',scale:'SCD',source:'F1 p7',issue:'自评 9 题选项“从未”与脚注“否”措辞不一致',policy:'检测到“从未”时保留原值并暂缓 SCD-Q9 总分，标明待签核',status:'待签核'},
- {id:'D-SCD-02',scale:'SCD',source:'F1 p8–10',issue:'条件追问频率标签与知情者拒答状态口径',policy:'“无知情者”与“拒绝提供信息”分开存储，主问变更保留历史追问',status:'待签核'},
- {id:'D-MOCA-01',scale:'MoCA-B',source:'F1 p30 / F4 p10',issue:'定向时间误差 ±2 小时与 SOP 措辞存在歧义',policy:'提供“待核对”选项；一旦存在待核对项，暂缓原始总分输出',status:'待签核'},
- {id:'D-MOCA-02',scale:'MoCA-B',source:'F4 p12',issue:'低学历教育校正存在不同临床版本口径',policy:'仅输出原始总分（0–30），不自动加教育分；同屏提示对应教育参考节点',status:'待签核'},
- {id:'D-MOCA-03',scale:'MoCA-B',source:'F3 p1 / F4 p12',issue:'注意任务（黑底）纸面答案键与图版核对',policy:'按 F3 图版呈现刺激，记录原始错误个数交由医护复核',status:'待签核'},
- {id:'D-CDR-01',scale:'CDR',source:'F5 p7–8',issue:'CDR Global 规则 3.1–4.4 存在多规则冲突或就近联合边界',policy:'列出所有命中规则候选；候选不唯一时 Global 退回“待裁决”，保留六域和 SB',status:'待签核'},
- {id:'D-ADAS-01',scale:'ADAS',source:'F6 p1 / p4–5',issue:'课程仅实现 Q1/Q7/Q8 片段且干扰词需与目标词分离',policy:'Q1/Q7 保留精确分数（分子/分母），干扰词单列，不输出整表总分',status:'待签核'},
- {id:'D-OPS-01',scale:'跨院与离线',source:'系统架构边界',issue:'真实硬件外设、正式身份认证与跨院患者合并授权',policy:'两院同号默认独立；研究包仅含项目假名与白名单字段；真实部署前需专项验收',status:'待签核'},
+ {id:'AMB-01',scale:'CDR',source:'CDR F5 p7 3.1/4.3 与 3.3/4.1',issue:'M=0 且其余域为 0、0、0、1、1 时 Global 同时命中 0 与 0.5',policy:'保留两条依据及六域分数；SB 可计算；Global 暂缓',status:'待签核'},
+ {id:'AMB-02',scale:'ADAS',source:'ADAS-cog F6 p5 Q11/Q12',issue:'Q11 恰好 2 次理解错误无锚；Q12 二分档文字重复',policy:'保存原始次数和上下文；受影响分项及总分标为未就绪',status:'待签核'},
+ {id:'AMB-03',scale:'ADAS',source:'ADAS-cog F6 p1 Q1、p4 Q7、p5 Q8',issue:'三轮平均精度/舍入、漏轮和 Q7 辨认目标与干扰误报语义未明；Q8 提醒口径需确认',policy:'保留逐轮逐词原始计数及分子分母；无规则时不舍入派生总分',status:'待签核'},
+ {id:'AMB-04',scale:'基线扩展量表',source:'PSQI F1 p27–28 H12；F4 p8–9',issue:'恰 60 分钟同时命中两档；睡眠效率恰 85% 无档；6 小时和小数百分比边界未明',policy:'保留起卧时间/分钟与原始效率；阻断受影响分量及总分',status:'待签核'},
+ {id:'AMB-05',scale:'MoCA-B',source:'MoCA-B F1 p30 H15；F4 p10/12；F2 p31；F3 p1',issue:'定向误差措辞、教育年数与教育层别映射、刺激与评分键一致性需确认',policy:'保存图版来源/版本及原始答案；教育层别未确认不推导教育补分',status:'待签核'},
+ {id:'AMB-06',scale:'基线扩展量表',source:'Boston 命名 F1 p16–17 H5；F2 p27–28；F4 p3–4',issue:'图号跨页易与题目错配；提示后正确是否计入同一总分未定',policy:'逐图关联物理页、图号、原始回答和提示链；不推定总分',status:'待签核'},
+ {id:'AMB-07',scale:'基线扩展量表',source:'逻辑记忆 F1 p21–22 末行',issue:'故事正文为看电视，评分锚点要求看老电影',policy:'不得自行改写故事或锚点；使用批准版本前保持待核对',status:'待签核'},
+ {id:'AMB-08',scale:'基线扩展量表',source:'HAMA F1 p12',issue:'恰 7 分的阈值措辞存在差异',policy:'保留原始分数；边界结果标记待核对',status:'待签核'},
+ {id:'AMB-09',scale:'基线扩展量表',source:'FAQ F1 p24',issue:'填表人和 NA 项合计规则不明',policy:'记录答题者与 NA 状态，不推算缺项或总分',status:'待签核'},
+ {id:'AMB-10',scale:'基线扩展量表',source:'RBDSQ F1 p28–29',issue:'第 6 行父子选框语义与满分 13 的关系不明',policy:'保留父子项原值；规则未确认前不计算受影响分数',status:'待签核'},
+ {id:'AMB-11',scale:'基线扩展量表',source:'H16 情景选择 F1 p31–32',issue:'情景认知题缺原号 2',policy:'保留原始编号及缺号事实，不补造题目',status:'待签核'},
+ {id:'AMB-12',scale:'ADAS',source:'ADAS-cog F6 全册（纸面原册页码 13–17）',issue:'复核流程需确认临床解释、签名和适用版本',policy:'仅以课程模拟值演示；不宣称临床有效性',status:'待签核'},
 ];
 
 function renderSignoffBoard(container){
@@ -351,7 +362,7 @@ function renderSignoffBoard(container){
   const list=current==='全部'?SIGNOFF_ITEMS:SIGNOFF_ITEMS.filter(x=>x.scale===current);
   host.innerHTML='<table><thead><tr><th>编号</th><th>范围</th><th>原件页码</th><th>歧义 / 边界说明</th><th>工作台保守策略</th><th>状态</th></tr></thead><tbody>'+list.map(x=>'<tr><td><strong>'+esc(x.id)+'</strong></td><td>'+esc(x.scale)+'</td><td>'+esc(x.source)+'</td><td>'+esc(x.issue)+'</td><td>'+esc(x.policy)+'</td><td><span class="ux-pill is-conflict">'+esc(x.status)+'</span></td></tr>').join('')+'</tbody></table>';
  }
- ['全部','SCD','MoCA-B','CDR','ADAS','跨院与离线'].forEach(cat=>{
+ ['全部','CDR','ADAS','MoCA-B','基线扩展量表'].forEach(cat=>{
   const b=button(cat,()=>{current=cat;bar.querySelectorAll('button').forEach(x=>x.classList.toggle('ux-primary',x===b));draw();},bar,cat==='全部'?'ux-primary':'');
  });
  draw();
