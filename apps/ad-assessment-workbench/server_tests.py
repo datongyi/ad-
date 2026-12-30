@@ -497,8 +497,22 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.push(event(key='__score',value=float('nan')))
         with self.assertRaises(ValueError):self.push(event(key='__status',value='approved'))
         with self.assertRaises(ValueError):self.push(event(key='__researchConsent',value='yes'))
-        with self.assertRaises(ValueError):self.push(event(kind='MMSE'))
+        with self.assertRaises(ValueError):self.push(event(kind='UNKNOWN_SCALE'))
         with self.assertRaises(ValueError):sync(self.c,{'site':'A','events':[event(id=f'e{i}') for i in range(1001)]})
+
+    def test_extended_v1_scale_submission_and_signoff_validation(self):
+        meta = registration('mmse', 'mmse-1', 'MMSE-01')
+        core_ev = event('mmse-e1', 'score_01', 1, kind='mmse', assessment='mmse-1', patient=meta['patient'])
+        self.push(meta, core_ev)
+        with self.assertRaises(InvalidEvent):
+            self.push(event('mmse-bad-score', '__status', 'signed', kind='mmse', assessment='mmse-1',
+                            patient=meta['patient'], submission=submission(versions_of([meta, core_ev]), 30)))
+        self.push(event('mmse-sign', '__status', 'signed', kind='mmse', assessment='mmse-1',
+                        patient=meta['patient'], submission=submission(versions_of([meta, core_ev]), None)))
+        aud = audit(self.c, {'site': 'A', 'assessment': 'mmse-1'})
+        self.assertEqual(aud['assessment']['status'], 'signed')
+        self.assertTrue(aud['summary']['all_signatures_verified'])
+        self.assertEqual(self.c.execute("select scale_code from scale_response where response_id='mmse-1'").fetchone()[0], 'mmse')
 
     def test_export_withholds_score_and_marks_draft_when_conflict_open(self):
         events = moca_events()

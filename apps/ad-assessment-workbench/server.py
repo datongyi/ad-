@@ -8,13 +8,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import shared_dataset as shared
 import access
-from result_adapters import DuplicateSource, control_value, validate_answer
+from result_adapters import DuplicateSource, EXTRA_SCALES, answer_parts, control_value, validate_answer
 from result_checks import inspect_database
+from result_dictionary import SCALES
 from result_projection import LOCAL, project, rebuild, utc_stamp
 
 ROOT = Path(__file__).resolve().parent
 UNIFIED_SCHEMA = ROOT.parent.parent / 'docs' / 'database' / 'sql' / 'schema.sql'
-KINDS = ('SCD','MoCA-B','CDR','ADAS')
+KINDS = ('SCD','MoCA-B','CDR','ADAS') + EXTRA_SCALES
 STATES = ('draft','completed','signed')
 WEB = {'index.html','style.css','app.js','session.js','exchange.js','clinical.js','offline.js','media.js','patient.html','sw.js','ux_enhancements.js','ux_enhancements.css'}
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
@@ -128,6 +129,7 @@ def validate_submission_snapshot(c, e):
     require('@assessment' in data['versions'] and registration, '建档尚未生效，请核对院内编号')
     validate_registration(e, json.loads(registration['v']))
     answers = {}
+    raw_answers = {}
     for key, version in data['versions'].items():
         row = c.execute('SELECT v FROM heads WHERE site=? AND assessment=? AND k=? AND id=?',
                         (e['site'], e['assessment'], key, version)).fetchone()
@@ -138,9 +140,18 @@ def validate_submission_snapshot(c, e):
                                  AND alias.state='same' AND h.id=alias.canonical""",
                             (e['site'], e['assessment'], key, version)).fetchone()
         if row is not None:
-            answers[key] = control_value(kind, key, json.loads(row['v']))
+            raw = json.loads(row['v'])
+            raw_answers[key] = raw
+            answers[key] = control_value(kind, key, raw)
 
     # SCD-Q9 is scored independently from the optional structured interview.
+    if kind in EXTRA_SCALES:
+        require(data['score'] is None and answers.get('__score') is None,
+                f'{kind} 暂不接收自动整表总分，请保持总分为空提交')
+        has_core = any(k in SCALES[kind] and SCALES[kind][k]['core'] == '1'
+                       and answer_parts(v)[0] != 'interrupted' for k, v in raw_answers.items())
+        require(has_core, f'{kind} 至少需录入 1 项核心字段后才能提交或复核')
+        return
     required = shared.required_items(kind, {})
     for key in required:
         value = answers.get(key)
@@ -547,7 +558,7 @@ class Handler(BaseHTTPRequestHandler):
         if not route.startswith('/api/'):
             require(not post,'不支持此操作')
             name=route.lstrip('/') or 'index.html';p=ROOT/name
-            asset=name.startswith('assets/') and (p.suffix.lower() in ('.png','.svg','.jpg','.webp','.jpeg') or name in ('assets/stimuli.json','assets/demo.wav'))
+            asset=name.startswith('assets/') and (p.suffix.lower() in ('.png','.svg','.jpg','.webp','.jpeg') or name in ('assets/stimuli.json','assets/v1_catalog.json','assets/demo.wav'))
             source=name in ('sources/index.html','sources/pages.json','sources/assets.json') or re.fullmatch(r'sources/pages/F[1-6]-[0-9]{2}\.webp',name)
             if not ((name in WEB or asset or source) and p.resolve().is_relative_to(ROOT) and '..' not in p.parts and p.is_file()):return self.send(404,{'error':'文件不存在'})
             return self.send(200,p.read_bytes(),mimetypes.guess_type(name)[0] or 'application/octet-stream')

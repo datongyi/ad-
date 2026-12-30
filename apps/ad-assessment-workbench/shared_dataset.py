@@ -16,7 +16,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from result_adapters import active, answer_parts, control_value, SCALE
-from result_dictionary import STATES
+from result_dictionary import SCALES, STATES
 from result_projection import write_sheet, fingerprint
 
 SCHEMA = 'ad-shared-dataset/1.0.0'
@@ -760,9 +760,11 @@ def required_items(kind, answers):
             keys += [f'{prefix}.{i}' for i in range(count)]
     elif kind == 'CDR':
         keys = ['cdr.family','cdr.self'] + [f'cdr.{suffix}{i}' for i in range(6) for suffix in ('','basis')]
-    else:
+    elif kind == 'ADAS':
         keys = [f'q{q}.{r}.{i}' for q, count in [(1,10),(7,24)] for r in range(3) for i in range(count)]
         keys += [f'remind.{r}' for r in range(3)]
+    else:
+        keys = []
     return [key for key in keys if active(answers,key)]
 
 
@@ -809,6 +811,10 @@ def report(c, assessment_id=None, patient_code=None, site_id=None):
     return {'assessment_id':a['id'],'deidentified_profile':{'patient_code':'院内-'+fingerprint([a['site'],a['patient']])[:10],'site_id':a['site']},'scale':a['kind'],'scale_version':assessment_meta.get('version') or clean_answers.get('version'),'administered_at':created,'visit_id':a['visit'],'visit_date':visit_date,'status':status,'total_score':score,'subscale_details':details,'reminders':{'missing_items':incomplete,'refused_items':refused,'interrupted_items':interrupted},'clinical_signoff':{'required':True,'signed':status=='signed','boundary':'课程系统摘要仅整理已记录数据；由有资质临床人员核对原卷、计分规则及冲突后签核。'},'disclaimer':'不构成诊断或治疗建议；纸本来源页码仅供核验，需结合当前适用版本。'}
 
 def _source(kind,key):
+    scale = SCALE.get(kind, kind)
+    field = SCALES.get(scale, {}).get(key)
+    if field and field.get('source_page'):
+        return field['source_page']
     if kind=='MoCA-B': return 'F1 p30；操作依据 F4 p10–12'
     if kind=='CDR': return 'F5 p8'
     if kind=='ADAS': return 'F6 p1 或 p4–5'
@@ -835,6 +841,10 @@ def _explain(kind,key,value):
     if kind=='ADAS' and key.startswith('q1.'): return 'ADAS Q1 单词回忆试次；按三轮未回忆均值以精确分数保留'
     if kind=='ADAS' and key.startswith('q7.'): return 'ADAS Q7 单词辨认试次；目标词与干扰词分别统计'
     if kind=='ADAS' and key.startswith('remind.'): return 'ADAS Q8 记住测验指令提醒次数（含 0 次）'
+    scale = SCALE.get(kind, kind)
+    field = SCALES.get(scale, {}).get(key)
+    if field:
+        return f"{field['label']}（{field['source_page']}，v1.0.0 原始记录）"
     return '原始作答/观察记录；请按量表版本计分说明核对'
 
 def summary(c):

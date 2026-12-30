@@ -4,9 +4,11 @@ import re
 from result_dictionary import SCALES, STATES, result
 
 CONTROL_STATES = STATES | {'interrupted'}
-SCALE = {'SCD': 'scd_q9', 'MoCA-B': 'mocab', 'CDR': 'cdr', 'ADAS': 'adas_cog'}
-TOTAL = {'SCD': 'total', 'MoCA-B': 'total_score', 'CDR': 'cdr_sb'}
 INTERVIEW = 'structured_interview'
+CORE_SCALE = {'SCD': 'scd_q9', 'MoCA-B': 'mocab', 'CDR': 'cdr', 'ADAS': 'adas_cog'}
+EXTRA_SCALES = tuple(sorted(s for s in SCALES if s not in set(CORE_SCALE.values()) | {INTERVIEW}))
+SCALE = {**CORE_SCALE, **{s: s for s in EXTRA_SCALES}}
+TOTAL = {'SCD': 'total', 'MoCA-B': 'total_score', 'CDR': 'cdr_sb'}
 DOMAINS = 'memory orientation judgment community home care'.split()
 TOPICS = 'memory language planning attention other behavior'.split()
 PERIODS = ['近 6 个月内', '6 个月–2 年', '2–5 年', '超过 5 年', '不清楚']
@@ -90,11 +92,16 @@ def translate(kind, key, value):
         if value is None:
             return None
         if kind not in TOTAL:
-            raise ValueError('ADAS 片段不接收整表总分')
+            raise ValueError('ADAS 片段不接收整表总分' if kind == 'ADAS' else f'{kind} 暂不接收自动整表总分')
         return scale, TOTAL[kind], value
     if kind == 'ADAS' and key == 'total_score':
         raise ValueError('ADAS 片段不接收整表总分')
     if key in SCALES[scale]:
+        if kind in EXTRA_SCALES and answer_parts(value)[0] == 'interrupted':
+            if (not isinstance(value, dict) or set(value) - {'answer_state', 'value', 'option_code'}
+                    or 'value' not in value or value['value'] is not None or value.get('option_code') is not None):
+                raise ValueError(f'{kind}.{key} 中断作答结构无效')
+            return None
         return scale, key, value
     mapped = translate_control(kind, key, value)
     # v1.0.0 has no interruption state. Validate the control first, then omit

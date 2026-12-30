@@ -338,6 +338,33 @@ class ProjectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.unified_export(self.c, {'format': 'xml'})
 
+    def test_offline_v1_catalog_parity_and_extended_scales_projection(self):
+        catalog_path = Path(__file__).resolve().parent / 'assets' / 'v1_catalog.json'
+        catalog = json.loads(catalog_path.read_text(encoding='utf-8'))
+        self.assertEqual(catalog['scale_count'], 26)
+        self.assertEqual(catalog['field_count'], 943)
+        self.assertEqual(set(catalog['scales']), set(SCALES))
+        for code, fields in SCALES.items():
+            cat_codes = [f['field_code'] for f in catalog['scales'][code]['fields']]
+            self.assertEqual(cat_codes, list(fields.keys()))
+        samples = [
+            ('mmse', 'a-mmse', [('score_01', 1)]),
+            ('gds15', 'a-gds', [('q1', '0'), ('q1_score', 1)]),
+            ('baseline_profile', 'a-base', [('a1', '1'), ('a2', 68)]),
+            ('psqi', 'a-psqi', [('q1', '22:30:00'), ('q2', 20)]),
+            ('bnt', 'a-bnt', [('cards[item_01].spontaneous', '蘑菇')]),
+            ('CDR', 'a-cdr-ext', [('cdr.0', 0.5), ('im_1', '2')]),
+            ('ADAS', 'a-adas-ext', [('q1.0.0', '能回忆'), ('q2_objects[n01].judgment', '1')]),
+        ]
+        for kind, aid, pairs in samples:
+            evs = [self.registration(kind, aid)]
+            for k, v in pairs:
+                evs.append(self.event(k, v, kind, aid))
+            self.push(*evs)
+        self.assertEqual(verify_database(self.path), dict.fromkeys(CHECKS, 0))
+        projected_scales = {r[3] for r in self.rows('scale_response')}
+        self.assertTrue({'mmse', 'gds15', 'baseline_profile', 'psqi', 'bnt', 'cdr', 'adas_cog'}.issubset(projected_scales))
+
 
 if __name__ == '__main__':
     unittest.main()
