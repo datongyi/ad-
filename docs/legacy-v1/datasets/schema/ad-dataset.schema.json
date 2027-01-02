@@ -1,0 +1,279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ad-shared-dataset/1.0.0",
+  "title": "AD Shared Dataset",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "dataset_id",
+    "patients",
+    "visits",
+    "assessments"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "ad-shared-dataset/1.0.0"
+    },
+    "dataset_id": {
+      "type": "string"
+    },
+    "patients": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/patient"
+      }
+    },
+    "visits": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/visit"
+      }
+    },
+    "assessments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/assessment"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "sourceRef": {
+      "type": "object",
+      "required": [
+        "document_id",
+        "physical_pages"
+      ],
+      "properties": {
+        "document_id": {
+          "type": "string"
+        },
+        "physical_pages": {
+          "type": "string"
+        },
+        "item": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "answer": {
+      "type": "object",
+      "required": [
+        "item_id",
+        "status",
+        "value",
+        "score",
+        "prompt_events",
+        "source_refs",
+        "note"
+      ],
+      "properties": {
+        "item_id": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "answered",
+            "interrupted",
+            "not_applicable",
+            "not_asked",
+            "refused",
+            "skipped_by_rule",
+            "unable",
+            "unknown"
+          ]
+        },
+        "value": {},
+        "score": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "numerator": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "denominator": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "counted": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "numerator",
+            "denominator",
+            "counted"
+          ],
+          "additionalProperties": false
+        },
+        "prompt_events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "sequence",
+              "event",
+              "text"
+            ]
+          }
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceRef"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "patient": {
+      "type": "object",
+      "required": [
+        "patient_id",
+        "synthetic",
+        "site_ids",
+        "local_identifier",
+        "demographics",
+        "cross_site_alias"
+      ],
+      "properties": {
+        "patient_id": {
+          "type": "string"
+        },
+        "synthetic": {
+          "const": true
+        },
+        "site_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "local_identifier": {
+          "type": "string"
+        },
+        "demographics": {
+          "type": "object"
+        },
+        "cross_site_alias": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "visit": {
+      "type": "object",
+      "required": [
+        "visit_id",
+        "patient_id",
+        "site_id",
+        "visit_label",
+        "date",
+        "source_refs"
+      ],
+      "properties": {
+        "visit_id": {
+          "type": "string"
+        },
+        "patient_id": {
+          "type": "string"
+        },
+        "site_id": {
+          "type": "string"
+        },
+        "visit_label": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceRef"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "assessment": {
+      "type": "object",
+      "required": [
+        "assessment_id",
+        "patient_id",
+        "visit_id",
+        "instrument",
+        "instrument_version",
+        "rules_version",
+        "scenario",
+        "completion_status",
+        "answers",
+        "source_refs"
+      ],
+      "properties": {
+        "assessment_id": {
+          "type": "string"
+        },
+        "patient_id": {
+          "type": "string"
+        },
+        "visit_id": {
+          "type": "string"
+        },
+        "instrument": {
+          "type": "string"
+        },
+        "instrument_version": {
+          "type": "string"
+        },
+        "rules_version": {
+          "type": "string"
+        },
+        "scenario": {
+          "type": "object"
+        },
+        "completion_status": {
+          "enum": [
+            "complete",
+            "complete_with_exceptions",
+            "needs_review"
+          ]
+        },
+        "answers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/answer"
+          }
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceRef"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ad-shared-dataset/1.0.0/answer",
+  "title": "AD Answer Event",
+  "$ref": "ad-dataset.schema.json#/$defs/answer"
+}

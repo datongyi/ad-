@@ -1,0 +1,22 @@
+{
+  "schema_version": "ad-shared-dataset/1.0.0",
+  "algorithm": "sha256",
+  "files": {
+    "datasets/examples/external_group_compact.json": "dc1349d7c6ea87b827c808642cd5a2fe51703d9689d34284e090f1036206806d",
+    "datasets/examples/external_group_messy.csv": "4e73fba3ff692e65a6d10b7546482faaa57eda2d54f0114999944f72c6e054ca",
+    "datasets/golden/assessments.ndjson": "b76c743d74f4659d00fe3711c6ea398a76fc13147c0c059a5a6b13409c61c5ea",
+    "datasets/golden/csv/answers.csv": "6bf153eb294cf530cc52c0073e52ac4893fa10333dbbd89639a3ffe051be175d",
+    "datasets/golden/csv/assessments.csv": "47d9fd96026fb796005a45df2d6854a8b21d28661b44da5dd07b163821cf6211",
+    "datasets/golden/csv/patients.csv": "bfefaff99f666560e165e030ec4b22cf3f2af199095660e984952decf0ff0d6d",
+    "datasets/golden/csv/sources.csv": "aa3d3a00e639b9c91ba12e2795f1147e3c03b8de743c230507e1fabb572e794d",
+    "datasets/golden/csv/visits.csv": "de891d944a4902e4bfb35210611a1d371cd513f48857c8a29f82510fd64c6323",
+    "datasets/golden/expected/clinical_expected.json": "f68071acb71db3a0b08fef1abd85637aa434b37035b6cc0a983b4ebc81b93a24",
+    "datasets/golden/patients.json": "68c58ad461b96dce6ae34abf0d5959afc5e9e267b438c63e66e413cf4f994404",
+    "datasets/golden/README.md": "b53a6238376338aa6b1ff553a70ce8d5ff2d008ea55bcbc3a9552e7b67e91d34",
+    "datasets/golden/visits.json": "3ff96efc3344bd98e7a9a012b58d969bc4a98c0965477469ebf611f221566267",
+    "datasets/README.md": "f83f257aa331ca3b8d5867b58f6c8a70afcf2b7356edc00481d6b35f5cc9dc5b",
+    "datasets/schema/ad-dataset.schema.json": "d0b89f0e4513d1773cb3d8942ea065b2e187bb4f62b5e59357181a898532eb9b",
+    "datasets/schema/answer.schema.json": "ec5c8b9a8c3003cf5b92a5bd61f24de3dbaacef52fae8038017563badf58451b",
+    "datasets/schema/README.md": "8268f8626e9d2d92b5f110b37fb5397008ea36913835f801a335d42e24536a35"
+  }
+}

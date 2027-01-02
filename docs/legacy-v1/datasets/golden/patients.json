@@ -1,0 +1,148 @@
+{
+  "schema_version": "ad-shared-dataset/1.0.0",
+  "patients": [
+    {
+      "patient_id": "P-G01",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-A"
+      ],
+      "local_identifier": "SYN-G01",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": null
+      },
+      "cross_site_alias": null
+    },
+    {
+      "patient_id": "P-G02",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-A"
+      ],
+      "local_identifier": "SYN-G02",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": null
+      },
+      "cross_site_alias": null
+    },
+    {
+      "patient_id": "P-G03",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-A"
+      ],
+      "local_identifier": "SYN-G03",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": null
+      },
+      "cross_site_alias": null
+    },
+    {
+      "patient_id": "P-G04",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-A"
+      ],
+      "local_identifier": "SYN-G04",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": null
+      },
+      "cross_site_alias": null
+    },
+    {
+      "patient_id": "P-G05",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-A"
+      ],
+      "local_identifier": "SYN-G05",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": null
+      },
+      "cross_site_alias": null
+    },
+    {
+      "patient_id": "P-G06",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-A"
+      ],
+      "local_identifier": "SYN-G06",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": 5
+      },
+      "cross_site_alias": null
+    },
+    {
+      "patient_id": "P-G07",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-A"
+      ],
+      "local_identifier": "SYN-G07",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": null
+      },
+      "cross_site_alias": null
+    },
+    {
+      "patient_id": "P-G08",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-A"
+      ],
+      "local_identifier": "SYN-G08",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": null
+      },
+      "cross_site_alias": null
+    },
+    {
+      "patient_id": "P-G09",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-A"
+      ],
+      "local_identifier": "SYN-G09",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": null
+      },
+      "cross_site_alias": null
+    },
+    {
+      "patient_id": "P-G10",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-A"
+      ],
+      "local_identifier": "007",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": null
+      },
+      "cross_site_alias": "LINK-G10"
+    },
+    {
+      "patient_id": "P-G10-B",
+      "synthetic": true,
+      "site_ids": [
+        "SITE-B"
+      ],
+      "local_identifier": "007",
+      "demographics": {
+        "age_band": "合成演示，不代表真实个体",
+        "education_years": null
+      },
+      "cross_site_alias": "LINK-G10"
+    }
+  ]
+}

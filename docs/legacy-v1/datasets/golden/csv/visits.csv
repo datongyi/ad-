@@ -1,0 +1,12 @@
+﻿visit_id,patient_id,site_id,visit_label,date,source_refs
+V-G01,P-G01,SITE-A,合成基线访视,2026-01-01,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
+V-G02,P-G02,SITE-A,合成基线访视,2026-01-02,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
+V-G03,P-G03,SITE-A,合成基线访视,2026-01-03,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
+V-G04,P-G04,SITE-A,合成基线访视,2026-01-04,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
+V-G05,P-G05,SITE-A,合成基线访视,2026-01-05,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
+V-G06,P-G06,SITE-A,合成基线访视,2026-01-06,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
+V-G07,P-G07,SITE-A,合成基线访视,2026-01-07,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
+V-G08,P-G08,SITE-A,合成基线访视,2026-01-08,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
+V-G09,P-G09,SITE-A,合成基线访视,2026-01-09,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
+V-G10,P-G10,SITE-A,合成基线访视,2026-01-10,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
+V-G10-B,P-G10-B,SITE-B,合成基线访视,2026-01-10,"[{""document_id"":""F1"",""physical_pages"":""1-3"",""item"":null}]"
