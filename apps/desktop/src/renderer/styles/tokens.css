@@ -78,6 +78,7 @@
 }
 
 :root {
+  --titlebar-height: 60px;
   --apple-border-hairline: rgba(15, 23, 42, 0.07);
   --apple-border-control: rgba(15, 23, 42, 0.12);
   --apple-border-strong: rgba(15, 23, 42, 0.18);
