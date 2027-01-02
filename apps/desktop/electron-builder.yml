@@ -1,0 +1,41 @@
+appId: com.zhiheng.ad.assess
+productName: 知衡AD认知评估系统
+copyright: Copyright © 2026 ZhiHeng Medical
+beforeBuild: resources/scripts/before-build.cjs
+afterPack: resources/scripts/after-pack.cjs
+directories:
+  output: release
+files:
+  - out/**/*
+  - package.json
+asar: true
+asarUnpack:
+  - '**/*.node'
+  - '**/*.dll'
+extraResources:
+  - from: resources/asr-bin
+    to: asr-bin
+    filter:
+      - '**/*'
+  - from: ../../infra/windows/configure-firewall.ps1
+    to: scripts/configure-firewall.ps1
+win:
+  signAndEditExecutable: false
+  artifactName: zhiheng-ad-assess-${version}-${arch}.${ext}
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+# CI 医院域控静默部署可追加 `--win msi`（依赖 WiX Toolset）并注入证书环境变量开启代码签名
+msi:
+  oneClick: false
+  perMachine: true
+publish:
+  provider: generic
+  url: https://ad.hospital.local/updates/

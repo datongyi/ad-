@@ -1,0 +1,105 @@
+name: Release Windows Installers & Hospital Offline Server Bundle
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 2.0.0)'
+        required: true
+        default: '2.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  package-windows:
+    name: Build Windows 11/10 .exe (NSIS) & .msi (WiX)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run pre-release verification tests
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm --filter @ad/scale-engine test
+          pnpm --filter @ad/crypto test
+
+      - name: Build Windows desktop installers (.exe + .msi + .blockmap + latest.yml)
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: pnpm --filter @ad/desktop package:win
+
+      - name: Generate SHA-512 manifest for intranet update server
+        shell: pwsh
+        run: |
+          $releaseDir = "apps/desktop/release"
+          if (Test-Path $releaseDir) {
+            Get-ChildItem -Path $releaseDir -File | Where-Object { $_.Extension -in @('.exe', '.msi', '.blockmap', '.yml') } | ForEach-Object {
+              $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA512).Hash.ToLowerInvariant()
+              "$hash  $($_.Name)"
+            } | Set-Content -Path "$releaseDir/SHA512SUMS.txt" -Encoding utf8
+          }
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.msi
+            apps/desktop/release/*.blockmap
+            apps/desktop/release/latest.yml
+            apps/desktop/release/SHA512SUMS.txt
+          if-no-files-found: warn
+
+  package-server-offline:
+    name: Build & Scan Hospital Air-Gapped Docker Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: ver
+        run: |
+          if [[ -n "${{ github.event.inputs.version }}" ]]; then
+            echo "version=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build offline hospital server bundle (5 images + compose + scripts)
+        run: ./infra/scripts/build-offline-bundle.sh "${{ steps.ver.outputs.version }}"
+
+      - name: Trivy container vulnerability scan (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          image-ref: 'ad-server:${{ steps.ver.outputs.version }}'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+
+      - name: Upload offline server bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: hospital-server-offline-bundle
+          path: |
+            dist/offline-bundle/ad-server-offline-v*.tar.gz
+            dist/offline-bundle/ad-server-offline-v*.tar.gz.sha256

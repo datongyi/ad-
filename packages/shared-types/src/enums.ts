@@ -180,11 +180,7 @@ export type GenderCode = z.infer<typeof GenderCodeSchema>;
  * - middle_or_high: 7–12 年（截断 22）
  * - college_plus: > 12 年（截断 24）
  */
-export const EDU_LEVEL_CODES = [
-  'illiterate_or_primary',
-  'middle_or_high',
-  'college_plus',
-] as const;
+export const EDU_LEVEL_CODES = ['illiterate_or_primary', 'middle_or_high', 'college_plus'] as const;
 export const EduLevelCodeSchema = z.enum(EDU_LEVEL_CODES);
 export type EduLevelCode = z.infer<typeof EduLevelCodeSchema>;
 

@@ -1,0 +1,114 @@
+@import 'tailwindcss';
+@import './tokens.css';
+@import './print.css';
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--color-apple-canvas);
+    color: var(--color-apple-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* 统一键盘焦点光环（无障碍清晰可见） */
+  :focus-visible {
+    outline: 2px solid var(--color-apple-blue);
+    outline-offset: 2px;
+  }
+}
+
+/* 等宽数字强制对齐：用于得分、倒计时、日期、病案号与统计表 */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Electron Windows 11 无边框标题栏拖拽区（搭配 titleBarOverlay） */
+.app-drag-region {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Windows 11 浅磨砂/云母侧边栏；Windows 10 或低配核显自动平滑降级为纯色浅灰 #EFEFF4 */
+.sidebar-mica {
+  background-color: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-right: 1px solid var(--apple-border-hairline);
+}
+
+.platform-win10 .sidebar-mica,
+.reduced-transparency .sidebar-mica {
+  background-color: var(--color-apple-sidebar-fallback);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .sidebar-mica {
+    background-color: var(--color-apple-sidebar-fallback);
+  }
+}
+
+/* Apple 风格卡片通用表面 */
+.apple-card {
+  background-color: var(--color-apple-surface);
+  border: 1px solid var(--apple-border-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-apple-card);
+}
+
+/* 患者独立适老屏：纯白底超深黑字、放大折行不截断、防眩晕 */
+.patient-screen-root {
+  background-color: #ffffff;
+  color: var(--color-elderly-ink);
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+/* 柔和滚动条（Windows 11 克制观感） */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.14);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.24);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* 遵循系统减弱动画偏好（患者屏同样受益） */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

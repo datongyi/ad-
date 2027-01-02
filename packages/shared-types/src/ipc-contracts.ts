@@ -180,13 +180,21 @@ export interface ElectronAPI {
   };
   db: {
     getPatients(keyword?: string): Promise<Array<z.infer<typeof PatientSchema>>>;
-    createPatient(input: z.infer<typeof CreatePatientRequestSchema>): Promise<z.infer<typeof PatientSchema>>;
-    getPatientPii(patientId: string, reauthToken: string): Promise<z.infer<typeof PatientPiiPlainSchema>>;
+    createPatient(
+      input: z.infer<typeof CreatePatientRequestSchema>,
+    ): Promise<z.infer<typeof PatientSchema>>;
+    getPatientPii(
+      patientId: string,
+      reauthToken: string,
+    ): Promise<z.infer<typeof PatientPiiPlainSchema>>;
     getVisits(patientId: string): Promise<Array<z.infer<typeof VisitSchema>>>;
     createVisit(
       patientId: string,
       input: z.infer<typeof CreateVisitRequestSchema>,
-    ): Promise<{ visit: z.infer<typeof VisitSchema>; assessments: Array<z.infer<typeof AssessmentSchema>> }>;
+    ): Promise<{
+      visit: z.infer<typeof VisitSchema>;
+      assessments: Array<z.infer<typeof AssessmentSchema>>;
+    }>;
     getAssessment(assessmentId: string): Promise<{
       assessment: z.infer<typeof AssessmentSchema>;
       score: z.infer<typeof AssessmentScoreSchema> | null;

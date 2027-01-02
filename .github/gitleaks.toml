@@ -1,0 +1,36 @@
+title = "ZhiHeng AD Platform Gitleaks & Healthcare DUA Compliance Policy"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "ad-plaintext-private-key-xml"
+description = "Block legacy plaintext RSA .xml private key exports (forbidden since v2.0)"
+regex = '''<RSAKeyValue>[\s\S]*?<D>'''
+tags = ["key", "rsa", "healthcare-compliance"]
+
+[[rules]]
+id = "ad-production-env-secret"
+description = "Block accidental commit of real PII/JWT/Salt keys in env files"
+regex = '''(?i)(PII_MASTER_KEY_BASE64|JWT_ACCESS_SECRET|JWT_REFRESH_SECRET|PROJECT_PSEUDONYM_SALT)\s*=\s*[A-Za-z0-9+/=]{32,}'''
+tags = ["secret", "healthcare-compliance"]
+
+[[rules]]
+id = "ad-china-id-card-in-fixtures"
+description = "Flag raw Chinese Resident ID numbers outside explicitly synthetic test files"
+regex = '''\b[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]\b'''
+tags = ["pii", "pipl"]
+[rules.allowlist]
+paths = [
+  '''tests/.*\.test\.ts$''',
+  '''packages/.*\.test\.ts$''',
+  '''apps/.*\.test\.ts$''',
+  '''scripts/datasets/.*''',
+]
+
+[allowlist]
+description = "Ignore example templates and build outputs"
+paths = [
+  '''infra/docker/\.env\.example$''',
+  '''pnpm-lock\.yaml$''',
+]

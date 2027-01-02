@@ -1,0 +1,40 @@
+groups:
+  - name: zhiheng-ad-hospital-sla
+    rules:
+      - alert: AdApiSearchP95LatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{route=~"/api/v1/assessments/search.*"}[5m])) by (le)) > 0.15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: '常用筛选接口 p95 延迟超过 150ms 门禁'
+          description: '近 5 分钟 /api/v1/assessments/search p95={{ $value }}s，请检查 PostgreSQL 17 索引与慢查询日志。'
+
+      - alert: AdApi5xxErrorRateHigh
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1) > 0.01
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: '院内 API 5xx 错误率超过 1%'
+          description: '近 3 分钟服务端 5xx 错误率异常升高，请检查 nestjs-pino 脱敏日志与数据库连接状态。'
+
+      - alert: AdSyncConflictBacklogHigh
+        expr: ad_sync_open_conflicts_total > 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: '离线同步未裁决冲突积压超过 20 条'
+          description: '请通知本院复核医师或科主任及时处理待裁决同步冲突队列。'
+
+      - alert: AdStorageDiskLow
+        expr: (node_filesystem_avail_bytes / node_filesystem_size_bytes) < 0.20
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: '医院服务器或对象存储磁盘剩余空间低于 20%'
+          description: '请立即扩容或清理过期归档，避免影响 PostgreSQL WAL 写入与录音附件上传。'

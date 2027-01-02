@@ -1,0 +1,138 @@
+name: CI Quality & Security Gate
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    # Nightly full regression & security scan at 02:00 UTC+8 (18:00 UTC)
+    - cron: '0 18 * * *'
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-and-security-gate:
+    name: Static Checks, Typecheck & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: ESLint (no-explicit-any, XSS & 5-layer boundaries)
+        run: pnpm lint
+
+      - name: Prettier format check
+        run: pnpm format:check
+
+      - name: TypeScript typecheck across Monorepo
+        run: pnpm typecheck
+
+      - name: Gitleaks secret & DUA clinical dataset scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .github/gitleaks.toml
+
+      - name: Dependency vulnerability audit (high+)
+        run: pnpm audit --audit-level=high
+
+  unit-and-integration-tests:
+    name: Vitest 26-Scale, Crypto, Dual-DB & API Integration (PG 17)
+    runs-on: ubuntu-latest
+    needs: [static-and-security-gate]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: zhiheng_ad_ci
+          POSTGRES_USER: ad_ci
+          POSTGRES_PASSWORD: ci_strong_password_2026
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ad_ci -d zhiheng_ad_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgresql://ad_ci:ci_strong_password_2026@127.0.0.1:5432/zhiheng_ad_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies (Node 22 ABI)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared workspace packages
+        run: pnpm build
+
+      - name: Run all package Vitest suites (26-scale golden, crypto, dual-db, server)
+        run: pnpm test
+
+      - name: Run cross-layer contract & integration suites
+        run: pnpm exec vitest run --config tests/vitest.config.ts
+
+  desktop-build-and-e2e:
+    name: Windows 11 Electron 35+ Build & Playwright E2E
+    runs-on: windows-latest
+    needs: [static-and-security-gate]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies (isolated Windows Electron runner)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Electron desktop application
+        run: pnpm --filter @ad/desktop... build
+
+      - name: Verify N-API SQLCipher prebuild in Electron 35+
+        shell: pwsh
+        run: |
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          & ".\apps\desktop\node_modules\.bin\electron.cmd" -e "const Database = require('better-sqlite3-multiple-ciphers'); const db = new Database(':memory:'); db.pragma(\"cipher='sqlcipher'\"); db.pragma('legacy=4'); db.pragma(\"key='ci-smoke-key'\"); db.exec('CREATE TABLE t (id INT); INSERT INTO t VALUES (1);'); console.log('SQLCipher Electron smoke OK:', db.prepare('SELECT id FROM t').get()); db.close();"
+
+      - name: Run Playwright Electron & accessibility E2E suite
+        run: pnpm exec playwright test --config tests/e2e/playwright.config.ts
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

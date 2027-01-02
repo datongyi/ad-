@@ -1,0 +1,224 @@
+# 知衡 AD 认知评估系统 — 医院内网 15 分钟离线部署编排（Docker Compose v2）
+# 支持单院模式（DEPLOY_MODE=hospital）与多中心汇总模式（DEPLOY_MODE=center）共用同一镜像。
+# 可选监控栈：docker compose --profile monitoring up -d
+
+name: zhiheng-ad-hospital
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: zhiheng-ad-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-zhiheng_ad}
+      POSTGRES_USER: ${POSTGRES_USER:-ad_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      TZ: Asia/Shanghai
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - log_min_duration_statement=150
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=test ! -f /var/lib/postgresql/wal_archive/%f && cp %p /var/lib/postgresql/wal_archive/%f
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - pg_wal_archive:/var/lib/postgresql/wal_archive
+      - pg_backups:/backups
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-ad_admin} -d ${POSTGRES_DB:-zhiheng_ad}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - ad_internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: zhiheng-ad-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "${REDIS_PASSWORD}" ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ad_internal
+
+  minio:
+    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
+    container_name: zhiheng-ad-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ad_minio_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+      MINIO_KMS_AUTO_ENCRYPTION: 'on'
+      TZ: Asia/Shanghai
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ad_internal
+
+  api:
+    image: ad-server:${APP_VERSION:-2.0.0}
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.server
+    container_name: zhiheng-ad-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      TZ: Asia/Shanghai
+      DEPLOY_MODE: ${DEPLOY_MODE:-hospital}
+      HOSPITAL_CODE: ${HOSPITAL_CODE:-HOSP-001}
+      HOSPITAL_NAME: ${HOSPITAL_NAME:-示例医院神经内科记忆门诊}
+      DB_DRIVER: pg
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ad_admin}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zhiheng_ad}
+      CACHE_DRIVER: redis
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      STORAGE_DRIVER: minio
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_USE_SSL: 'false'
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-ad_minio_admin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET:-ad-clinical-media}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-604800}
+      OFFLINE_WINDOW_DAYS: ${OFFLINE_WINDOW_DAYS:-7}
+      PII_MASTER_KEY_BASE64: ${PII_MASTER_KEY_BASE64:?PII_MASTER_KEY_BASE64 is required}
+      PII_KEY_VERSION: ${PII_KEY_VERSION:-1}
+      PROJECT_PSEUDONYM_SALT: ${PROJECT_PSEUDONYM_SALT:?PROJECT_PSEUDONYM_SALT is required}
+      SIGNING_KEY_ID: ${SIGNING_KEY_ID:-hosp-001-ed25519-v1}
+      SIGNING_PRIVATE_KEY_PEM: ${SIGNING_PRIVATE_KEY_PEM:?SIGNING_PRIVATE_KEY_PEM is required}
+      SIGNING_PUBLIC_KEY_PEM: ${SIGNING_PUBLIC_KEY_PEM:?SIGNING_PUBLIC_KEY_PEM is required}
+      EXCHANGE_RSA_PUBLIC_KEY_PEM: ${EXCHANGE_RSA_PUBLIC_KEY_PEM:-}
+      EXCHANGE_RSA_PRIVATE_KEY_PEM: ${EXCHANGE_RSA_PRIVATE_KEY_PEM:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://ad.hospital.local}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SEED_DEFAULT_DATA: ${SEED_DEFAULT_DATA:-false}
+    volumes:
+      - ./secrets:/run/secrets:ro
+      - api_logs:/app/logs
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'node -e "fetch(\"http://127.0.0.1:3000/api/v1/health\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - ad_internal
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: zhiheng-ad-nginx
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+      - ./client-updates:/var/www/updates:ro
+      - nginx_logs:/var/log/nginx
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q --spider http://127.0.0.1:8081/nginx-health || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ad_internal
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: zhiheng-ad-prometheus
+    profiles: ['monitoring']
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - '127.0.0.1:${PROMETHEUS_PORT:-9090}:9090'
+    networks:
+      - ad_internal
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: zhiheng-ad-grafana
+    profiles: ['monitoring']
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-ad_ops}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-ChangeMeOps2026!}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes:
+      - grafana_data:/var/lib/grafana
+    ports:
+      - '127.0.0.1:${GRAFANA_PORT:-3001}:3000'
+    networks:
+      - ad_internal
+
+volumes:
+  pg_data:
+  pg_wal_archive:
+  pg_backups:
+  redis_data:
+  minio_data:
+  api_logs:
+  nginx_logs:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  ad_internal:
+    driver: bridge

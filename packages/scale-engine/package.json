@@ -21,7 +21,8 @@
   "scripts": {
     "build": "tsup src/index.ts --format cjs,esm --dts --clean",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generate:dict": "tsx scripts/generate-data-dictionary.ts"
   },
   "dependencies": {
     "@ad/shared-types": "workspace:*",

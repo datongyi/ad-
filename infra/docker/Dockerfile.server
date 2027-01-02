@@ -1,0 +1,59 @@
+# syntax=docker/dockerfile:1.7
+# 知衡 AD 认知评估系统 — NestJS 11 生产多阶段构建（Node.js 22 LTS Alpine）
+
+FROM node:22-alpine AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable && corepack prepare pnpm@10.34.11 --activate
+WORKDIR /app
+
+FROM base AS builder
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY packages/shared-types/package.json packages/shared-types/
+COPY packages/crypto/package.json packages/crypto/
+COPY packages/scale-engine/package.json packages/scale-engine/
+COPY packages/db/package.json packages/db/
+COPY apps/server/package.json apps/server/
+
+RUN pnpm install --frozen-lockfile --filter @ad/server...
+
+COPY packages/shared-types packages/shared-types
+COPY packages/crypto packages/crypto
+COPY packages/scale-engine packages/scale-engine
+COPY packages/db packages/db
+COPY apps/server apps/server
+
+RUN pnpm --filter @ad/server... build
+
+FROM node:22-alpine AS runner
+ENV NODE_ENV=production
+ENV PORT=3000
+WORKDIR /app
+
+RUN corepack enable && corepack prepare pnpm@10.34.11 --activate \
+  && addgroup -g 1001 -S adapp \
+  && adduser -S adapp -u 1001 -G adapp \
+  && mkdir -p /app/logs /run/secrets \
+  && chown -R adapp:adapp /app
+
+COPY --from=builder --chown=adapp:adapp /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
+COPY --from=builder --chown=adapp:adapp /app/packages/shared-types/package.json ./packages/shared-types/
+COPY --from=builder --chown=adapp:adapp /app/packages/shared-types/dist ./packages/shared-types/dist
+COPY --from=builder --chown=adapp:adapp /app/packages/crypto/package.json ./packages/crypto/
+COPY --from=builder --chown=adapp:adapp /app/packages/crypto/dist ./packages/crypto/dist
+COPY --from=builder --chown=adapp:adapp /app/packages/scale-engine/package.json ./packages/scale-engine/
+COPY --from=builder --chown=adapp:adapp /app/packages/scale-engine/dist ./packages/scale-engine/dist
+COPY --from=builder --chown=adapp:adapp /app/packages/db/package.json ./packages/db/
+COPY --from=builder --chown=adapp:adapp /app/packages/db/dist ./packages/db/dist
+COPY --from=builder --chown=adapp:adapp /app/apps/server/package.json ./apps/server/
+COPY --from=builder --chown=adapp:adapp /app/apps/server/dist ./apps/server/dist
+
+RUN pnpm install --prod --frozen-lockfile --filter @ad/server...
+
+USER adapp
+EXPOSE 3000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+  CMD node -e "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+CMD ["node", "apps/server/dist/main.js"]

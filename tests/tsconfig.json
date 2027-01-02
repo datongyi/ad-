@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@ad/shared-types": ["../packages/shared-types/src/index.ts"],
+      "@ad/crypto": ["../packages/crypto/src/index.ts"],
+      "@ad/scale-engine": ["../packages/scale-engine/src/index.ts"],
+      "@ad/db": ["../packages/db/src/index.ts"],
+      "@ad/db/sqlite": ["../packages/db/src/sqlite/index.ts"],
+      "@ad/db/pg": ["../packages/db/src/pg/index.ts"]
+    }
+  },
+  "include": ["./**/*.ts"]
+}

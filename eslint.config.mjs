@@ -14,6 +14,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/.turbo/**',
       '**/drizzle/**',
+      'docs/legacy-v1/**',
       '**/*.d.ts',
       '**/*.d.mts',
     ],
@@ -150,6 +151,27 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+  // 打包脚本（electron-builder beforeBuild / afterPack CJS 钩子）
+  {
+    files: ['apps/desktop/resources/scripts/**/*.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: {
+        module: 'readonly',
+        exports: 'readonly',
+        require: 'readonly',
+        __dirname: 'readonly',
+        __filename: 'readonly',
+        process: 'readonly',
+        console: 'readonly',
+        Buffer: 'readonly',
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+      'security/detect-non-literal-fs-filename': 'off',
     },
   },
   eslintConfigPrettier,

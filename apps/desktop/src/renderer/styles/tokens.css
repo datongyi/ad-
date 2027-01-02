@@ -1,0 +1,64 @@
+/**
+ * Apple 官方极简风格 Design Tokens（Windows 11 / 10 桌面端）
+ *
+ * 视觉原则：
+ * 1. 浅灰白画布 (#F5F5F7) + 纯白内容卡片 (#FFFFFF) + 柔和细边框 (rgba(0,0,0,0.08))
+ * 2. Apple 克制蓝主色 (#0071E3)，语义绿/琥珀/红仅用于状态指示与关键提醒
+ * 3. Windows 11 现代无衬线字体栈 + 强制等宽数字 (tabular-nums)
+ * 4. 患者独立适老屏：纯白底超深黑字 (#111111，对比度 >15:1) + >=64px 触控热区
+ */
+
+@theme {
+  /* 品牌与核心表面色 */
+  --color-apple-canvas: #f5f5f7;
+  --color-apple-surface: #ffffff;
+  --color-apple-sidebar-fallback: #efeff4;
+  --color-apple-blue: #0071e3;
+  --color-apple-blue-hover: #0077ed;
+  --color-apple-blue-active: #0066cc;
+
+  /* 文本色阶 */
+  --color-apple-ink: #1d1d1f;
+  --color-apple-secondary: #6e6e73;
+  --color-apple-tertiary: #aeaeb2;
+  --color-elderly-ink: #111111;
+
+  /* 语义状态色（严格搭配图标与中文标签三冗余使用） */
+  --color-status-success: #248a3d;
+  --color-status-success-bg: #eaf7ee;
+  --color-status-warning: #b25000;
+  --color-status-warning-bg: #fff4e5;
+  --color-status-danger: #d70015;
+  --color-status-danger-bg: #ffebea;
+  --color-status-info: #0071e3;
+  --color-status-info-bg: #eef6ff;
+
+  /* 字体栈（彻底替代宋体 SimSun） */
+  --font-sans:
+    'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI',
+    system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, SFMono-Regular, monospace;
+
+  /* 圆角规范 */
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-sheet: 16px;
+  --radius-pill: 9999px;
+
+  /* 柔和轻量阴影 */
+  --shadow-apple-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.04);
+  --shadow-apple-elevated: 0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
+  --shadow-apple-sheet: 0 18px 48px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+
+  /* 动效曲线与时长 */
+  --ease-apple: cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+:root {
+  --apple-border-hairline: rgba(0, 0, 0, 0.08);
+  --apple-border-strong: rgba(0, 0, 0, 0.14);
+  --apple-blue-tint: rgba(0, 113, 227, 0.08);
+  --apple-blue-ring: rgba(0, 113, 227, 0.28);
+  --apple-transition-fast: 150ms cubic-bezier(0.25, 0.1, 0.25, 1);
+  --apple-transition-base: 200ms cubic-bezier(0.25, 0.1, 0.25, 1);
+}

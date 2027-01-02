@@ -7,9 +7,20 @@ dist/
 out/
 build/
 release/
+apps/desktop/release/
 .turbo/
 coverage/
 *.tsbuildinfo
+
+# Packaged installers & large offline ASR models (NEVER commit to Git)
+*.exe
+*.msi
+*.blockmap
+*.onnx
+*.tar.gz
+*.zip
+apps/desktop/resources/asr-bin/*
+!apps/desktop/resources/asr-bin/README.md
 
 # Environment & secrets
 .env
