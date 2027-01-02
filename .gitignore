@@ -1,0 +1,56 @@
+# Dependencies & package manager
+node_modules/
+.pnpm-store/
+
+# Build & cache outputs
+dist/
+out/
+build/
+release/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.xml
+
+# Local databases & runtime files
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+logs/
+*.log
+
+# Playwright & test artifacts
+test-results/
+playwright-report/
+blob-report/
+
+# DUA / real clinical data guardrail (NEVER commit real patient records or audio)
+data/real/
+data/adni/
+data/nacc/
+data/oasis/
+data/dementiabank/
+data/silcode/
+data/charls/
+**/*.wav
+**/*.mp3
+**/*.m4a
+**/*.flac
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

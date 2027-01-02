@@ -1,0 +1,61 @@
+{
+  "name": "zhiheng-ad-platform",
+  "version": "2.0.0",
+  "private": true,
+  "description": "知衡 AD 认知评估量表输入系统 — Windows 11 企业级五层架构全栈 TypeScript Monorepo",
+  "packageManager": "pnpm@10.34.11",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev:server": "pnpm --filter @ad/server dev",
+    "dev:desktop": "pnpm --filter @ad/desktop dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "turbo run test",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "db:generate:sqlite": "pnpm --filter @ad/db db:generate:sqlite",
+    "db:generate:pg": "pnpm --filter @ad/db db:generate:pg",
+    "seed:demo": "tsx scripts/datasets/seed-demo.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@eslint/js": "^9.24.0",
+    "@playwright/test": "^1.51.1",
+    "@types/node": "^22.14.0",
+    "@vitest/coverage-v8": "^3.2.4",
+    "eslint": "^9.24.0",
+    "eslint-config-prettier": "^10.1.2",
+    "eslint-plugin-security": "^3.0.1",
+    "prettier": "^3.5.3",
+    "tsup": "^8.4.0",
+    "tsx": "^4.19.3",
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.29.0",
+    "vitest": "^3.2.4"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "argon2",
+      "electron",
+      "esbuild",
+      "@swc/core",
+      "bufferutil",
+      "utf-8-validate",
+      "unrs-resolver"
+    ],
+    "peerDependencyRules": {
+      "ignoreMissing": [
+        "@fastify/static",
+        "class-transformer",
+        "class-validator"
+      ]
+    }
+  }
+}
