@@ -140,7 +140,7 @@ export function BundleSelectorModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[640px]">
+      <DialogContent className="max-w-[600px]">
         <DialogHeader>
           <DialogTitle>选择本次访视量表套餐</DialogTitle>
           <DialogDescription>
@@ -150,7 +150,7 @@ export function BundleSelectorModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2.5">
           {bundles.map((bundle) => {
             const isSelected = selectedBundle === bundle.bundleCode;
             return (
@@ -160,25 +160,25 @@ export function BundleSelectorModal({
                 onClick={() => handleSelectBundle(bundle)}
                 aria-pressed={isSelected}
                 className={cn(
-                  'flex w-full items-start justify-between gap-4 rounded-[14px] border p-4 text-left transition-all duration-150 cursor-pointer',
+                  'flex w-full items-start justify-between gap-4 rounded-[10px] border p-4 text-left transition-all duration-150 cursor-pointer',
                   isSelected
-                    ? 'border-[#0071E3] bg-[#0071E3]/[0.05] shadow-[0_0_0_1px_#0071E3]'
-                    : 'border-black/[0.09] bg-white hover:border-black/[0.18]',
+                    ? 'border-[#0071E3] bg-[#EEF5FF]/65 shadow-[0_0_0_1px_#0071E3]'
+                    : 'border-[rgba(15,23,42,0.10)] bg-white hover:border-[rgba(15,23,42,0.18)]',
                 )}
               >
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[15px] font-semibold text-[#1D1D1F]">{bundle.name}</span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2 py-0.5 text-[11px] font-medium text-[#6E6E73] tabular-nums">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[15px] font-semibold text-[#16191F]">{bundle.name}</span>
+                    <span className="inline-flex items-center gap-1 rounded-[6px] bg-[#EEF0F4] px-2 py-0.5 text-[12px] font-medium text-[#4E5563] tabular-nums">
                       <Clock className="h-3 w-3" aria-hidden="true" />
                       {bundle.estimatedMinutesRange}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2 py-0.5 text-[11px] font-medium text-[#6E6E73] tabular-nums">
+                    <span className="inline-flex items-center gap-1 rounded-[6px] bg-[#EEF0F4] px-2 py-0.5 text-[12px] font-medium text-[#4E5563] tabular-nums">
                       <Layers className="h-3 w-3" aria-hidden="true" />
                       {bundle.scaleCodes.length} 张表
                     </span>
                   </div>
-                  <p className="text-[13px] leading-relaxed text-[#6E6E73]">{bundle.description}</p>
+                  <p className="text-[13px] leading-relaxed text-[#4E5563]">{bundle.description}</p>
                 </div>
 
                 <span
@@ -186,7 +186,7 @@ export function BundleSelectorModal({
                     'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors',
                     isSelected
                       ? 'border-[#0071E3] bg-[#0071E3] text-white'
-                      : 'border-black/[0.2] bg-white',
+                      : 'border-[rgba(15,23,42,0.22)] bg-white',
                   )}
                   aria-hidden="true"
                 >
@@ -199,9 +199,9 @@ export function BundleSelectorModal({
 
         {/* 可选单表微调区 */}
         {availableScales && availableScales.length > 0 ? (
-          <div className="mt-4 rounded-[12px] bg-[#F5F5F7] p-3.5">
-            <div className="mb-2 flex items-center justify-between text-[12px] text-[#6E6E73]">
-              <span className="font-medium text-[#1D1D1F]">本次包含量表微调</span>
+          <div className="mt-4 rounded-[10px] bg-[#F3F5F8] p-3.5">
+            <div className="mb-2 flex items-center justify-between text-[12px] text-[#4E5563]">
+              <span className="font-medium text-[#16191F]">本次包含量表微调</span>
               <span className="tabular-nums">已选 {customScaleCodes.length} 张</span>
             </div>
             <div className="flex flex-wrap gap-1.5 max-h-[120px] overflow-y-auto">
@@ -213,10 +213,10 @@ export function BundleSelectorModal({
                     type="button"
                     onClick={() => toggleScale(scale.scaleCode)}
                     className={cn(
-                      'rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer border',
+                      'rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer border',
                       checked
-                        ? 'border-[#0071E3]/30 bg-[#0071E3]/[0.1] text-[#0071E3]'
-                        : 'border-black/[0.08] bg-white text-[#6E6E73] hover:text-[#1D1D1F]',
+                        ? 'border-[#0071E3]/30 bg-[#EEF5FF] text-[#005EC4]'
+                        : 'border-[rgba(15,23,42,0.09)] bg-white text-[#4E5563] hover:text-[#16191F]',
                     )}
                   >
                     {scale.shortName}

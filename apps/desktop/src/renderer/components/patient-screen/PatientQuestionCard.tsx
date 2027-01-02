@@ -23,7 +23,7 @@ export interface PatientQuestionCardProps {
 }
 
 /**
- * 高龄适老单题作答卡：28–32px 大标题 + >=68px 宽大按钮 + 400ms 点击防手抖连点锁与选中高亮确认
+ * 高龄适老单题作答卡：30–34px 大标题 + 12px 端庄圆角 >=68px 宽大按钮 + 400ms 防手抖连点锁
  */
 export function PatientQuestionCard({
   questionId,
@@ -56,7 +56,6 @@ export function PatientQuestionCard({
     setPendingValue(selectedValue);
 
     if (isQuestionChanged && antiTremorLockMs > 0) {
-      // 刚切入新题时同样开启防手抖残余连点锁，防止上一题的第二次颤抖点击误答新题
       lockUntilRef.current = Date.now() + antiTremorLockMs;
       setIsLocked(true);
       timerRef.current = setTimeout(() => {
@@ -102,19 +101,19 @@ export function PatientQuestionCard({
       data-anti-tremor-locked={isLocked ? 'true' : 'false'}
       className={cn('flex w-full flex-col items-center gap-8 text-center', className)}
     >
-      <div className="flex flex-col gap-3 max-w-[740px]">
-        <h1 className="text-[28px] sm:text-[32px] font-semibold leading-[1.45] tracking-[-0.01em] text-[#111111]">
+      <div className="flex flex-col gap-3 max-w-[760px]">
+        <h1 className="text-[30px] sm:text-[34px] font-semibold leading-[1.42] tracking-[-0.015em] text-[#111111]">
           {prompt}
         </h1>
         {helperText ? (
-          <p className="text-[20px] leading-relaxed text-[#6E6E73]">{helperText}</p>
+          <p className="text-[20px] leading-relaxed text-[#4A505C]">{helperText}</p>
         ) : null}
       </div>
 
       <div
         role="radiogroup"
         aria-label={prompt}
-        className="flex w-full max-w-[640px] flex-col gap-4"
+        className="flex w-full max-w-[600px] flex-col gap-3.5"
       >
         {options.map((option) => {
           const isSelected = pendingValue === option.value;
@@ -135,7 +134,7 @@ export function PatientQuestionCard({
                   'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
                   isSelected
                     ? 'border-white bg-white/20 text-white'
-                    : 'border-black/[0.2] bg-transparent text-transparent',
+                    : 'border-[rgba(15,23,42,0.22)] bg-transparent text-transparent',
                 )}
                 aria-hidden="true"
               >

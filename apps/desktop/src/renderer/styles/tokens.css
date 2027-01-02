@@ -1,64 +1,123 @@
 /**
- * Apple 官方极简风格 Design Tokens（Windows 11 / 10 桌面端）
+ * 知衡 AD 认知评估系统 — Apple × Linear 精密医疗 Design Tokens（Windows 11/10）
  *
- * 视觉原则：
- * 1. 浅灰白画布 (#F5F5F7) + 纯白内容卡片 (#FFFFFF) + 柔和细边框 (rgba(0,0,0,0.08))
- * 2. Apple 克制蓝主色 (#0071E3)，语义绿/琥珀/红仅用于状态指示与关键提醒
- * 3. Windows 11 现代无衬线字体栈 + 强制等宽数字 (tabular-nums)
- * 4. 患者独立适老屏：纯白底超深黑字 (#111111，对比度 >15:1) + >=64px 触控热区
+ * 视觉纪律：
+ * 1. 冷静微凉瓷灰画布 (#F5F6F8) + 纯白瓷感卡片 (#FFFFFF) + 冷墨发丝线 (rgba(15,23,42,0.07))
+ * 2. 同心克制圆角阶梯：4px / 6px / 8px / 10px / 12px / 14px（不圆成泡泡，不尖成老表格）
+ * 3. 全链路 WCAG 2.1 AA/AAA 对比度核验：#16191F (17.6:1)、#4E5563 (7.49:1)、#646C79 (5.30:1)、#005EC4 (5.63:1)
+ * 4. 患者独立适老屏：100% 纯白实色 + 超深墨黑 (#111111, 18.88:1) + 端庄 12px/14px 适老圆角
  */
 
 @theme {
-  /* 品牌与核心表面色 */
-  --color-apple-canvas: #f5f5f7;
+  /* 表面与品牌色 */
+  --color-apple-canvas: #f5f6f8;
   --color-apple-surface: #ffffff;
-  --color-apple-sidebar-fallback: #efeff4;
+  --color-apple-surface-subtle: #f3f5f8;
+  --color-apple-surface-chip: #eef0f4;
+  --color-apple-sidebar-fallback: #eef0f4;
+
   --color-apple-blue: #0071e3;
-  --color-apple-blue-hover: #0077ed;
-  --color-apple-blue-active: #0066cc;
+  --color-apple-blue-top: #0074e8;
+  --color-apple-blue-bottom: #006ad4;
+  --color-apple-blue-hover: #0066cc;
+  --color-apple-blue-active: #005bb5;
+  --color-apple-blue-text: #005ec4;
+  --color-apple-blue-tint: #eef5ff;
 
-  /* 文本色阶 */
-  --color-apple-ink: #1d1d1f;
-  --color-apple-secondary: #6e6e73;
-  --color-apple-tertiary: #aeaeb2;
+  /* 冷墨文本色阶 */
+  --color-apple-ink: #16191f;
+  --color-apple-secondary: #4e5563;
+  --color-apple-muted: #646c79;
+  --color-apple-tertiary: #646c79;
   --color-elderly-ink: #111111;
+  --color-elderly-secondary: #4a505c;
 
-  /* 语义状态色（严格搭配图标与中文标签三冗余使用） */
-  --color-status-success: #248a3d;
-  --color-status-success-bg: #eaf7ee;
-  --color-status-warning: #b25000;
-  --color-status-warning-bg: #fff4e5;
-  --color-status-danger: #d70015;
-  --color-status-danger-bg: #ffebea;
-  --color-status-info: #0071e3;
-  --color-status-info-bg: #eef6ff;
+  /* 高对比语义状态色（严格配合图标与中文文本三冗余） */
+  --color-status-success: #16793b;
+  --color-status-success-bg: #ecf8f0;
+  --color-status-success-banner: #145c2e;
+  --color-status-warning: #9a4800;
+  --color-status-warning-bg: #fff5e6;
+  --color-status-danger: #c81020;
+  --color-status-danger-hover: #ad0d1b;
+  --color-status-danger-bg: #feecee;
+  --color-status-info: #005ec4;
+  --color-status-info-bg: #eef5ff;
 
-  /* 字体栈（彻底替代宋体 SimSun） */
+  /* Windows 11 无衬线字体栈 */
   --font-sans:
     'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI',
     system-ui, -apple-system, sans-serif;
   --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, SFMono-Regular, monospace;
 
-  /* 圆角规范 */
-  --radius-control: 10px;
-  --radius-card: 14px;
-  --radius-sheet: 16px;
+  /* 同心克制圆角阶梯 */
+  --radius-micro: 4px;
+  --radius-badge: 6px;
+  --radius-control: 8px;
+  --radius-panel: 10px;
+  --radius-card: 12px;
+  --radius-sheet: 14px;
   --radius-pill: 9999px;
 
-  /* 柔和轻量阴影 */
-  --shadow-apple-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.04);
-  --shadow-apple-elevated: 0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
-  --shadow-apple-sheet: 0 18px 48px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+  /* 瓷感顶缘微高光 + 极轻冷影 */
+  --shadow-apple-card:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 2px rgba(15, 23, 42, 0.04),
+    0 3px 10px -2px rgba(15, 23, 42, 0.04);
+  --shadow-apple-card-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(15, 23, 42, 0.05),
+    0 8px 20px -6px rgba(15, 23, 42, 0.08);
+  --shadow-apple-elevated:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 4px 16px -2px rgba(15, 23, 42, 0.08),
+    0 1px 3px rgba(15, 23, 42, 0.05);
+  --shadow-apple-sheet:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 18px 48px -8px rgba(15, 23, 42, 0.16),
+    0 2px 8px rgba(15, 23, 42, 0.06);
 
-  /* 动效曲线与时长 */
+  /* 动效曲线 */
   --ease-apple: cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 :root {
-  --apple-border-hairline: rgba(0, 0, 0, 0.08);
-  --apple-border-strong: rgba(0, 0, 0, 0.14);
-  --apple-blue-tint: rgba(0, 113, 227, 0.08);
-  --apple-blue-ring: rgba(0, 113, 227, 0.28);
+  --apple-border-hairline: rgba(15, 23, 42, 0.07);
+  --apple-border-control: rgba(15, 23, 42, 0.12);
+  --apple-border-strong: rgba(15, 23, 42, 0.18);
+  --apple-blue-tint: rgba(0, 113, 227, 0.085);
+  --apple-blue-ring: rgba(0, 113, 227, 0.24);
+  --apple-glass-topbar: rgba(255, 255, 255, 0.84);
+  --apple-glass-sidebar: rgba(248, 249, 251, 0.82);
+  --apple-glass-popover: rgba(255, 255, 255, 0.94);
   --apple-transition-fast: 150ms cubic-bezier(0.25, 0.1, 0.25, 1);
   --apple-transition-base: 200ms cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+/* 响应 Windows 系统高对比度偏好 */
+@media (prefers-contrast: more) {
+  :root {
+    --color-apple-canvas: #efeff2;
+    --color-apple-surface-subtle: #e8ebf0;
+    --color-apple-surface-chip: #e2e6ec;
+    --color-apple-sidebar-fallback: #e5e8ee;
+    --color-apple-ink: #000000;
+    --color-apple-secondary: #2e3440;
+    --color-apple-muted: #47505e;
+    --color-apple-tertiary: #47505e;
+    --color-apple-blue: #005bb5;
+    --color-apple-blue-hover: #004999;
+    --color-apple-blue-active: #003d80;
+    --color-apple-blue-text: #004999;
+    --color-apple-blue-tint: #e0eeff;
+    --color-status-success: #0e5a2a;
+    --color-status-success-bg: #dff4e6;
+    --color-status-warning: #7a3800;
+    --color-status-warning-bg: #ffebd0;
+    --color-status-danger: #a10b18;
+    --color-elderly-ink: #000000;
+    --color-elderly-secondary: #242830;
+    --apple-border-hairline: rgba(15, 23, 42, 0.24);
+    --apple-border-control: rgba(15, 23, 42, 0.34);
+    --apple-border-strong: rgba(15, 23, 42, 0.48);
+    --apple-glass-topbar: #ffffff;
+    --apple-glass-sidebar: #e5e8ee;
+    --apple-glass-popover: #ffffff;
+  }
 }

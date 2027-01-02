@@ -13,7 +13,7 @@
     color: var(--color-apple-ink);
     font-family: var(--font-sans);
     font-size: 14px;
-    line-height: 1.6;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -41,12 +41,35 @@
   -webkit-app-region: no-drag;
 }
 
-/* Windows 11 浅磨砂/云母侧边栏；Windows 10 或低配核显自动平滑降级为纯色浅灰 #EFEFF4 */
+/* 功能层微磨砂（严格仅限 3 处：TitleBar / AppShell 主侧栏 / 弹出浮层；临床内容卡与患者屏一律实色纯白） */
+.topbar-glass {
+  background-color: var(--apple-glass-topbar);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-bottom: 1px solid var(--apple-border-hairline);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.65);
+}
+
 .sidebar-mica {
-  background-color: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  background-color: var(--apple-glass-sidebar);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
   border-right: 1px solid var(--apple-border-hairline);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.7);
+}
+
+.popover-glass {
+  background-color: var(--apple-glass-popover);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+
+/* Windows 10、低配核显、降低透明度或高对比度时自动退回纯净实底，杜绝卡顿与模糊 */
+.platform-win10 .topbar-glass,
+.reduced-transparency .topbar-glass {
+  background-color: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .platform-win10 .sidebar-mica,
@@ -54,15 +77,44 @@
   background-color: var(--color-apple-sidebar-fallback);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+.platform-win10 .popover-glass,
+.reduced-transparency .popover-glass {
+  background-color: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 @supports not (backdrop-filter: blur(1px)) {
+  .topbar-glass,
+  .popover-glass {
+    background-color: #ffffff;
+  }
+
   .sidebar-mica {
     background-color: var(--color-apple-sidebar-fallback);
   }
 }
 
-/* Apple 风格卡片通用表面 */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .topbar-glass,
+  .popover-glass {
+    background-color: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .sidebar-mica {
+    background-color: var(--color-apple-sidebar-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+
+/* Apple 风格卡片通用表面（实色纯白 + 顶缘微高光） */
 .apple-card {
   background-color: var(--color-apple-surface);
   border: 1px solid var(--apple-border-hairline);
@@ -70,7 +122,7 @@
   box-shadow: var(--shadow-apple-card);
 }
 
-/* 患者独立适老屏：纯白底超深黑字、放大折行不截断、防眩晕 */
+/* 患者独立适老屏：100% 实色纯白超深黑字、放大折行不截断、零磨砂 */
 .patient-screen-root {
   background-color: #ffffff;
   color: var(--color-elderly-ink);
@@ -78,7 +130,7 @@
   word-break: break-word;
 }
 
-/* 柔和滚动条（Windows 11 克制观感） */
+/* 冷墨细滚动条 */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -89,19 +141,19 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.14);
+  background: rgba(15, 23, 42, 0.14);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.24);
+  background: rgba(15, 23, 42, 0.26);
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
-/* 遵循系统减弱动画偏好（患者屏同样受益） */
+/* 遵循系统减弱动画偏好 */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

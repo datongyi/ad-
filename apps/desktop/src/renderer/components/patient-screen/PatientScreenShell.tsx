@@ -17,7 +17,7 @@ export interface PatientScreenShellProps {
 }
 
 /**
- * 65–85 岁高龄患者独立作答屏外壳（纯白底超深黑字 >15:1 对比度、零分数/零红叉/零焦虑倒计时）
+ * 65–85 岁高龄患者独立作答屏外壳（100% 实色纯白、840px 统一光学中轴、超深黑字 AAA 对比度）
  */
 export function PatientScreenShell({
   currentIndex,
@@ -39,13 +39,13 @@ export function PatientScreenShell({
   return (
     <div
       className={cn(
-        'patient-screen-root flex min-h-screen w-full flex-col justify-between bg-white text-[#111111] px-6 py-6 sm:px-14 sm:py-9',
+        'patient-screen-root flex min-h-screen w-full flex-col justify-between bg-white text-[#111111] px-6 py-6 sm:px-12 sm:py-8',
         className,
       )}
     >
-      {/* 顶部柔和进度与大号朗读/休息按钮 */}
-      <header className="mx-auto flex w-full max-w-[860px] flex-wrap items-center justify-between gap-4">
-        <div className="text-[20px] font-medium text-[#111111]/75 tabular-nums">
+      {/* 顶部柔和进度与端庄大号朗读/休息按钮（统一 840px 中轴） */}
+      <header className="mx-auto flex w-full max-w-[840px] flex-wrap items-center justify-between gap-4">
+        <div className="text-[20px] font-medium text-[#4A505C] tabular-nums">
           {computedProgress ?? '日常健康交流'}
         </div>
 
@@ -55,7 +55,7 @@ export function PatientScreenShell({
               variant={isReadingAloud ? 'subtle' : 'secondary'}
               size="lg"
               onClick={onReadAloud}
-              className="min-h-[54px] px-5 text-[18px] rounded-[14px] border-2 border-black/[0.15]"
+              className="min-h-[52px] px-5 text-[18px] rounded-[10px] border-[1.5px] border-[rgba(15,23,42,0.18)]"
               aria-pressed={isReadingAloud}
             >
               {isReadingAloud ? (
@@ -72,7 +72,7 @@ export function PatientScreenShell({
               variant="secondary"
               size="lg"
               onClick={onRequestRest}
-              className="min-h-[54px] px-5 text-[18px] rounded-[14px] border-2 border-black/[0.15]"
+              className="min-h-[52px] px-5 text-[18px] rounded-[10px] border-[1.5px] border-[rgba(15,23,42,0.18)]"
             >
               <Coffee className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>休息一下</span>
@@ -81,13 +81,13 @@ export function PatientScreenShell({
         </div>
       </header>
 
-      {/* 中央一屏一题聚焦区 */}
-      <main className="mx-auto my-8 flex w-full max-w-[820px] flex-1 flex-col items-center justify-center">
+      {/* 中央一屏一题聚焦区（统一 840px 中轴） */}
+      <main className="mx-auto my-8 flex w-full max-w-[840px] flex-1 flex-col items-center justify-center">
         {children}
       </main>
 
-      {/* 底部温和鼓励提示 */}
-      <footer className="mx-auto w-full max-w-[820px] text-center text-[19px] leading-relaxed text-[#6E6E73]">
+      {/* 底部温和鼓励提示（#4A505C on #FFFFFF = 8.10:1 AAA） */}
+      <footer className="mx-auto w-full max-w-[840px] text-center text-[19px] leading-relaxed text-[#4A505C]">
         {reassuranceText}
       </footer>
     </div>

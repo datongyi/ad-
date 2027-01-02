@@ -49,7 +49,7 @@ export function CommandPaletteModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         hideCloseButton
-        className="max-w-[580px] p-0 overflow-hidden bg-white/95 backdrop-blur-xl"
+        className="popover-glass max-w-[580px] rounded-[14px] p-0 overflow-hidden"
       >
         <DialogTitle className="sr-only">全局快捷检索</DialogTitle>
         <DialogDescription className="sr-only">
@@ -57,19 +57,19 @@ export function CommandPaletteModal({
         </DialogDescription>
 
         <Command className="flex flex-col">
-          <div className="flex items-center gap-2.5 border-b border-black/[0.08] px-4 py-3">
-            <Search className="h-4 w-4 shrink-0 text-[#6E6E73]" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 border-b border-[rgba(15,23,42,0.08)] px-4 py-3">
+            <Search className="h-4 w-4 shrink-0 text-[#4E5563]" aria-hidden="true" />
             <Command.Input
               placeholder={placeholder}
-              className="flex-1 bg-transparent text-[15px] text-[#1D1D1F] placeholder:text-[#AEAEB2] focus:outline-none"
+              className="flex-1 bg-transparent text-[14px] text-[#16191F] placeholder:text-[#646C79] focus:outline-none"
             />
-            <kbd className="rounded-[5px] bg-black/[0.05] px-1.5 py-0.5 text-[11px] text-[#6E6E73]">
+            <kbd className="rounded-[4px] bg-[#EEF0F4] px-1.5 py-0.5 text-[11px] font-mono text-[#4E5563]">
               ESC
             </kbd>
           </div>
 
           <Command.List className="max-h-[360px] overflow-y-auto p-2">
-            <Command.Empty className="py-10 text-center text-[13px] text-[#6E6E73]">
+            <Command.Empty className="py-10 text-center text-[13px] text-[#4E5563]">
               未找到匹配的患者或量表
             </Command.Empty>
 
@@ -84,7 +84,7 @@ export function CommandPaletteModal({
                 <Command.Group
                   key={groupKey}
                   heading={GROUP_LABELS[groupKey]}
-                  className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-[#6E6E73]"
+                  className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-[#4E5563]"
                 >
                   {groupItems.map((item) => (
                     <Command.Item
@@ -92,8 +92,8 @@ export function CommandPaletteModal({
                       value={[item.title, item.subtitle ?? '', ...(item.keywords ?? [])].join(' ')}
                       onSelect={() => handleSelect(item)}
                       className={cn(
-                        'flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-sm text-[#1D1D1F] cursor-pointer',
-                        'data-[selected=true]:bg-[#0071E3]/[0.09] data-[selected=true]:text-[#0071E3]',
+                        'flex items-center justify-between gap-3 rounded-[8px] px-3 py-2.5 text-[14px] text-[#16191F] cursor-pointer',
+                        'data-[selected=true]:bg-[#EEF5FF] data-[selected=true]:text-[#005EC4]',
                       )}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
@@ -101,7 +101,7 @@ export function CommandPaletteModal({
                         <span className="flex flex-col min-w-0">
                           <span className="truncate font-medium">{item.title}</span>
                           {item.subtitle ? (
-                            <span className="truncate text-[12px] text-[#6E6E73]">
+                            <span className="truncate text-[12px] text-[#4E5563]">
                               {item.subtitle}
                             </span>
                           ) : null}
@@ -109,7 +109,7 @@ export function CommandPaletteModal({
                       </span>
 
                       {item.badge ? (
-                        <span className="tabular-nums shrink-0 rounded-full bg-black/[0.05] px-2 py-0.5 text-[11px] text-[#6E6E73]">
+                        <span className="tabular-nums shrink-0 rounded-[6px] bg-[#EEF0F4] px-2 py-0.5 text-[12px] text-[#4E5563]">
                           {item.badge}
                         </span>
                       ) : null}
@@ -120,10 +120,10 @@ export function CommandPaletteModal({
             )}
           </Command.List>
 
-          <div className="flex items-center justify-between border-t border-black/[0.06] bg-[#F5F5F7]/70 px-4 py-2 text-[11px] text-[#6E6E73]">
+          <div className="flex items-center justify-between border-t border-[rgba(15,23,42,0.06)] bg-[#F5F6F8]/80 px-4 py-2 text-[12px] text-[#4E5563]">
             <span>检索操作不中断当前答题进度</span>
             <span className="inline-flex items-center gap-1">
-              <CornerDownLeft className="h-3 w-3" aria-hidden="true" />
+              <CornerDownLeft className="h-3.5 w-3.5" aria-hidden="true" />
               回车直达
             </span>
           </div>

@@ -63,10 +63,7 @@ function getSvgPathFromStroke(stroke: number[][]): string {
 }
 
 /**
- * 基于 perfect-freehand 的临床手写画板卡片：
- * - 适配 MMSE 双五边形、MoCA-B 连线、ADAS Q4 四幅几何临摹
- * - official 正式模式严格禁止撤销/清空，完整保留停顿与涂改轨迹
- * - 一键切换「老人手抖 · 改纸笔拍照」兜底
+ * 基于 perfect-freehand 的临床手写画板卡片（10px 同心圆角、正式测验零撤销按钮）
  */
 export function DrawingCanvasCard({
   title,
@@ -148,22 +145,22 @@ export function DrawingCanvasCard({
     <div
       data-canvas-mode={mode}
       className={cn(
-        'flex flex-col gap-4 rounded-[14px] border border-black/[0.08] bg-white p-5',
+        'flex flex-col gap-3.5 rounded-[10px] border border-[rgba(15,23,42,0.08)] bg-white p-4',
         className,
       )}
     >
       {/* 头部标题与模式说明 */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h3 className="text-[16px] font-semibold text-[#1D1D1F]">{title}</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-[15px] font-semibold text-[#16191F]">{title}</h3>
             {mode === 'practice' ? (
               <Badge tone="info">练习画板（可擦除）</Badge>
             ) : (
               <Badge tone="neutral">正式测验 · 真实保留全部笔迹</Badge>
             )}
           </div>
-          {instruction ? <p className="mt-0.5 text-[13px] text-[#6E6E73]">{instruction}</p> : null}
+          {instruction ? <p className="mt-0.5 text-[13px] text-[#4E5563]">{instruction}</p> : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -186,13 +183,13 @@ export function DrawingCanvasCard({
 
       {/* 如已切换纸笔拍照并有照片预览 */}
       {paperPhotoPreviewUrl ? (
-        <div className="flex flex-col items-center gap-2 rounded-[12px] border border-[#248A3D]/25 bg-[#EAF7EE]/40 p-4">
+        <div className="flex flex-col items-center gap-2 rounded-[10px] border border-[#16793B]/25 bg-[#ECF8F0]/55 p-4">
           <img
             src={paperPhotoPreviewUrl}
             alt="纸笔作答拍照留档"
-            className="max-h-[260px] rounded-[10px] object-contain"
+            className="max-h-[260px] rounded-[8px] object-contain"
           />
-          <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#248A3D]">
+          <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#16793B]">
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
             已保存纸笔拍照留档（施测方式已标记为纸笔拍照）
           </span>
@@ -202,19 +199,19 @@ export function DrawingCanvasCard({
           className={cn(
             'grid gap-4',
             referenceAssetId && layout === 'side_by_side'
-              ? 'grid-cols-1 md:grid-cols-[240px_1fr]'
+              ? 'grid-cols-1 md:grid-cols-[220px_1fr]'
               : 'grid-cols-1',
           )}
         >
           {referenceAssetId && layout === 'side_by_side' ? (
-            <div className="flex flex-col items-center justify-center rounded-[12px] border border-black/[0.08] bg-[#F5F5F7]/70 p-4">
-              <span className="mb-2 text-[12px] font-medium text-[#6E6E73]">示范图形</span>
-              <StimulusSvg assetId={referenceAssetId} className="w-[190px]" />
+            <div className="flex flex-col items-center justify-center rounded-[10px] border border-[rgba(15,23,42,0.08)] bg-[#F3F5F8] p-4">
+              <span className="mb-2 text-[12px] font-medium text-[#4E5563]">示范图形</span>
+              <StimulusSvg assetId={referenceAssetId} className="w-[180px]" />
             </div>
           ) : null}
 
           {/* 手写采集区 */}
-          <div className="relative overflow-hidden rounded-[12px] border-2 border-black/[0.12] bg-white">
+          <div className="relative overflow-hidden rounded-[10px] border-[1.5px] border-[rgba(15,23,42,0.14)] bg-white">
             {referenceAssetId && layout === 'overlay' ? (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-90 p-3">
                 <StimulusSvg assetId={referenceAssetId} className="w-full max-h-full" />
@@ -247,7 +244,7 @@ export function DrawingCanvasCard({
               })}
             </svg>
 
-            <div className="pointer-events-none absolute bottom-2 right-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] text-[#6E6E73] border border-black/[0.06] tabular-nums">
+            <div className="pointer-events-none absolute bottom-2 right-3 z-20 inline-flex items-center gap-1.5 rounded-[6px] bg-white/95 px-2.5 py-0.5 text-[12px] text-[#4E5563] border border-[rgba(15,23,42,0.08)] tabular-nums">
               <PenTool className="h-3 w-3" aria-hidden="true" />
               <span>已记录 {strokes.length} 笔</span>
             </div>

@@ -82,89 +82,108 @@ function buildInformantPageHtml(): string {
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 20px 16px 40px;
-      background: #F5F5F7;
-      color: #1D1D1F;
-      font-family: "Segoe UI Variable", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      padding: 0 0 36px;
+      background: #F5F6F8;
+      color: #16191F;
+      font-family: "Segoe UI Variable", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif;
       line-height: 1.6;
     }
-    .wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
     .banner {
-      background: #EAF7EE;
-      border: 1px solid rgba(36, 138, 61, 0.25);
-      color: #248A3D;
-      border-radius: 14px;
-      padding: 14px 16px;
-      font-size: 15px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #ECF8F0;
+      border-bottom: 1px solid rgba(22, 121, 59, 0.18);
+      color: #145C2E;
+      padding: 12px 16px;
+      font-size: 14px;
       font-weight: 600;
+      text-align: center;
     }
+    .wrap { max-width: 520px; margin: 0 auto; padding: 14px 16px 32px; display: flex; flex-direction: column; gap: 16px; }
     .card {
       background: #FFFFFF;
-      border: 1px solid rgba(0, 0, 0, 0.08);
-      border-radius: 16px;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      border-radius: 12px;
       padding: 20px;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(15, 23, 42, 0.04);
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
-    h1 { margin: 0; font-size: 22px; font-weight: 600; }
-    h2 { margin: 0; font-size: 17px; font-weight: 600; }
-    p { margin: 0; color: #6E6E73; font-size: 14px; }
-    label { display: block; font-size: 15px; font-weight: 500; margin-bottom: 6px; }
+    h1 { margin: 0; font-size: 20px; font-weight: 600; color: #16191F; letter-spacing: -0.015em; }
+    h2 { margin: 0; font-size: 16px; font-weight: 600; color: #16191F; }
+    p { margin: 0; color: #4E5563; font-size: 14px; }
+    label { display: block; font-size: 15px; font-weight: 500; color: #16191F; margin-bottom: 6px; }
     input, select, textarea {
       width: 100%;
-      border: 1px solid rgba(0,0,0,0.14);
+      border: 1px solid rgba(15, 23, 42, 0.14);
       border-radius: 10px;
       padding: 12px 14px;
       font-size: 16px;
-      color: #1D1D1F;
+      color: #16191F;
       background: #FFFFFF;
     }
+    input::placeholder, textarea::placeholder { color: #646C79; }
     .code-input { letter-spacing: 0.28em; font-size: 22px; text-align: center; font-variant-numeric: tabular-nums; }
     .btn {
       width: 100%;
+      min-height: 50px;
       border: none;
-      border-radius: 12px;
-      padding: 14px 18px;
-      font-size: 17px;
+      border-radius: 10px;
+      padding: 13px 18px;
+      font-size: 16px;
       font-weight: 600;
       color: #FFFFFF;
-      background: #0071E3;
+      background: linear-gradient(180deg, #0074E8 0%, #006AD4 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 3px rgba(0, 113, 227, 0.24);
       cursor: pointer;
     }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .tab-btn {
-      border: 1px solid rgba(0,0,0,0.12);
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: #EEF0F4;
+      padding: 3px;
       border-radius: 10px;
-      padding: 10px;
+    }
+    .tab-btn {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 8px;
       font-size: 14px;
       font-weight: 600;
-      background: #FFFFFF;
-      color: #1D1D1F;
+      background: transparent;
+      color: #4E5563;
       cursor: pointer;
     }
-    .tab-btn.active { border-color: #0071E3; background: rgba(0,113,227,0.09); color: #0071E3; }
-    .q-block { border-top: 1px solid rgba(0,0,0,0.06); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .opt-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .tab-btn.active {
+      background: #FFFFFF;
+      color: #005EC4;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+    .q-block { border-top: 1px solid rgba(15, 23, 42, 0.07); padding-top: 18px; display: flex; flex-direction: column; gap: 10px; }
+    .opt-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 359px) { .opt-row { grid-template-columns: 1fr; } }
     .opt-btn {
-      border: 1px solid rgba(0,0,0,0.12);
+      min-height: 48px;
+      border: 1px solid rgba(15, 23, 42, 0.14);
       border-radius: 10px;
-      padding: 12px 10px;
+      padding: 11px 10px;
       font-size: 15px;
       background: #FFFFFF;
-      color: #1D1D1F;
+      color: #16191F;
       cursor: pointer;
     }
     .opt-btn.selected { border-color: #0071E3; background: #0071E3; color: #FFFFFF; font-weight: 600; }
-    .error { color: #D70015; font-size: 14px; background: #FFEBEA; padding: 10px 12px; border-radius: 10px; display: none; }
+    .error { color: #C81020; font-size: 14px; background: #FEECEE; border: 1px solid rgba(200, 16, 32, 0.18); padding: 10px 12px; border-radius: 8px; display: none; }
     .hidden { display: none; }
   </style>
 </head>
 <body>
+  <div class="banner">安心提示：您填写的内容只会发给医生参考，不会出现在老人的屏幕上。</div>
   <div class="wrap">
-    <div class="banner">安心提示：您填写的内容只会发给医生参考，不会出现在老人的屏幕上。</div>
 
     <section id="step-pair" class="card">
       <h1>家属独立填写入口</h1>

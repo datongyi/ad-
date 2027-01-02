@@ -10,7 +10,7 @@ export interface KeypadHintBarProps {
 }
 
 /**
- * 底部键盘与免驱 USB 数字小键盘快捷打分提示条（输入文字时自动静默暂停防误触）
+ * 底部画布无外框静默快捷键微提示条（中文严格 12px，键帽 4px 精密浮层）
  */
 export function KeypadHintBar({
   enabled = true,
@@ -22,10 +22,8 @@ export function KeypadHintBar({
     <div
       aria-label="快捷键与小键盘打分状态"
       className={cn(
-        'flex flex-wrap items-center justify-between gap-2 rounded-[10px] px-3.5 py-2 text-[12px]',
-        pausedForTextInput
-          ? 'bg-[#FFF4E5]/70 text-[#B25000] border border-[#B25000]/15'
-          : 'bg-black/[0.035] text-[#6E6E73] border border-black/[0.05]',
+        'flex flex-wrap items-center justify-between gap-2 px-1 py-1 text-[12px]',
+        pausedForTextInput ? 'text-[#9A4800]' : 'text-[#646C79]',
         className,
       )}
     >
@@ -41,35 +39,35 @@ export function KeypadHintBar({
       </span>
 
       {enabled && !pausedForTextInput ? (
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2.5 text-[12px] text-[#4E5563]">
           <span className="inline-flex items-center gap-1">
-            <kbd className="rounded bg-white px-1.5 py-0.5 border border-black/[0.1] font-mono text-[#1D1D1F]">
+            <kbd className="rounded-[4px] bg-white px-1.5 py-0.5 border border-[rgba(15,23,42,0.10)] shadow-[0_1px_0_rgba(15,23,42,0.04)] font-mono text-[11px] text-[#16191F]">
               0–5
             </kbd>
             打分
           </span>
           {allowHalfPoint ? (
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded bg-white px-1.5 py-0.5 border border-black/[0.1] font-mono text-[#1D1D1F]">
+              <kbd className="rounded-[4px] bg-white px-1.5 py-0.5 border border-[rgba(15,23,42,0.10)] shadow-[0_1px_0_rgba(15,23,42,0.04)] font-mono text-[11px] text-[#16191F]">
                 .
               </kbd>
               0.5分
             </span>
           ) : null}
           <span className="inline-flex items-center gap-1">
-            <kbd className="rounded bg-white px-1.5 py-0.5 border border-black/[0.1] font-mono text-[#1D1D1F]">
+            <kbd className="rounded-[4px] bg-white px-1.5 py-0.5 border border-[rgba(15,23,42,0.10)] shadow-[0_1px_0_rgba(15,23,42,0.04)] font-mono text-[11px] text-[#16191F]">
               Enter
             </kbd>
             下一题
           </span>
           <span className="inline-flex items-center gap-1">
-            <kbd className="rounded bg-white px-1.5 py-0.5 border border-black/[0.1] font-mono text-[#1D1D1F]">
+            <kbd className="rounded-[4px] bg-white px-1.5 py-0.5 border border-[rgba(15,23,42,0.10)] shadow-[0_1px_0_rgba(15,23,42,0.04)] font-mono text-[11px] text-[#16191F]">
               Backspace
             </kbd>
             回退
           </span>
           <span className="inline-flex items-center gap-1">
-            <kbd className="rounded bg-white px-1.5 py-0.5 border border-black/[0.1] font-mono text-[#1D1D1F]">
+            <kbd className="rounded-[4px] bg-white px-1.5 py-0.5 border border-[rgba(15,23,42,0.10)] shadow-[0_1px_0_rgba(15,23,42,0.04)] font-mono text-[11px] text-[#16191F]">
               Tab
             </kbd>
             缺失标记

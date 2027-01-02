@@ -32,6 +32,8 @@ const EXTRA_SUBSCORE_LABELS: Record<string, string> = {
   n6_correct: 'N6 分类提示回忆',
   n7_recognition: 'N7 再认正确',
   n7_total: 'N7 再认总分',
+  n7_left: 'N7 左列再认',
+  n7_right: 'N7 右列再认',
   // CDR
   memory: '记忆域',
   orientation: '定向域',
@@ -69,6 +71,7 @@ const EXTRA_SUBSCORE_LABELS: Record<string, string> = {
   bucket_3_count: '31–45 秒有效词数',
   bucket_4_count: '46–60 秒有效词数',
   unique_word_count: '有效不重复总数',
+  raw_word_count: '原始总词数',
   repetition_count: '重复词数',
   intrusion_count: '非动物干扰词数',
   // MoCA-B & 其他常见分项

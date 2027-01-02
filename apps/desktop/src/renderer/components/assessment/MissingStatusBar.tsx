@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Ban, CheckCircle2, Info } from 'lucide-react';
+import { Ban, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { ANSWER_STATUS_LABELS, MISSING_ANSWER_STATUSES, type AnswerStatus } from '@ad/shared-types';
 import { cn } from '../ui/cn';
 
@@ -7,22 +7,23 @@ export interface MissingStatusBarProps {
   value: AnswerStatus;
   onChange: (status: AnswerStatus) => void;
   disabled?: boolean;
-  /** 允许收起部分低频状态（默认全部 9 类缺失原因清晰展示，一键点击） */
+  /**
+   * 设为 true 时单行展示「已作答（含 0 分）+ 4 个高频缺答 + 更多原因 ▾」
+   * 默认 false 保留全部 10 态按钮直接可见（兼容无参测试断言）
+   */
   compact?: boolean;
   className?: string;
 }
 
-const PRIMARY_MISSING: readonly AnswerStatus[] = [
+const COMPACT_HIGH_FREQ_MISSING: readonly AnswerStatus[] = [
   'refused',
   'unable',
-  'interrupted',
   'not_applicable',
   'no_informant',
-  'informant_refused',
 ];
 
 /**
- * 全库 10 态标准作答/缺失状态快捷条（严格区分有效作答含 0 分与 9 类缺失原因）
+ * 全库 10 态标准作答/缺失状态快捷条（去外框细线底区 + 6px 克制芯片，绝不折算为 0 分）
  */
 export function MissingStatusBar({
   value,
@@ -32,36 +33,27 @@ export function MissingStatusBar({
   className,
 }: MissingStatusBarProps): React.JSX.Element {
   const [expanded, setExpanded] = React.useState(!compact);
+
+  React.useEffect(() => {
+    setExpanded(!compact);
+  }, [compact]);
+
   const visibleMissing = expanded
     ? MISSING_ANSWER_STATUSES
-    : MISSING_ANSWER_STATUSES.filter((s) => PRIMARY_MISSING.includes(s) || s === value);
+    : MISSING_ANSWER_STATUSES.filter((s) => COMPACT_HIGH_FREQ_MISSING.includes(s) || s === value);
 
   return (
     <div
       role="group"
       aria-label="作答与缺失状态标记"
       className={cn(
-        'flex flex-col gap-2 rounded-[12px] bg-[#F5F5F7]/85 border border-black/[0.06] px-3.5 py-2.5',
+        'border-t border-[rgba(15,23,42,0.06)] pt-3.5 mt-1 flex flex-col gap-2',
         className,
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#6E6E73]">
-          <Info className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
-          <span>未答原因标记（不会误算为 0 分）</span>
-        </span>
-        {compact ? (
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            className="text-[12px] font-medium text-[#0071E3] hover:underline cursor-pointer"
-          >
-            {expanded ? '收起低频状态' : '展开全部 9 类缺失'}
-          </button>
-        ) : null}
-      </div>
-
       <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[12px] font-medium text-[#4E5563] mr-1">未答原因</span>
+
         {/* 有效作答（含真正的 0 分） */}
         <button
           type="button"
@@ -69,10 +61,10 @@ export function MissingStatusBar({
           onClick={() => onChange('answered')}
           aria-pressed={value === 'answered'}
           className={cn(
-            'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium border transition-colors cursor-pointer',
+            'inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[12px] font-medium border transition-colors cursor-pointer',
             value === 'answered'
-              ? 'border-[#248A3D]/30 bg-[#EAF7EE] text-[#248A3D]'
-              : 'border-black/[0.08] bg-white text-[#1D1D1F] hover:border-black/[0.18]',
+              ? 'border-[#16793B]/30 bg-[#ECF8F0] text-[#16793B]'
+              : 'border-[rgba(15,23,42,0.10)] bg-white text-[#16191F] hover:border-[rgba(15,23,42,0.20)]',
             disabled && 'opacity-45 cursor-not-allowed',
           )}
         >
@@ -80,9 +72,9 @@ export function MissingStatusBar({
           <span>{ANSWER_STATUS_LABELS.answered}（含 0 分）</span>
         </button>
 
-        <span className="mx-0.5 h-4 w-px bg-black/[0.1]" aria-hidden="true" />
+        <span className="mx-0.5 h-3.5 w-px bg-[rgba(15,23,42,0.10)]" aria-hidden="true" />
 
-        {/* 9 类临床规范缺失原因 */}
+        {/* 临床规范缺失原因芯片（6px 圆角，不会误算为 0 分） */}
         {visibleMissing.map((status) => {
           const active = value === status;
           return (
@@ -94,10 +86,10 @@ export function MissingStatusBar({
               aria-pressed={active}
               data-missing-status={status}
               className={cn(
-                'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium border transition-colors cursor-pointer',
+                'inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[12px] font-medium border transition-colors cursor-pointer',
                 active
-                  ? 'border-[#B25000]/35 bg-[#FFF4E5] text-[#B25000]'
-                  : 'border-black/[0.08] bg-white text-[#6E6E73] hover:text-[#1D1D1F] hover:border-black/[0.16]',
+                  ? 'border-[#9A4800]/30 bg-[#FFF5E6] text-[#9A4800]'
+                  : 'border-[rgba(15,23,42,0.10)] bg-white text-[#4E5563] hover:text-[#16191F] hover:border-[rgba(15,23,42,0.18)]',
                 disabled && 'opacity-45 cursor-not-allowed',
               )}
             >
@@ -106,6 +98,21 @@ export function MissingStatusBar({
             </button>
           );
         })}
+
+        {compact ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="inline-flex items-center gap-0.5 rounded-[6px] px-2 py-1 text-[12px] font-medium text-[#005EC4] hover:bg-[#EEF5FF] transition-colors cursor-pointer"
+          >
+            <span>{expanded ? '收起' : '更多原因'}</span>
+            {expanded ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+        ) : null}
       </div>
     </div>
   );

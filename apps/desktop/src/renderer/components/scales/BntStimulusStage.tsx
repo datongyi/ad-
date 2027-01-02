@@ -41,8 +41,7 @@ export interface BntStimulusStageProps {
 }
 
 /**
- * BNT-30 波士顿命名测试专属互动台：
- * 30 张原创线条图逐张推送至患者副屏 + 20 秒温和静默计时 + 自发→语义→音位→三选一分级展开
+ * BNT-30 波士顿命名测试专属互动台（200px 预览图 + 540px 分级提示宽栏 + 6px 计时标牌）
  */
 export function BntStimulusStage({
   cards,
@@ -74,7 +73,7 @@ export function BntStimulusStage({
 
   if (!card) {
     return (
-      <div className="rounded-[12px] bg-[#F5F5F7] p-6 text-center text-sm text-[#6E6E73]">
+      <div className="rounded-[10px] bg-[#F3F5F8] p-6 text-center text-[13px] text-[#4E5563]">
         暂无 BNT 图卡配置
       </div>
     );
@@ -93,9 +92,9 @@ export function BntStimulusStage({
   };
 
   return (
-    <div className={cn('flex flex-col gap-5', className)}>
+    <div className={cn('flex flex-col gap-4', className)}>
       {/* 顶部图卡序号、静默 20 秒计时与推送按钮 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="info" className="tabular-nums">
             第 {card.index} / {cards.length} 张
@@ -103,20 +102,20 @@ export function BntStimulusStage({
           <Badge tone="neutral" className="tabular-nums">
             原卷图号 #{card.sourceNo}
           </Badge>
-          <span className="text-[14px] font-semibold text-[#1D1D1F]">
+          <span className="text-[14px] font-semibold text-[#16191F]">
             参考名称：{card.targetName}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* 仅医护可见的温和 20 秒静默计时 */}
+          {/* 仅医护可见的温和 20 秒静默计时（6px 标牌） */}
           <span
             data-bnt-timer-state={timeWindowReached ? 'reached' : timerRunning ? 'running' : 'idle'}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium tabular-nums border',
+              'inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[12px] font-medium tabular-nums border',
               timeWindowReached
-                ? 'bg-[#FFF4E5] text-[#B25000] border-[#B25000]/25'
-                : 'bg-[#F5F5F7] text-[#1D1D1F] border-black/[0.08]',
+                ? 'bg-[#FFF5E6] text-[#9A4800] border-[#9A4800]/25'
+                : 'bg-[#F3F5F8] text-[#16191F] border-[rgba(15,23,42,0.08)]',
             )}
           >
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -135,7 +134,7 @@ export function BntStimulusStage({
             aria-label="重置 20 秒计时"
             title="重置 20 秒计时"
           >
-            <RotateCcw className="h-3.5 w-3.5 text-[#6E6E73]" aria-hidden="true" />
+            <RotateCcw className="h-3.5 w-3.5 text-[#4E5563]" aria-hidden="true" />
           </Button>
 
           <Button variant="primary" size="sm" onClick={handlePush}>
@@ -145,18 +144,18 @@ export function BntStimulusStage({
         </div>
       </div>
 
-      {/* 主体两栏：左侧医护缩略图预览 + 右侧分级提示作答链 */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-[220px_1fr]">
-        <div className="flex flex-col items-center justify-center rounded-[14px] border border-black/[0.08] bg-white p-4">
-          <StimulusSvg assetId={card.assetId} showClinicianCaption={false} className="w-[180px]" />
-          <span className="mt-2 text-[11px] text-[#6E6E73]">患者屏仅展示纯净线条图</span>
+      {/* 主体两栏：200px 紧凑线条预览 + 宽舒分级提示链 */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-[200px_1fr]">
+        <div className="flex flex-col items-center justify-center rounded-[10px] border border-[rgba(15,23,42,0.08)] bg-white p-4">
+          <StimulusSvg assetId={card.assetId} showClinicianCaption={false} className="w-[168px]" />
+          <span className="mt-2 text-[12px] text-[#4E5563]">患者屏仅展示纯净线条图</span>
         </div>
 
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-3">
           {/* 第 1 阶：自发命名 */}
-          <div className="rounded-[12px] border border-black/[0.08] bg-[#F5F5F7]/70 p-4 flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-[#1D1D1F]">
+          <div className="rounded-[10px] border border-[rgba(15,23,42,0.08)] bg-[#F3F5F8] p-3.5 flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-[#16191F] whitespace-nowrap">
                 1. 自发命名（20 秒内）
               </span>
               <div className="flex items-center gap-2">
@@ -198,10 +197,10 @@ export function BntStimulusStage({
 
           {/* 第 2 阶：语义提示 */}
           {showSemanticStage ? (
-            <div className="rounded-[12px] border border-[#0071E3]/20 bg-[#EEF6FF]/60 p-4 flex flex-col gap-2.5">
+            <div className="rounded-[10px] border border-[#0071E3]/20 bg-[#EEF5FF] p-3.5 flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0071E3]">
-                  <Lightbulb className="h-4 w-4" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#005EC4]">
+                  <Lightbulb className="h-4 w-4 shrink-0" aria-hidden="true" />
                   2. 语义提示：「{card.semanticCue}」
                 </span>
                 <div className="flex items-center gap-2">
@@ -232,8 +231,8 @@ export function BntStimulusStage({
 
           {/* 第 3 阶：音位提示 */}
           {showPhonemicStage ? (
-            <div className="rounded-[12px] border border-[#B25000]/20 bg-[#FFF4E5]/70 p-4 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-[#B25000]">
+            <div className="rounded-[10px] border border-[#9A4800]/20 bg-[#FFF5E6] p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-[#9A4800]">
                 3. 音位提示：「{card.phonemicCue}」
               </span>
               <div className="flex items-center gap-2">
@@ -261,8 +260,8 @@ export function BntStimulusStage({
 
           {/* 第 4 阶：三选一辨认 */}
           {showRecognitionStage ? (
-            <div className="rounded-[12px] border border-black/[0.08] bg-white p-4 flex flex-col gap-2.5">
-              <span className="text-[13px] font-semibold text-[#1D1D1F]">
+            <div className="rounded-[10px] border border-[rgba(15,23,42,0.08)] bg-white p-3.5 flex flex-col gap-2">
+              <span className="text-[13px] font-semibold text-[#16191F]">
                 4. 三选一辨认（请朗读以下三个选项供患者选择）
               </span>
               <div className="grid grid-cols-3 gap-2">
@@ -277,17 +276,17 @@ export function BntStimulusStage({
                         onResponseChange({ ...response, recognitionCode: choice.code })
                       }
                       className={cn(
-                        'flex items-center justify-center gap-1.5 rounded-[10px] border px-3 py-2.5 text-[14px] font-medium transition-colors cursor-pointer',
+                        'flex items-center justify-center gap-1.5 rounded-[8px] border px-3 py-2 text-[13px] font-medium transition-colors cursor-pointer',
                         selected
                           ? 'border-[#0071E3] bg-[#0071E3] text-white'
-                          : 'border-black/[0.1] bg-[#F5F5F7] text-[#1D1D1F] hover:border-black/[0.2]',
+                          : 'border-[rgba(15,23,42,0.10)] bg-[#F3F5F8] text-[#16191F] hover:border-[rgba(15,23,42,0.20)]',
                       )}
                     >
                       <span>
                         {choice.code}. {choice.label}
                       </span>
                       {choice.isCorrect && !selected ? (
-                        <span className="text-[10px] text-[#248A3D] font-semibold">标准</span>
+                        <span className="text-[12px] text-[#16793B] font-semibold">标准</span>
                       ) : null}
                     </button>
                   );
@@ -298,8 +297,8 @@ export function BntStimulusStage({
         </div>
       </div>
 
-      {/* 底部 30 图快速切换 */}
-      <div className="flex items-center justify-between gap-3 border-t border-black/[0.06] pt-3">
+      {/* 底部 30 图快速切换（紧凑单行） */}
+      <div className="flex items-center justify-between gap-3 border-t border-[rgba(15,23,42,0.06)] pt-2.5">
         <Button
           variant="secondary"
           size="sm"
@@ -310,12 +309,12 @@ export function BntStimulusStage({
           <span>上一张图</span>
         </Button>
 
-        <span className="text-[12px] text-[#6E6E73] tabular-nums">
+        <span className="text-[12px] text-[#4E5563] tabular-nums">
           图卡进度 {currentIndex + 1} / {cards.length}
         </span>
 
         <Button
-          variant="primary"
+          variant="subtle"
           size="sm"
           disabled={currentIndex >= cards.length - 1}
           onClick={() => onIndexChange(currentIndex + 1)}

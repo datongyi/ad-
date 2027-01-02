@@ -16,29 +16,31 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'bg-[#0071E3] text-white hover:bg-[#0077ED] active:bg-[#0066CC] shadow-[0_1px_2px_rgba(0,113,227,0.25)]',
+          'bg-gradient-to-b from-[#0074E8] to-[#006AD4] text-white hover:from-[#0066CC] hover:to-[#0066CC] active:from-[#005BB5] active:to-[#005BB5] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,113,227,0.24)]',
         secondary:
-          'bg-white text-[#1D1D1F] border border-black/[0.1] hover:bg-[#F5F5F7] hover:border-black/[0.14] shadow-[0_1px_2px_rgba(0,0,0,0.04)]',
+          'bg-white text-[#16191F] border border-[rgba(15,23,42,0.12)] hover:bg-[#F5F6F8] hover:border-[rgba(15,23,42,0.18)] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(15,23,42,0.04)]',
         subtle:
-          'bg-[#0071E3]/[0.08] text-[#0071E3] hover:bg-[#0071E3]/[0.14] border border-transparent',
-        ghost: 'bg-transparent text-[#1D1D1F] hover:bg-black/[0.05] active:bg-black/[0.08]',
+          'bg-[#0071E3]/[0.085] text-[#005EC4] hover:bg-[#0071E3]/[0.14] border border-transparent',
+        ghost:
+          'bg-transparent text-[#16191F] hover:bg-[rgba(15,23,42,0.05)] active:bg-[rgba(15,23,42,0.08)]',
         destructive:
-          'bg-[#D70015] text-white hover:bg-[#BE0012] shadow-[0_1px_2px_rgba(215,0,21,0.2)]',
+          'bg-[#C81020] text-white hover:bg-[#AD0D1B] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_1px_2px_rgba(200,16,32,0.22)]',
         destructiveSoft:
-          'bg-[#FFEBEA] text-[#D70015] hover:bg-[#FFD9D6] border border-[#D70015]/15',
+          'bg-[#FEECEE] text-[#C81020] hover:bg-[#FDD8DC] border border-[#C81020]/15',
         elderly:
-          'bg-white text-[#111111] border-2 border-[#111111]/25 hover:border-[#0071E3] hover:bg-[#EEF6FF] active:scale-100',
+          'bg-white text-[#111111] border-[1.5px] border-[rgba(15,23,42,0.20)] shadow-[0_1px_3px_rgba(15,23,42,0.05)] hover:border-[#0071E3] hover:bg-[#EEF5FF] active:scale-100',
         elderlySelected:
-          'bg-[#0071E3] text-white border-2 border-[#0071E3] shadow-[0_4px_14px_rgba(0,113,227,0.28)] active:scale-100',
+          'bg-[#0071E3] text-white border-[1.5px] border-[#0071E3] shadow-[0_4px_14px_rgba(0,113,227,0.24)] active:scale-100',
       },
       size: {
-        xs: 'h-7 px-2.5 text-xs rounded-[8px]',
+        xs: 'h-7 px-2.5 text-[12px] rounded-[6px]',
         sm: 'h-8 px-3 text-[13px] rounded-[8px]',
-        md: 'h-9 px-4 text-sm rounded-[10px]',
-        lg: 'h-11 px-5 text-[15px] rounded-[12px]',
-        icon: 'h-9 w-9 rounded-[10px] p-0',
+        md: 'h-9 px-4 text-[14px] rounded-[8px]',
+        lg: 'h-11 px-5 text-[15px] rounded-[10px]',
+        icon: 'h-9 w-9 rounded-[8px] p-0',
         iconSm: 'h-8 w-8 rounded-[8px] p-0',
-        elderly: 'min-h-[68px] px-7 py-4 text-[22px] leading-snug rounded-[16px] whitespace-normal',
+        elderly:
+          'min-h-[68px] px-7 py-4 text-[22px] leading-[1.35] rounded-[12px] whitespace-normal',
       },
     },
     defaultVariants: {

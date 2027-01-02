@@ -64,6 +64,7 @@ export interface ScaleRunnerFeatureProps {
 }
 
 const DEFAULT_DEBOUNCE_MS = 300;
+const INFORMANT_SCALES = new Set(['cdr', 'faq', 'ecog', 'npi', 'scd_q9', 'structured_interview']);
 
 function resolveScaleDef(code: string): ScaleDefinition {
   if (isScaleCode(code)) {
@@ -831,7 +832,7 @@ export function ScaleRunnerFeature({
         }
         sopGuideText={currentItem?.promptText ?? currentItem?.label ?? null}
         sourcePageRef={currentItem?.sourcePageRef ?? scaleDef.sourcePdfPages[0] ?? null}
-        itemTimer={itemTimerDisplay}
+        itemTimer={scaleDef.scaleCode === 'bnt' ? null : itemTimerDisplay}
         onJumpToMissingItem={(labelOrCode) => {
           const resolvedCode = missingLabelToCodeMap.get(labelOrCode) ?? labelOrCode;
           const idx = activeVisibleItems.findIndex((i) => i.code === resolvedCode);
@@ -845,74 +846,88 @@ export function ScaleRunnerFeature({
         canGoNext={safeIndex < activeVisibleItems.length - 1}
         onSubmitScale={() => void handleSubmitScale()}
         canSubmitScale={evaluation.completion.isComplete}
+        footerHintSlot={
+          !loading && currentItem ? (
+            <KeypadHintBar
+              enabled
+              pausedForTextInput={textInputFocused}
+              allowHalfPoint={scaleDef.scaleCode === 'cdr' || scaleDef.scaleCode === 'scd_q9'}
+            />
+          ) : null
+        }
       >
         {loading ? (
-          <p className="py-12 text-center text-[14px] text-[#6E6E73]">
+          <p className="py-12 text-center text-[14px] text-[#4E5563]">
             正在加载量表与本地加密答卷...
           </p>
         ) : !currentItem ? (
-          <p className="py-12 text-center text-[14px] text-[#6E6E73]">
+          <p className="py-12 text-center text-[14px] text-[#4E5563]">
             本量表全部适用题项已展示完毕，可核对右侧计分后点击「提交本表复核」。
           </p>
         ) : (
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-4">
             {errorMsg ? (
-              <div className="rounded-[10px] border border-[#D70015]/20 bg-[#FFEBEA] px-4 py-2.5 text-[13px] text-[#D70015]">
+              <div className="rounded-[8px] border border-[#C81020]/20 bg-[#FEECEE] px-4 py-2.5 text-[13px] text-[#C81020]">
                 {errorMsg}
               </div>
             ) : null}
 
-            {/* 题干头 + 条件跳题保留提示 */}
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="info">{currentSectionTitle}</Badge>
-                  {currentItem.patientVisible ? <Badge tone="success">可推送至患者屏</Badge> : null}
-                  {currentItem.informantOnly ? (
-                    <Badge tone="warning">仅知情者/家属填写（患者屏隔离）</Badge>
-                  ) : null}
-                  {familySubmitted ? <Badge tone="success">家属已提交</Badge> : null}
+            {/* 题干头 + 条件跳题保留提示（专属互动台完全接管时隐藏冗余单题标题，仅保留轻提示） */}
+            {!core8Render.replaceDefaultInput ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="info">{currentSectionTitle}</Badge>
+                    {currentItem.patientVisible ? (
+                      <Badge tone="success">可推送至患者屏</Badge>
+                    ) : null}
+                    {currentItem.informantOnly ? (
+                      <Badge tone="warning">仅知情者/家属填写（患者屏隔离）</Badge>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {INFORMANT_SCALES.has(scaleDef.scaleCode) || currentItem.informantOnly ? (
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => void handleOpenFamilyPairing()}
+                      >
+                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{familySubmitted ? '家属已提交' : '家属独立填写'}</span>
+                      </Button>
+                    ) : null}
+                    {dualScreenActive && currentItem.patientVisible ? (
+                      <Button
+                        variant="subtle"
+                        size="xs"
+                        onClick={() => void pushCurrentItemToPatient()}
+                      >
+                        <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>推送本题至患者屏</span>
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    onClick={() => void handleOpenFamilyPairing()}
-                  >
-                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{familySubmitted ? '家属已提交' : '家属独立填写'}</span>
-                  </Button>
-                  {dualScreenActive && currentItem.patientVisible ? (
-                    <Button
-                      variant="subtle"
-                      size="xs"
-                      onClick={() => void pushCurrentItemToPatient()}
-                    >
-                      <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>推送本题至患者屏</span>
-                    </Button>
-                  ) : null}
-                </div>
+
+                <h2 className="text-[17px] font-semibold leading-[1.45] tracking-[-0.01em] text-[#16191F]">
+                  {currentItem.label}
+                </h2>
+                {currentItem.promptText && currentItem.promptText !== currentItem.label ? (
+                  <p className="text-[14px] leading-relaxed text-[#4E5563]">
+                    {currentItem.promptText}
+                  </p>
+                ) : null}
+
+                {skipState.preservedStaleItems.length > 0 ? (
+                  <div className="inline-flex items-center gap-1.5 text-[12px] text-[#4E5563]">
+                    <SkipForward className="h-3.5 w-3.5 text-[#005EC4]" aria-hidden="true" />
+                    <span>
+                      已自动隐藏 {skipState.skippedByRule.size} 道无需追问的题目（原记录已保留）
+                    </span>
+                  </div>
+                ) : null}
               </div>
-
-              <h2 className="text-[18px] font-semibold leading-snug text-[#1D1D1F]">
-                {currentItem.label}
-              </h2>
-              {currentItem.promptText && currentItem.promptText !== currentItem.label ? (
-                <p className="text-[14px] leading-relaxed text-[#6E6E73]">
-                  {currentItem.promptText}
-                </p>
-              ) : null}
-
-              {skipState.preservedStaleItems.length > 0 ? (
-                <div className="inline-flex items-center gap-1.5 text-[12px] text-[#6E6E73]">
-                  <SkipForward className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
-                  <span>
-                    已自动隐藏 {skipState.skippedByRule.size} 道无需追问的题目（原记录已保留）
-                  </span>
-                </div>
-              ) : null}
-            </div>
+            ) : null}
 
             {/* 8 张高频核心量表专属互动台（已对齐 @ad/scale-engine 元数据与 40 张原创离线 SVG 刺激图库） */}
             {core8Render.node}
@@ -939,15 +954,15 @@ export function ScaleRunnerFeature({
                           onClick={() => updateAnswer(currentItem.code, 'answered', opt.value)}
                           aria-pressed={selected}
                           className={cn(
-                            'flex items-center justify-between gap-3 rounded-[12px] border px-4 py-3.5 text-left text-[14px] transition-all cursor-pointer',
+                            'flex items-center justify-between gap-3 rounded-[8px] border px-4 py-3 text-left text-[14px] transition-all cursor-pointer',
                             selected
-                              ? 'border-[#0071E3] bg-[#0071E3]/[0.08] text-[#0071E3] font-semibold shadow-[0_0_0_1px_#0071E3]'
-                              : 'border-black/[0.1] bg-white text-[#1D1D1F] hover:border-black/[0.22]',
+                              ? 'border-[#0071E3] bg-[#EEF5FF] text-[#005EC4] font-semibold shadow-[0_0_0_1px_#0071E3]'
+                              : 'border-[rgba(15,23,42,0.12)] bg-white text-[#16191F] hover:border-[rgba(15,23,42,0.22)] hover:bg-[#F8FAFC]',
                           )}
                         >
                           <span>{opt.label}</span>
                           {opt.hotkey ? (
-                            <kbd className="rounded bg-black/[0.05] px-1.5 py-0.5 text-[11px] font-mono text-[#6E6E73]">
+                            <kbd className="rounded-[4px] border border-[rgba(15,23,42,0.10)] bg-[#F5F6F8] px-1.5 py-0.5 text-[11px] font-mono text-[#4E5563]">
                               {opt.hotkey}
                             </kbd>
                           ) : null}
@@ -974,10 +989,10 @@ export function ScaleRunnerFeature({
                             updateAnswer(currentItem.code, 'answered', nextArr);
                           }}
                           className={cn(
-                            'rounded-full border px-4 py-2 text-[14px] transition-colors cursor-pointer',
+                            'rounded-[8px] border px-3.5 py-2 text-[14px] transition-colors cursor-pointer',
                             selected
-                              ? 'border-[#0071E3] bg-[#0071E3] text-white font-medium'
-                              : 'border-black/[0.12] bg-white text-[#1D1D1F] hover:border-black/[0.25]',
+                              ? 'border-[#0071E3] bg-[#EEF5FF] text-[#005EC4] font-semibold'
+                              : 'border-[rgba(15,23,42,0.12)] bg-white text-[#16191F] hover:border-[rgba(15,23,42,0.22)]',
                           )}
                         >
                           {opt.label}
@@ -1015,7 +1030,7 @@ export function ScaleRunnerFeature({
                       className="tabular-nums text-[16px]"
                     />
                     {currentItem.unit ? (
-                      <span className="text-[14px] text-[#6E6E73] shrink-0">
+                      <span className="text-[14px] text-[#4E5563] shrink-0">
                         {currentItem.unit}
                       </span>
                     ) : null}
@@ -1077,9 +1092,10 @@ export function ScaleRunnerFeature({
               </div>
             ) : null}
 
-            {/* 10 态标准作答/缺失快捷条 */}
+            {/* 10 态标准作答/缺失快捷条（运行时开启 compact 折叠，减少垂直冗余） */}
             <div ref={missingBarRef}>
               <MissingStatusBar
+                compact
                 value={currentAnswer.answerStatus}
                 onChange={(nextStatus) => {
                   updateAnswer(
@@ -1090,30 +1106,23 @@ export function ScaleRunnerFeature({
                 }}
               />
             </div>
-
-            {/* 底部键盘/USB 小键盘热键条 */}
-            <KeypadHintBar
-              enabled
-              pausedForTextInput={textInputFocused}
-              allowHalfPoint={scaleDef.scaleCode === 'cdr' || scaleDef.scaleCode === 'scd_q9'}
-            />
           </div>
         )}
       </AssessmentWorkspaceShell>
 
       {/* 双屏三档接入控制弹窗 */}
       <Dialog open={dualModalOpen} onOpenChange={setDualModalOpen}>
-        <DialogContent className="max-w-[540px]">
+        <DialogContent className="max-w-[520px]">
           <DialogHeader>
             <DialogTitle>连接患者屏与家属端</DialogTitle>
             <DialogDescription>患者屏只显示大字题目和图片，不显示分数和答案。</DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3 rounded-[12px] border border-black/[0.08] p-4">
+            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[rgba(15,23,42,0.08)] p-4">
               <div>
-                <p className="text-[14px] font-semibold text-[#1D1D1F]">外接副屏（推荐）</p>
-                <p className="text-[12px] text-[#6E6E73]">
+                <p className="text-[14px] font-semibold text-[#16191F]">外接副屏（推荐）</p>
+                <p className="text-[12px] text-[#4E5563]">
                   插线即可全屏打开患者画面，不受医院网络影响
                 </p>
               </div>
@@ -1134,13 +1143,13 @@ export function ScaleRunnerFeature({
               </Button>
             </div>
 
-            <div className="flex flex-col gap-2 rounded-[12px] border border-black/[0.08] p-4">
+            <div className="flex flex-col gap-2 rounded-[10px] border border-[rgba(15,23,42,0.08)] p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[14px] font-semibold text-[#1D1D1F]">
+                  <p className="text-[14px] font-semibold text-[#16191F]">
                     科室平板配对（断网可用）
                   </p>
-                  <p className="text-[12px] text-[#6E6E73]">
+                  <p className="text-[12px] text-[#4E5563]">
                     生成 6 位配对码，供诊室专用平板在无网环境下接入
                   </p>
                 </div>
@@ -1165,31 +1174,31 @@ export function ScaleRunnerFeature({
               </div>
 
               {lanPairInfo ? (
-                <div className="mt-1 rounded-[10px] bg-[#EEF6FF] px-3.5 py-2.5 text-[13px] text-[#0071E3] tabular-nums">
+                <div className="mt-1 rounded-[8px] bg-[#EEF5FF] px-3.5 py-2.5 text-[13px] text-[#005EC4] tabular-nums">
                   内网地址：<strong>{lanPairInfo.url}</strong> · 6 位配对码：
                   <strong className="text-[16px] tracking-widest">{lanPairInfo.pairCode}</strong>
                 </div>
               ) : null}
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[#248A3D]/20 bg-[#EAF7EE]/55 p-4">
+            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[#16793B]/20 bg-[#ECF8F0]/65 p-4">
               <div>
-                <p className="text-[14px] font-semibold text-[#1D1D1F]">
+                <p className="text-[14px] font-semibold text-[#16191F]">
                   家属独立填写问卷（手机/平板扫码）
                 </p>
-                <p className="text-[12px] text-[#6E6E73]">
+                <p className="text-[12px] text-[#4E5563]">
                   生成一次性二维码与 6 位数字码，家属填完直接发给医生，绝不显示在老人屏幕上
                 </p>
               </div>
               <Button
-                variant="primary"
+                variant="secondary"
                 size="sm"
                 onClick={() => {
                   setDualModalOpen(false);
                   void handleOpenFamilyPairing();
                 }}
               >
-                <Users className="h-4 w-4" aria-hidden="true" />
+                <Users className="h-4 w-4 text-[#16793B]" aria-hidden="true" />
                 <span>打开家属二维码</span>
               </Button>
             </div>

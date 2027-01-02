@@ -29,21 +29,18 @@ export interface WordTrialMatrixProps {
   /** 每个 trialId 对应已点选记住的 wordId 列表 */
   selections: Record<string, readonly string[]>;
   onToggleWord: (trialId: string, wordId: string) => void;
-  /** 可选当前激活的轮次（支持单轮聚焦或全轮同屏对照） */
+  /** 可选当前激活的轮次 */
   activeTrialId?: string;
   onActiveTrialChange?: (trialId: string) => void;
   /** 是否启用 1 词/秒 静音朗读视觉节拍器 */
   enableMetronome?: boolean;
-  /** 可选按“漏词计错”展示（如 ADAS-Cog Q1 展示未回忆词数与精确分数） */
+  /** 可选按“漏词计错”展示（如 ADAS-Cog Q1） */
   countMissedAsError?: boolean;
   className?: string;
 }
 
 /**
- * 通用多轮词汇点选词阵组件：
- * - AVLT-H：12 词（3 类）× N1–N3 即刻 + N4(5分钟)/N5(20分钟)延迟回忆
- * - ADAS-Cog Q1：10 词 × 3 轮（自动统计每轮漏词与三轮平均分）
- * - MoCA-B：5 词 × 2 轮即刻（不计分）+ 延迟自由/分类提示/多选提示分列
+ * 通用多轮词汇点选词阵组件（满格矩形对称排布：5 轮单行、5/10 词 5 列、12 词 4 列）
  */
 export function WordTrialMatrix({
   title,
@@ -95,7 +92,6 @@ export function WordTrialMatrix({
   const currentTrial = trials.find((t) => t.trialId === currentTrialId) ?? trials[0];
   const currentSelected = new Set(selections[currentTrial?.trialId ?? ''] ?? []);
 
-  // 如按漏词计错（ADAS-Cog Q1），顺手算出累计三轮漏词与约分预览
   const totalMissedAcrossScored = React.useMemo(() => {
     if (!countMissedAsError) return null;
     const scoredTrials = trials.filter((t) => t.scored !== false);
@@ -112,13 +108,27 @@ export function WordTrialMatrix({
     };
   }, [countMissedAsError, trials, selections, words.length]);
 
+  const trialGridCols =
+    trials.length === 5
+      ? 'grid-cols-2 sm:grid-cols-5'
+      : trials.length === 3
+        ? 'grid-cols-3'
+        : trials.length === 2
+          ? 'grid-cols-2'
+          : 'grid-cols-2 sm:grid-cols-4';
+
+  const wordGridCols =
+    words.length === 5 || words.length === 10
+      ? 'grid-cols-2 sm:grid-cols-5'
+      : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4';
+
   return (
     <div className={cn('flex flex-col gap-4', className)}>
       {/* 头部标题 + 1 词/秒 静音朗读节拍器 */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-[16px] font-semibold text-[#1D1D1F]">{title}</h3>
-          {subtitle ? <p className="mt-0.5 text-[13px] text-[#6E6E73]">{subtitle}</p> : null}
+          <h3 className="text-[15px] font-semibold text-[#16191F]">{title}</h3>
+          {subtitle ? <p className="mt-0.5 text-[13px] text-[#4E5563]">{subtitle}</p> : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -151,11 +161,11 @@ export function WordTrialMatrix({
         </div>
       </div>
 
-      {/* 轮次切换条（带每轮实时得分统计） */}
+      {/* 动态等分单行轮次切换槽（消除 AVLT-H 4+1 残缺断行） */}
       <div
         role="group"
         aria-label="选择词汇回忆轮次"
-        className="flex flex-wrap items-center gap-2 rounded-[12px] bg-[#F5F5F7] p-1.5"
+        className={cn('grid gap-1.5 rounded-[10px] bg-[#F3F5F8] p-1.5', trialGridCols)}
       >
         {trials.map((trial) => {
           const isCurrent = trial.trialId === currentTrial?.trialId;
@@ -168,25 +178,25 @@ export function WordTrialMatrix({
               aria-pressed={isCurrent}
               onClick={() => setTrial(trial.trialId)}
               className={cn(
-                'flex flex-1 min-w-[110px] flex-col items-start rounded-[9px] px-3 py-2 text-left transition-all cursor-pointer',
+                'flex flex-col items-start rounded-[8px] px-2.5 py-2 text-left transition-all cursor-pointer min-w-0',
                 isCurrent
-                  ? 'bg-white text-[#1D1D1F] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                  : 'text-[#6E6E73] hover:text-[#1D1D1F]',
+                  ? 'bg-white text-[#16191F] shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                  : 'text-[#4E5563] hover:text-[#16191F]',
               )}
             >
-              <div className="flex w-full items-center justify-between gap-1.5">
+              <div className="flex w-full items-center justify-between gap-1">
                 <span className="text-[13px] font-semibold truncate">{trial.label}</span>
                 <span
                   className={cn(
-                    'tabular-nums text-[12px] font-semibold',
-                    isCurrent ? 'text-[#0071E3]' : 'text-[#6E6E73]',
+                    'tabular-nums text-[12px] font-semibold shrink-0',
+                    isCurrent ? 'text-[#005EC4]' : 'text-[#4E5563]',
                   )}
                 >
                   {countMissedAsError ? `漏 ${missed}` : `${hits}/${words.length}`}
                 </span>
               </div>
               {trial.subtitle ? (
-                <span className="mt-0.5 text-[11px] text-[#6E6E73] truncate w-full">
+                <span className="mt-0.5 text-[12px] text-[#646C79] truncate w-full">
                   {trial.subtitle}
                 </span>
               ) : null}
@@ -195,23 +205,23 @@ export function WordTrialMatrix({
         })}
       </div>
 
-      {/* 词阵大按钮点选区 */}
+      {/* 满格矩形词阵点选区 */}
       {currentTrial ? (
         <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6E6E73]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#4E5563]">
             <span>
-              当前轮次：<strong className="text-[#1D1D1F]">{currentTrial.label}</strong>
+              当前轮次：<strong className="text-[#16191F]">{currentTrial.label}</strong>
               {currentTrial.scored === false
                 ? '（本轮仅作记录，不计入总分）'
                 : ' · 点击患者说出的词语即可打勾'}
             </span>
             <span className="tabular-nums">
-              已说出 <strong className="text-[#0071E3]">{currentSelected.size}</strong> /{' '}
+              已说出 <strong className="text-[#005EC4]">{currentSelected.size}</strong> /{' '}
               {words.length} 词
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+          <div className={cn('grid gap-2', wordGridCols)}>
             {words.map((item, idx) => {
               const checked = currentSelected.has(item.id);
               const isMetronomeActive = idx === highlightedIdx;
@@ -222,17 +232,17 @@ export function WordTrialMatrix({
                   aria-pressed={checked}
                   onClick={() => onToggleWord(currentTrial.trialId, item.id)}
                   className={cn(
-                    'relative flex items-center justify-between gap-2 rounded-[12px] border px-3.5 py-3 text-left transition-all duration-150 cursor-pointer select-none',
+                    'relative flex items-center justify-between gap-2 rounded-[8px] border px-3 py-2.5 text-left transition-all duration-150 cursor-pointer select-none',
                     checked
-                      ? 'border-[#0071E3] bg-[#0071E3]/[0.09] text-[#0071E3] font-semibold'
-                      : 'border-black/[0.1] bg-white text-[#1D1D1F] hover:border-black/[0.2]',
-                    isMetronomeActive && 'ring-2 ring-[#B25000] border-[#B25000] bg-[#FFF4E5]',
+                      ? 'border-[#0071E3] bg-[#EEF5FF] text-[#005EC4] font-semibold'
+                      : 'border-[rgba(15,23,42,0.10)] bg-white text-[#16191F] hover:border-[rgba(15,23,42,0.20)]',
+                    isMetronomeActive && 'ring-2 ring-[#9A4800] border-[#9A4800] bg-[#FFF5E6]',
                   )}
                 >
                   <div className="flex flex-col min-w-0">
-                    <span className="text-[15px] leading-snug truncate">{item.word}</span>
+                    <span className="text-[14px] leading-snug truncate">{item.word}</span>
                     {item.category ? (
-                      <span className="text-[11px] font-normal text-[#6E6E73]">
+                      <span className="text-[12px] font-normal text-[#4E5563]">
                         {item.category}
                       </span>
                     ) : null}
@@ -243,12 +253,12 @@ export function WordTrialMatrix({
                       'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors',
                       checked
                         ? 'border-[#0071E3] bg-[#0071E3] text-white'
-                        : 'border-black/[0.18] bg-white text-transparent',
+                        : 'border-[rgba(15,23,42,0.18)] bg-white text-transparent',
                     )}
                     aria-hidden="true"
                   >
                     {isMetronomeActive ? (
-                      <Volume2 className="h-3 w-3 text-[#B25000]" />
+                      <Volume2 className="h-3 w-3 text-[#9A4800]" />
                     ) : (
                       <Check className="h-3.5 w-3.5" />
                     )}

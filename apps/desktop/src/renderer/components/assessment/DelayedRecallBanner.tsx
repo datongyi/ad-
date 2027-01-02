@@ -26,7 +26,7 @@ function formatCountdown(totalSeconds: number): string {
 }
 
 /**
- * 顶栏嵌入式跨表延时回忆倒计时提醒条（AVLT 5/20 分钟、逻辑记忆 30 分钟）
+ * 顶栏嵌入式跨表延时回忆倒计时提醒条（AVLT 5/20 分钟、逻辑记忆 30 分钟，6px 克制标签）
  */
 export function DelayedRecallBanner({
   timers,
@@ -52,12 +52,12 @@ export function DelayedRecallBanner({
             onClick={() => onJumpToTimer(timer)}
             data-timer-state={isDue ? 'due' : isWarning ? 'warning' : 'running'}
             className={cn(
-              'inline-flex items-center gap-2 rounded-full px-3 py-1 text-[12px] font-medium border transition-colors cursor-pointer',
+              'inline-flex items-center gap-2 rounded-[6px] px-2.5 py-1 text-[12px] font-medium border transition-colors cursor-pointer',
               isDue
-                ? 'bg-[#FFEBEA] text-[#D70015] border-[#D70015]/25 hover:bg-[#FFD9D6]'
+                ? 'bg-[#FEECEE] text-[#C81020] border-[#C81020]/20 hover:bg-[#FDD8DC]'
                 : isWarning
-                  ? 'bg-[#FFF4E5] text-[#B25000] border-[#B25000]/25 hover:bg-[#FFE9CC]'
-                  : 'bg-[#EEF6FF] text-[#0071E3] border-[#0071E3]/20 hover:bg-[#DCEEFF]',
+                  ? 'bg-[#FFF5E6] text-[#9A4800] border-[#9A4800]/20 hover:bg-[#FFEBD0]'
+                  : 'bg-[#EEF5FF] text-[#005EC4] border-[#0071E3]/18 hover:bg-[#DCEEFF]',
             )}
           >
             {isDue ? (

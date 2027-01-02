@@ -38,6 +38,8 @@ apps/desktop/resources/asr-bin/*
 *.db-shm
 *.sqlite
 *.sqlite3
+.local-pglite/
+apps/server/.local-*
 logs/
 *.log
 

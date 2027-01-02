@@ -8,7 +8,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { Assessment, IpcDashboardStats, Patient, Visit } from '@ad/shared-types';
-import { SCALE_DEFINITIONS } from '@ad/scale-engine';
+import { SCALE_DEFINITIONS, getScaleDefinition, isScaleCode } from '@ad/scale-engine';
 import {
   AppShell,
   Card,
@@ -75,7 +75,14 @@ function ClinicianDesktopApp(): React.JSX.Element {
   const [assessments, setAssessments] = React.useState<Assessment[]>([]);
   const [queueTab, setQueueTab] = React.useState<QueueStatusFilter>('all');
   const [createPatientModalOpen, setCreatePatientModalOpen] = React.useState(false);
+  const [sidebarOverride, setSidebarOverride] = React.useState<boolean | null>(null);
   const sessionReauthTokenRef = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    setSidebarOverride(null);
+  }, [activeNav]);
+
+  const collapsedSidebar = sidebarOverride ?? activeNav === 'assessment';
 
   const refreshWorkspaceData = React.useCallback(
     async (explicitReauthToken?: string) => {
@@ -209,7 +216,10 @@ function ClinicianDesktopApp(): React.JSX.Element {
           queueStatus,
           lastSyncedLabel: formatLocalHHMM(v.updatedAt),
           resumeBreakpointLabel: inProgressItem
-            ? `上次停在 ${inProgressItem.scaleCode.toUpperCase()}`
+            ? isScaleCode(inProgressItem.scaleCode)
+              ? (getScaleDefinition(inProgressItem.scaleCode)?.shortName ??
+                inProgressItem.scaleCode.toUpperCase())
+              : inProgressItem.scaleCode.toUpperCase()
             : null,
           isPaused: Boolean(pausedItem),
         });
@@ -365,6 +375,8 @@ function ClinicianDesktopApp(): React.JSX.Element {
         navItems={navItems}
         activeNavId={activeNav}
         onSelectNav={(id) => setActiveNav(id as DesktopNavId)}
+        collapsedSidebar={collapsedSidebar}
+        onToggleSidebar={() => setSidebarOverride((prev) => !(prev ?? activeNav === 'assessment'))}
         lowSpecFallback={lowSpecFallback}
         fullBleed={activeNav === 'assessment'}
       >
@@ -463,17 +475,39 @@ function ClinicianDesktopApp(): React.JSX.Element {
           <ConflictsFeature syncStatus={syncStatus} onSyncUpdated={setSyncStatus} />
         ) : (
           <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
-            <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
-              系统与显示设置
-            </h1>
+            <div>
+              <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#16191F]">
+                系统与显示设置
+              </h1>
+              <p className="mt-1 text-[13px] text-[#4E5563]">
+                调整诊室电脑显示性能与本机离线辅助能力
+              </p>
+            </div>
             <Card className="flex items-center justify-between gap-4 p-5">
               <div>
-                <p className="text-[15px] font-semibold text-[#1D1D1F]">老电脑流畅模式</p>
-                <p className="text-[13px] text-[#6E6E73]">
+                <p className="text-[15px] font-semibold text-[#16191F]">老电脑流畅模式</p>
+                <p className="mt-0.5 text-[13px] text-[#4E5563]">
                   关闭侧边栏半透明效果，让老旧门诊电脑操作更顺畅
                 </p>
               </div>
               <Switch checked={lowSpecFallback} onCheckedChange={setLowSpecFallback} />
+            </Card>
+            <Card className="flex flex-col gap-2.5 p-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[15px] font-semibold text-[#16191F]">
+                  本机离线中文语音包（可选）
+                </p>
+                <span className="rounded-[6px] bg-[#EEF0F4] px-2 py-0.5 text-[12px] font-medium text-[#4E5563]">
+                  断网可用 · 音频不出院
+                </span>
+              </div>
+              <p className="text-[13px] leading-relaxed text-[#4E5563]">
+                默认无需安装即可正常开展全部 26
+                张量表评估。如需在言语流畅性、词汇回忆题开启本机离线语音转文字，可由医院信息科运行配套脚本安装到本地：
+              </p>
+              <code className="rounded-[8px] border border-[rgba(15,23,42,0.08)] bg-[#F3F5F8] px-3 py-2 font-mono text-[12px] text-[#16191F]">
+                powershell -ExecutionPolicy Bypass -File .\scripts\download-asr-model.ps1
+              </code>
             </Card>
           </div>
         )}

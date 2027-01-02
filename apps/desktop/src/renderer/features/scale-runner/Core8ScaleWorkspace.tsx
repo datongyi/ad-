@@ -325,8 +325,8 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
     return {
       replaceDefaultInput: false,
       node: (
-        <div className="flex items-start gap-2.5 rounded-[12px] border border-[#0071E3]/20 bg-[#EEF6FF]/65 px-4 py-3 text-[13px] text-[#1D1D1F]">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0071E3]" aria-hidden="true" />
+        <div className="flex items-start gap-2.5 rounded-[10px] border border-[#0071E3]/15 bg-[#EEF5FF] px-4 py-3 text-[13px] text-[#16191F]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#005EC4]" aria-hidden="true" />
           <p className="leading-relaxed">{BASELINE_PROFILE_CLINICAL_META.reuseSummary}</p>
         </div>
       ),
@@ -340,9 +340,9 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
     return {
       replaceDefaultInput: false,
       node: (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#0071E3]/20 bg-[#EEF6FF]/65 px-4 py-3 text-[13px] text-[#1D1D1F]">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#0071E3]/15 bg-[#EEF5FF] px-4 py-3 text-[13px] text-[#16191F]">
           <div className="flex items-start gap-2">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0071E3]" aria-hidden="true" />
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#005EC4]" aria-hidden="true" />
             <p className="leading-relaxed">{SCD_Q9_CLINICAL_META.patientPrompt}</p>
           </div>
           <Button variant="subtle" size="xs" onClick={onOpenFamilyPairing}>
@@ -396,7 +396,7 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
               onOpenPentagonsCanvas={() => onJumpToItemCode('score_30')}
               pentagonsCompleted={answers['score_30']?.answerStatus === 'answered'}
             />
-            <p className="text-[12px] text-[#6E6E73]">
+            <p className="text-[12px] text-[#4E5563]">
               {MMSE_CLINICAL_META.serial7.chainRulePlainText}
             </p>
           </div>
@@ -454,10 +454,10 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
               onStrokeChange={(snap) => void handleSaveDrawingSnapshot('score_30', snap)}
             />
 
-            {drawingNotice ? <p className="text-[12px] text-[#248A3D]">{drawingNotice}</p> : null}
+            {drawingNotice ? <p className="text-[12px] text-[#16793B]">{drawingNotice}</p> : null}
 
-            <div className="flex flex-col gap-2 rounded-[12px] border border-black/[0.08] bg-[#F5F5F7]/70 p-4">
-              <p className="text-[12px] text-[#6E6E73]">
+            <div className="flex flex-col gap-2 rounded-[10px] bg-[#F3F5F8] p-4">
+              <p className="text-[12px] text-[#4E5563]">
                 判分标准：{MMSE_CLINICAL_META.pentagonDrawing.scoringCriteria}
               </p>
               <div className="grid grid-cols-2 gap-2.5">
@@ -471,10 +471,10 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
                     aria-pressed={selectedScore === opt.val}
                     onClick={() => onUpdateAnswer('score_30', 'answered', opt.val)}
                     className={cn(
-                      'rounded-[10px] border px-4 py-3 text-left text-[13px] font-medium transition-colors cursor-pointer',
+                      'rounded-[8px] border px-4 py-2.5 text-left text-[13px] font-medium transition-colors cursor-pointer',
                       selectedScore === opt.val
-                        ? 'border-[#0071E3] bg-[#0071E3] text-white'
-                        : 'border-black/[0.1] bg-white text-[#1D1D1F] hover:border-black/[0.22]',
+                        ? 'border-[#0071E3] bg-[#EEF5FF] text-[#005EC4] font-semibold shadow-[0_0_0_1px_#0071E3]'
+                        : 'border-[rgba(15,23,42,0.12)] bg-white text-[#16191F] hover:border-[rgba(15,23,42,0.22)]',
                     )}
                   >
                     {opt.label}
@@ -493,8 +493,8 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
   // =========================================================================
   if (scaleDef.scaleCode === 'mocab') {
     const cutoffPill = (
-      <div className="flex flex-wrap items-center gap-2 rounded-[10px] bg-[#F5F5F7] px-3.5 py-2 text-[12px] text-[#6E6E73]">
-        <Info className="h-3.5 w-3.5 shrink-0 text-[#0071E3]" aria-hidden="true" />
+      <div className="flex flex-wrap items-center gap-2 rounded-[8px] bg-[#F3F5F8] px-3.5 py-2 text-[12px] text-[#4E5563]">
+        <Info className="h-3.5 w-3.5 shrink-0 text-[#005EC4]" aria-hidden="true" />
         <span>{MOCAB_CLINICAL_META.educationBonusNote}</span>
       </div>
     );
@@ -552,10 +552,10 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
                   aria-pressed={selectedExec === opt.val}
                   onClick={() => onUpdateAnswer('executive_score', 'answered', opt.val)}
                   className={cn(
-                    'rounded-[10px] border px-4 py-3 text-left text-[13px] font-medium transition-colors cursor-pointer',
+                    'rounded-[8px] border px-4 py-2.5 text-left text-[13px] font-medium transition-colors cursor-pointer',
                     selectedExec === opt.val
-                      ? 'border-[#0071E3] bg-[#0071E3] text-white'
-                      : 'border-black/[0.1] bg-white text-[#1D1D1F] hover:border-black/[0.22]',
+                      ? 'border-[#0071E3] bg-[#EEF5FF] text-[#005EC4] font-semibold shadow-[0_0_0_1px_#0071E3]'
+                      : 'border-[rgba(15,23,42,0.12)] bg-white text-[#16191F] hover:border-[rgba(15,23,42,0.22)]',
                   )}
                 >
                   {opt.label}
@@ -678,9 +678,9 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
       return {
         replaceDefaultInput: false,
         node: (
-          <div className="flex flex-col gap-3 rounded-[14px] border border-black/[0.08] bg-[#F5F5F7]/70 p-4">
+          <div className="flex flex-col gap-3 rounded-[10px] bg-[#F3F5F8] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[14px] font-semibold text-[#1D1D1F]">{stimulusInfo.title}</span>
+              <span className="text-[14px] font-semibold text-[#16191F]">{stimulusInfo.title}</span>
               <Button
                 variant="primary"
                 size="xs"
@@ -864,30 +864,32 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
               }}
             />
 
-            {/* 30 张图卡快速定位条 */}
-            <div className="flex flex-wrap gap-1.5 rounded-[12px] border border-black/[0.06] bg-[#F5F5F7]/70 p-2.5">
-              {BNT_CLINICAL_META.cards.map((c, idx) => {
-                const answered = answers[c.fieldCodes.spontaneous]?.answerStatus === 'answered';
-                const active = idx === activeIdx;
-                return (
-                  <button
-                    key={c.itemId}
-                    type="button"
-                    onClick={() => onJumpToItemCode(c.fieldCodes.spontaneous)}
-                    className={cn(
-                      'h-7 min-w-[28px] rounded-[7px] px-1.5 text-[11px] font-medium tabular-nums transition-colors cursor-pointer',
-                      active
-                        ? 'bg-[#0071E3] text-white'
-                        : answered
-                          ? 'bg-[#EAF7EE] text-[#248A3D] border border-[#248A3D]/25'
-                          : 'bg-white text-[#6E6E73] border border-black/[0.08] hover:border-black/[0.2]',
-                    )}
-                    title={`第 ${c.index} 张 · 原卷 #${c.sourceNo} ${c.name}`}
-                  >
-                    {c.index}
-                  </button>
-                );
-              })}
+            {/* 30 张图卡精确 2 × 15 快速定位矩阵（去灰套盒，细线分隔） */}
+            <div className="border-t border-[rgba(15,23,42,0.06)] pt-3">
+              <div className="grid grid-cols-10 gap-1 sm:grid-cols-[repeat(15,minmax(0,1fr))]">
+                {BNT_CLINICAL_META.cards.map((c, idx) => {
+                  const answered = answers[c.fieldCodes.spontaneous]?.answerStatus === 'answered';
+                  const active = idx === activeIdx;
+                  return (
+                    <button
+                      key={c.itemId}
+                      type="button"
+                      onClick={() => onJumpToItemCode(c.fieldCodes.spontaneous)}
+                      className={cn(
+                        'h-7 rounded-[6px] text-[12px] font-medium tabular-nums transition-colors cursor-pointer',
+                        active
+                          ? 'bg-[#0071E3] text-white font-semibold'
+                          : answered
+                            ? 'bg-[#ECF8F0] text-[#16793B] border border-[#16793B]/20'
+                            : 'bg-[#F5F6F8] text-[#4E5563] border border-[rgba(15,23,42,0.08)] hover:border-[rgba(15,23,42,0.2)] hover:bg-white',
+                      )}
+                      title={`第 ${c.index} 张 · 原卷 #${c.sourceNo} ${c.name}`}
+                    >
+                      {c.index}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         ),
@@ -948,9 +950,9 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
             }}
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-black/[0.08] bg-[#F5F5F7]/75 px-4 py-3 text-[12px] text-[#6E6E73]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-[#F3F5F8] px-3.5 py-2.5 text-[12px] text-[#4E5563]">
             <span className="inline-flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
+              <Clock className="h-3.5 w-3.5 text-[#005EC4]" aria-hidden="true" />
               记录 N3 后系统将自动启动真实临床 5 分钟（300 秒）与 20 分钟（1200 秒）跨表延时提醒
             </span>
             <div className="flex flex-wrap items-center gap-2">
@@ -964,7 +966,7 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
                 onClick={() => onTriggerAvltTimers(true)}
                 title="仅用于诊前演示或培训：10 秒后温和弹出延时提醒条，默认临床倒计时严格为 300/1200 秒"
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
+                <Sparkles className="h-3.5 w-3.5 text-[#005EC4]" aria-hidden="true" />
                 <span>演示 10 秒提醒</span>
               </Button>
             </div>
@@ -978,29 +980,62 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
   // 7. CDR：家属左栏只读对照 + 患者右栏空白核对 + 六域锚点 + AMB-01 确认
   // =========================================================================
   if (scaleDef.scaleCode === 'cdr') {
+    const cdrRemoteAnswers = informantAnswers['cdr'] ?? {};
+    const faqRemoteAnswers = informantAnswers['faq'] ?? {};
+    const hasInformantSubmitted = informantSubmitted || Object.keys(cdrRemoteAnswers).length > 0;
+
+    // 4 合 1 控台顶栏：Apple 分段切换 + 单一统一的家属提交状态/扫码入口（消灭多处重复绿标）
     const cdrHeaderBar = (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-black/[0.08] bg-[#F5F5F7]/75 px-3.5 py-2.5">
-        <div className="inline-flex items-center gap-1.5">
-          <Button
-            variant={!cdrRawMode ? 'primary' : 'secondary'}
-            size="xs"
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+        <div
+          role="group"
+          aria-label="CDR 视图切换"
+          className="inline-flex items-center rounded-[8px] bg-[#EEF0F4] p-[3px]"
+        >
+          <button
+            type="button"
+            aria-pressed={!cdrRawMode}
             onClick={() => setCdrRawMode(false)}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1 text-[12px] font-medium transition-all cursor-pointer',
+              !cdrRawMode
+                ? 'bg-white text-[#16191F] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                : 'text-[#4E5563] hover:text-[#16191F]',
+            )}
           >
             <Users className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>双路对照与六域评定台</span>
-          </Button>
-          <Button
-            variant={cdrRawMode ? 'primary' : 'secondary'}
-            size="xs"
+            <span>双路对照与六域评定</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={cdrRawMode}
             onClick={() => setCdrRawMode(true)}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1 text-[12px] font-medium transition-all cursor-pointer',
+              cdrRawMode
+                ? 'bg-white text-[#16191F] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                : 'text-[#4E5563] hover:text-[#16191F]',
+            )}
           >
-            <span>逐题原始访谈明细</span>
-          </Button>
+            <span>逐题原始明细</span>
+          </button>
         </div>
 
-        <Button variant="subtle" size="xs" onClick={onOpenFamilyPairing}>
-          <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{informantSubmitted ? '查看家属二维码/状态' : '邀请家属独立填写'}</span>
+        <Button
+          variant={hasInformantSubmitted ? 'secondary' : 'subtle'}
+          size="xs"
+          onClick={onOpenFamilyPairing}
+        >
+          {hasInformantSubmitted ? (
+            <span className="h-2 w-2 rounded-full bg-[#16793B] shrink-0" aria-hidden="true" />
+          ) : (
+            <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          <span>
+            {hasInformantSubmitted
+              ? `家属（${informantRelation ?? '知情者'}）已提交 · 查看二维码`
+              : '邀请家属独立填写'}
+          </span>
         </Button>
       </div>
     );
@@ -1008,9 +1043,6 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
     if (cdrRawMode) {
       return { replaceDefaultInput: false, node: cdrHeaderBar };
     }
-
-    const cdrRemoteAnswers = informantAnswers['cdr'] ?? {};
-    const faqRemoteAnswers = informantAnswers['faq'] ?? {};
 
     const compareTopics: CdrCompareTopic[] = CDR_CLINICAL_META.dualComparePairs
       .filter((pair) => pair.pairId !== 'name_address_learning')
@@ -1068,6 +1100,7 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
           {cdrHeaderBar}
 
           <CdrDualComparePanel
+            hideDuplicateStatusBadge
             informantSubmitted={informantSubmitted || Object.keys(cdrRemoteAnswers).length > 0}
             informantRelation={informantRelation}
             compareTopics={compareTopics}
@@ -1088,11 +1121,11 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
           />
 
           {conflictSummary.hasConflict ? (
-            <div className="rounded-[12px] border border-[#B25000]/25 bg-[#FFF4E5]/70 px-4 py-3 text-[12px] text-[#B25000] leading-relaxed">
+            <div className="rounded-[10px] border border-[#9A4800]/25 bg-[#FFF5E6] px-4 py-3 text-[12px] text-[#9A4800] leading-relaxed">
               <p className="font-semibold">{conflictSummary.headline}</p>
               <p className="mt-1">{conflictSummary.detail}</p>
               {conflictSummary.reviewerPrompt ? (
-                <p className="mt-1 font-medium text-[#1D1D1F]">{conflictSummary.reviewerPrompt}</p>
+                <p className="mt-1 font-medium text-[#16191F]">{conflictSummary.reviewerPrompt}</p>
               ) : null}
             </div>
           ) : null}
@@ -1188,7 +1221,7 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
                 onUpdateAnswersBatch(batch);
               }}
             />
-            <p className="text-[12px] text-[#6E6E73]">
+            <p className="text-[12px] text-[#4E5563]">
               Q1 按三轮未回忆词数之和除以 3 计分（0–10 分，分越高提示损害越重）；遇非整除（如 1+2+2
               = 5/3）时系统按精确分数保留，不中途四舍五入。
             </p>
@@ -1220,10 +1253,10 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
                     aria-pressed={idx === adasQ4Index}
                     onClick={() => setAdasQ4Index(idx)}
                     className={cn(
-                      'rounded-[9px] border px-3 py-1.5 text-[12px] font-medium transition-colors cursor-pointer',
+                      'rounded-[8px] border px-3 py-1.5 text-[12px] font-medium transition-colors cursor-pointer',
                       idx === adasQ4Index
-                        ? 'border-[#0071E3] bg-[#0071E3] text-white'
-                        : 'border-black/[0.1] bg-[#F5F5F7] text-[#1D1D1F] hover:border-black/[0.22]',
+                        ? 'border-[#0071E3] bg-[#EEF5FF] text-[#005EC4] font-semibold'
+                        : 'border-[rgba(15,23,42,0.12)] bg-[#F5F6F8] text-[#16191F] hover:border-[rgba(15,23,42,0.22)]',
                     )}
                   >
                     {fig.label}
@@ -1269,9 +1302,9 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
               />
             ) : null}
 
-            <div className="flex flex-col gap-2 rounded-[12px] border border-black/[0.08] bg-[#F5F5F7]/70 p-4">
-              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#1D1D1F]">
-                <PenTool className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
+            <div className="flex flex-col gap-2 rounded-[10px] bg-[#F3F5F8] p-4">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#16191F]">
+                <PenTool className="h-3.5 w-3.5 text-[#005EC4]" aria-hidden="true" />
                 Q4 综合评分（0–5 分，错得越多分越高）
               </span>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1282,10 +1315,10 @@ export function useCore8ScaleWorkspace(props: Core8ScaleWorkspaceProps): Core8Re
                     aria-pressed={selectedQ4 === anchor.score}
                     onClick={() => onUpdateAnswer('q4_score', 'answered', anchor.score)}
                     className={cn(
-                      'rounded-[10px] border px-3.5 py-2.5 text-left text-[13px] font-medium transition-colors cursor-pointer',
+                      'rounded-[8px] border px-3.5 py-2.5 text-left text-[13px] font-medium transition-colors cursor-pointer',
                       selectedQ4 === anchor.score
-                        ? 'border-[#0071E3] bg-[#0071E3] text-white'
-                        : 'border-black/[0.1] bg-white text-[#1D1D1F] hover:border-black/[0.22]',
+                        ? 'border-[#0071E3] bg-[#EEF5FF] text-[#005EC4] font-semibold shadow-[0_0_0_1px_#0071E3]'
+                        : 'border-[rgba(15,23,42,0.12)] bg-white text-[#16191F] hover:border-[rgba(15,23,42,0.22)]',
                     )}
                   >
                     {anchor.label}

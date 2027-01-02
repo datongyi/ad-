@@ -99,6 +99,8 @@ export interface CdrDualComparePanelProps {
   domains?: readonly CdrDomainDefinition[];
   domainScores: Record<string, CdrScoreValue | null>;
   onDomainScoreChange: (domainKey: string, score: CdrScoreValue) => void;
+  /** 隐藏标题旁重复的家属提交状态徽章（外层顶部栏已展示时传 true） */
+  hideDuplicateStatusBadge?: boolean;
   /** 命中 AMB-01 规则冲突时展示双候选值供复核医师确认 */
   needsReview?: boolean;
   ambiguityCandidates?: readonly AmbiguityCandidate[];
@@ -108,10 +110,7 @@ export interface CdrDualComparePanelProps {
 }
 
 /**
- * CDR 临床痴呆评定量表专属双路对照面板：
- * - 左栏只读展示家属独立提交的观察（绝不回显给老人）
- * - 右栏空白采集老人当面回忆核对
- * - 六域交互锚点打分 + AMB-01 冲突温和亮出双候选供医师确认
+ * CDR 双路对照面板（扁平化整体 2 列细线对照表 + 2 列紧凑六域锚点 + AMB-01 冲突确认）
  */
 export function CdrDualComparePanel({
   informantSubmitted,
@@ -121,6 +120,7 @@ export function CdrDualComparePanel({
   domains = DEFAULT_CDR_DOMAINS,
   domainScores,
   onDomainScoreChange,
+  hideDuplicateStatusBadge = false,
   needsReview = false,
   ambiguityCandidates = [],
   selectedCandidateScore = null,
@@ -132,39 +132,45 @@ export function CdrDualComparePanel({
       {/* 顶部双路状态说明 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Users className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
-          <h3 className="text-[16px] font-semibold text-[#1D1D1F]">家属与受试者双路核对</h3>
-          {informantSubmitted ? (
-            <StatusPill
-              status="completed"
-              label={`家属（${informantRelation ?? '知情者'}）已提交`}
-            />
-          ) : (
-            <StatusPill status="warning" label="等待家属独立填写" />
-          )}
+          <Users className="h-4 w-4 text-[#005EC4]" aria-hidden="true" />
+          <h3 className="text-[15px] font-semibold text-[#16191F]">家属与受试者双路核对</h3>
+          {!hideDuplicateStatusBadge ? (
+            informantSubmitted ? (
+              <StatusPill
+                status="completed"
+                label={`家属（${informantRelation ?? '知情者'}）已提交`}
+              />
+            ) : (
+              <StatusPill status="warning" label="等待家属独立填写" />
+            )
+          ) : null}
         </div>
-        <span className="inline-flex items-center gap-1 text-[12px] text-[#6E6E73]">
-          <ShieldCheck className="h-3.5 w-3.5 text-[#248A3D]" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 text-[12px] text-[#4E5563]">
+          <ShieldCheck className="h-3.5 w-3.5 text-[#16793B]" aria-hidden="true" />
           左栏家属描述仅医生可见，不会显示在老人屏幕上
         </span>
       </div>
 
-      {/* 左右双路对照区 */}
-      <div className="flex flex-col gap-3">
+      {/* 扁平化整体 2 列细线对照表（终结 3 层套盒） */}
+      <div className="rounded-[10px] border border-[rgba(15,23,42,0.08)] overflow-hidden divide-y divide-[rgba(15,23,42,0.06)]">
+        {/* 共享表头行 */}
+        <div className="hidden md:grid md:grid-cols-[44%_56%] bg-[#F3F5F8] px-4 py-2 text-[12px] font-semibold text-[#4E5563]">
+          <span>家属独立叙述（仅医生可见）</span>
+          <span className="pl-4">老人当面核对（空白独立记录）</span>
+        </div>
+
         {compareTopics.map((topic) => (
           <div
             key={topic.topicId}
-            className="grid grid-cols-1 gap-3 rounded-[12px] border border-black/[0.08] bg-[#F5F5F7]/65 p-3.5 md:grid-cols-2"
+            className="grid grid-cols-1 md:grid-cols-[44%_56%] divide-y md:divide-y-0 md:divide-x divide-[rgba(15,23,42,0.06)]"
           >
-            <div className="flex flex-col gap-1.5 rounded-[10px] bg-white p-3 border border-black/[0.06]">
-              <span className="text-[12px] font-semibold text-[#0071E3]">
-                家属叙述 · {topic.label}
-              </span>
-              <p className="text-[13px] leading-relaxed text-[#1D1D1F] whitespace-pre-line">
+            <div className="flex flex-col gap-1 bg-[#FAFBFD] px-4 py-3">
+              <span className="text-[12px] font-semibold text-[#005EC4]">{topic.label}</span>
+              <p className="text-[13px] leading-relaxed text-[#16191F] whitespace-pre-line">
                 {topic.informantNote ? (
                   topic.informantNote
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-[#6E6E73]">
+                  <span className="inline-flex items-center gap-1 text-[#646C79]">
                     <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                     暂未收到家属填写记录
                   </span>
@@ -172,31 +178,28 @@ export function CdrDualComparePanel({
               </p>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor={`cdr-patient-${topic.topicId}`}
-                className="text-[12px] font-semibold text-[#1D1D1F]"
-              >
-                老人当面核对 · {topic.label}（空白独立记录）
+            <div className="flex flex-col gap-1.5 bg-white px-4 py-2.5">
+              <label htmlFor={`cdr-patient-${topic.topicId}`} className="sr-only">
+                老人当面核对 · {topic.label}
               </label>
               <Textarea
                 id={`cdr-patient-${topic.topicId}`}
                 value={topic.patientAnswer}
                 onChange={(e) => onPatientAnswerChange(topic.topicId, e.target.value)}
-                placeholder="请直接提问老人并如实记录回答，对照左栏核验记忆准确性"
-                className="min-h-[76px] text-[13px]"
+                placeholder={`请直接提问老人核对「${topic.label}」并记录回答`}
+                className="min-h-[56px] text-[13px]"
               />
             </div>
           </div>
         ))}
       </div>
 
-      {/* 六域可点选通俗锚点 */}
-      <div className="flex flex-col gap-3">
-        <h4 className="text-[14px] font-semibold text-[#1D1D1F]">
-          六大领域评分（点击分值查看说明）
+      {/* 六域评分紧凑 2 列网格 */}
+      <div className="flex flex-col gap-2.5">
+        <h4 className="text-[14px] font-semibold text-[#16191F]">
+          六大领域评分（点击分值查看通俗说明）
         </h4>
-        <div className="flex flex-col gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
           {domains.map((domain) => {
             const currentScore = domainScores[domain.domainKey] ?? null;
             const anchorText =
@@ -207,18 +210,17 @@ export function CdrDualComparePanel({
             return (
               <div
                 key={domain.domainKey}
-                className="flex flex-col gap-2 rounded-[12px] border border-black/[0.08] bg-white p-3.5"
+                className="flex flex-col gap-2 rounded-[10px] border border-[rgba(15,23,42,0.08)] bg-white p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[14px] font-semibold text-[#1D1D1F]">{domain.label}</span>
+                  <span className="text-[14px] font-semibold text-[#16191F]">{domain.label}</span>
 
                   <div
                     role="group"
                     aria-label={`${domain.label}评分`}
-                    className="flex flex-wrap items-center gap-1.5"
+                    className="flex flex-wrap items-center gap-1"
                   >
                     {CDR_LEVELS.map((level) => {
-                      // 个人照料域按 CDR 原表不设 0.5 档
                       if (domain.domainKey === 'personal_care' && level === 0.5) {
                         return null;
                       }
@@ -230,10 +232,10 @@ export function CdrDualComparePanel({
                           aria-pressed={active}
                           onClick={() => onDomainScoreChange(domain.domainKey, level)}
                           className={cn(
-                            'min-w-[44px] rounded-[8px] border px-2.5 py-1 text-[13px] font-semibold tabular-nums transition-colors cursor-pointer',
+                            'min-w-[38px] rounded-[6px] border px-2 py-1 text-[13px] font-semibold tabular-nums transition-colors cursor-pointer',
                             active
                               ? 'border-[#0071E3] bg-[#0071E3] text-white'
-                              : 'border-black/[0.1] bg-[#F5F5F7] text-[#1D1D1F] hover:border-black/[0.22]',
+                              : 'border-[rgba(15,23,42,0.10)] bg-[#F3F5F8] text-[#16191F] hover:border-[rgba(15,23,42,0.22)]',
                           )}
                         >
                           {level}
@@ -243,7 +245,7 @@ export function CdrDualComparePanel({
                   </div>
                 </div>
 
-                <p className="text-[12px] text-[#6E6E73] leading-relaxed">{anchorText}</p>
+                <p className="text-[12px] text-[#4E5563] leading-relaxed">{anchorText}</p>
               </div>
             );
           })}
@@ -255,9 +257,9 @@ export function CdrDualComparePanel({
         <div
           role="region"
           aria-label="CDR 规则冲突复核确认"
-          className="flex flex-col gap-3 rounded-[14px] border border-[#B25000]/30 bg-[#FFF4E5] p-4"
+          className="flex flex-col gap-3 rounded-[10px] border border-[#9A4800]/25 bg-[#FFF5E6] p-4"
         >
-          <div className="flex items-start gap-2 text-[#B25000]">
+          <div className="flex items-start gap-2 text-[#9A4800]">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
               <p className="text-[14px] font-semibold">
@@ -280,23 +282,23 @@ export function CdrDualComparePanel({
                     aria-pressed={picked}
                     onClick={() => onSelectAmbiguityCandidate?.(cand.candidateScore)}
                     className={cn(
-                      'flex flex-col items-start gap-1 rounded-[10px] border p-3 text-left transition-all cursor-pointer',
+                      'flex flex-col items-start gap-1 rounded-[8px] border p-3 text-left transition-all cursor-pointer',
                       picked
                         ? 'border-[#0071E3] bg-white ring-2 ring-[#0071E3]/20'
-                        : 'border-[#B25000]/20 bg-white/85 hover:bg-white',
+                        : 'border-[#9A4800]/20 bg-white/90 hover:bg-white',
                     )}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
-                      <span className="text-[14px] font-semibold text-[#1D1D1F] tabular-nums">
+                      <span className="text-[14px] font-semibold text-[#16191F] tabular-nums">
                         候选 CDR {cand.candidateScore}
                       </span>
                       {picked ? (
-                        <CheckCircle2 className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
+                        <CheckCircle2 className="h-4 w-4 text-[#005EC4]" aria-hidden="true" />
                       ) : (
                         <Badge tone="warning">{cand.label}</Badge>
                       )}
                     </div>
-                    <span className="text-[12px] text-[#6E6E73] leading-relaxed">
+                    <span className="text-[12px] text-[#4E5563] leading-relaxed">
                       {cand.explanation}
                     </span>
                   </button>

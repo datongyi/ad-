@@ -13,15 +13,15 @@ import {
 import { cn } from './cn';
 
 export const badgeVariants = cva(
-  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium leading-5 select-none whitespace-nowrap',
+  'inline-flex items-center gap-1.5 rounded-[6px] px-2 py-0.5 text-[12px] font-medium leading-[1.35] ring-1 ring-inset select-none whitespace-nowrap',
   {
     variants: {
       tone: {
-        neutral: 'bg-black/[0.05] text-[#6E6E73]',
-        info: 'bg-[#0071E3]/[0.09] text-[#0071E3]',
-        success: 'bg-[#EAF7EE] text-[#248A3D]',
-        warning: 'bg-[#FFF4E5] text-[#B25000]',
-        danger: 'bg-[#FFEBEA] text-[#D70015]',
+        neutral: 'bg-[#EEF0F4] text-[#4E5563] ring-[rgba(15,23,42,0.05)]',
+        info: 'bg-[#EEF5FF] text-[#005EC4] ring-[#0071E3]/[0.12]',
+        success: 'bg-[#ECF8F0] text-[#16793B] ring-[#16793B]/[0.14]',
+        warning: 'bg-[#FFF5E6] text-[#9A4800] ring-[#9A4800]/[0.14]',
+        danger: 'bg-[#FEECEE] text-[#C81020] ring-[#C81020]/[0.14]',
       },
     },
     defaultVariants: {
@@ -71,7 +71,7 @@ export interface StatusPillProps extends Omit<React.HTMLAttributes<HTMLSpanEleme
 }
 
 /**
- * 严格遵循「颜色 + 图标 + 中文标签」三冗余无障碍规范的状态胶囊
+ * 严格遵循「颜色 + 图标 + 中文标签」三冗余无障碍规范的 6px 克制状态标签
  */
 export function StatusPill({
   status,
@@ -89,7 +89,7 @@ export function StatusPill({
       tone={meta.tone}
       role="status"
       data-status-kind={status}
-      className={cn('px-2.5 py-1 text-xs font-medium', className)}
+      className={cn('px-2.5 py-1 text-[12px] font-medium', className)}
       {...props}
     >
       <Icon

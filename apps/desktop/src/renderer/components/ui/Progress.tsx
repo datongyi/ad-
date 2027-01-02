@@ -11,15 +11,17 @@ export interface ProgressProps extends React.ComponentPropsWithoutRef<
 
 const INDICATOR_TONE: Record<NonNullable<ProgressProps['tone']>, string> = {
   brand: 'bg-[#0071E3]',
-  success: 'bg-[#248A3D]',
-  warning: 'bg-[#B25000]',
-  danger: 'bg-[#D70015]',
+  success: 'bg-[#16793B]',
+  warning: 'bg-[#9A4800]',
+  danger: 'bg-[#C81020]',
 };
 
 export function Progress({
   className,
   value,
   tone = 'brand',
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
   ...props
 }: ProgressProps): React.JSX.Element {
   const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
@@ -27,7 +29,12 @@ export function Progress({
   return (
     <ProgressPrimitive.Root
       value={clamped}
-      className={cn('relative h-2 w-full overflow-hidden rounded-full bg-black/[0.07]', className)}
+      aria-label={ariaLabel ?? (ariaLabelledBy ? undefined : '完成进度')}
+      aria-labelledby={ariaLabelledBy}
+      className={cn(
+        'relative h-1.5 w-full overflow-hidden rounded-full bg-[rgba(15,23,42,0.10)]',
+        className,
+      )}
       {...props}
     >
       <ProgressPrimitive.Indicator

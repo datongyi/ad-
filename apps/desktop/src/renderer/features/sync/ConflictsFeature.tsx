@@ -50,13 +50,13 @@ export function ConflictsFeature({
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#16191F]">
             数据同步与冲突处理
           </h1>
-          <p className="mt-1 text-[13px] text-[#6E6E73]">
+          <p className="mt-1 text-[13px] text-[#4E5563]">
             断网时数据暂存在本机，联网后自动上传；同一题在两台电脑被改过时，需医生确认保留哪一版
           </p>
         </div>
@@ -72,9 +72,9 @@ export function ConflictsFeature({
         </Button>
       </div>
 
-      <Card className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-3">
-        <div>
-          <span className="text-[12px] text-[#6E6E73]">连接状态</span>
+      <Card className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-[rgba(15,23,42,0.06)]">
+        <div className="sm:pr-5">
+          <span className="text-[12px] text-[#4E5563]">连接状态</span>
           <div className="mt-1.5">
             <StatusPill
               status={syncStatus?.online ? 'synced' : 'offline'}
@@ -82,31 +82,31 @@ export function ConflictsFeature({
             />
           </div>
         </div>
-        <div>
-          <span className="text-[12px] text-[#6E6E73]">待上传记录</span>
-          <p className="mt-1 text-[24px] font-semibold tabular-nums text-[#1D1D1F]">
+        <div className="sm:px-5">
+          <span className="text-[12px] text-[#4E5563]">待上传记录</span>
+          <p className="mt-1 text-[26px] font-semibold leading-none tabular-nums text-[#16191F]">
             {syncStatus?.pendingOutboxCount ?? 0}
           </p>
         </div>
-        <div>
-          <span className="text-[12px] text-[#6E6E73]">待处理冲突</span>
-          <p className="mt-1 text-[24px] font-semibold tabular-nums text-[#D70015]">
+        <div className="sm:pl-5">
+          <span className="text-[12px] text-[#4E5563]">待处理冲突</span>
+          <p className="mt-1 text-[26px] font-semibold leading-none tabular-nums text-[#C81020]">
             {conflicts.length}
           </p>
         </div>
       </Card>
 
       {syncStatus?.lastError ? (
-        <div className="rounded-[12px] border border-[#B25000]/20 bg-[#FFF4E5] px-4 py-3 text-[13px] text-[#B25000]">
+        <div className="rounded-[10px] border border-[#9A4800]/20 bg-[#FFF5E6] px-4 py-3 text-[13px] text-[#9A4800]">
           提示：{syncStatus.lastError}
         </div>
       ) : null}
 
       {conflicts.length === 0 ? (
         <Card className="flex flex-col items-center justify-center gap-2 py-14 text-center">
-          <CheckCircle2 className="h-8 w-8 text-[#248A3D]" aria-hidden="true" />
-          <p className="text-[15px] font-semibold text-[#1D1D1F]">暂无待处理冲突</p>
-          <p className="text-[13px] text-[#6E6E73]">
+          <CheckCircle2 className="h-8 w-8 text-[#16793B]" aria-hidden="true" />
+          <p className="text-[15px] font-semibold text-[#16191F]">暂无待处理冲突</p>
+          <p className="text-[13px] text-[#4E5563]">
             本机数据已妥善保存，连上医院内网后会自动上传合并
           </p>
         </Card>
@@ -116,8 +116,8 @@ export function ConflictsFeature({
             <Card key={c.id} className="flex flex-col gap-4 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-[#D70015]" aria-hidden="true" />
-                  <span className="font-semibold text-[#1D1D1F]">
+                  <AlertTriangle className="h-4 w-4 text-[#C81020]" aria-hidden="true" />
+                  <span className="font-semibold text-[#16191F]">
                     实体 {c.entityType} · 题项 {c.itemCode ?? '整表'}
                   </span>
                   <Badge tone="danger">基础版本 v{c.baseVersion}</Badge>
@@ -141,15 +141,15 @@ export function ConflictsFeature({
               </div>
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="rounded-[10px] bg-[#EEF6FF]/70 p-3 text-[12px]">
-                  <p className="font-semibold text-[#0071E3] mb-1">本机离线修改内容</p>
-                  <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[#1D1D1F]">
+                <div className="rounded-[10px] bg-[#EEF5FF] p-3 text-[12px]">
+                  <p className="font-semibold text-[#005EC4] mb-1">本机离线修改内容</p>
+                  <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[#16191F]">
                     {JSON.stringify(c.localPayloadJson, null, 2)}
                   </pre>
                 </div>
-                <div className="rounded-[10px] bg-[#F5F5F7] p-3 text-[12px]">
-                  <p className="font-semibold text-[#6E6E73] mb-1">服务端现有版本</p>
-                  <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[#1D1D1F]">
+                <div className="rounded-[10px] bg-[#F3F5F8] p-3 text-[12px]">
+                  <p className="font-semibold text-[#4E5563] mb-1">服务端现有版本</p>
+                  <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[#16191F]">
                     {JSON.stringify(c.serverPayloadJson ?? {}, null, 2)}
                   </pre>
                 </div>

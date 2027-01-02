@@ -15,9 +15,9 @@ export function SelectTrigger({
   return (
     <SelectPrimitive.Trigger
       className={cn(
-        'inline-flex h-9 w-full items-center justify-between gap-2 rounded-[10px] bg-white px-3 text-sm text-[#1D1D1F]',
-        'border border-black/[0.12] hover:border-black/[0.2] transition-colors duration-150 cursor-pointer',
-        'focus:outline-none focus:border-[#0071E3] focus:ring-3 focus:ring-[#0071E3]/20',
+        'inline-flex h-9 w-full items-center justify-between gap-2 rounded-[8px] bg-white px-3 text-[13px] text-[#16191F]',
+        'border border-[rgba(15,23,42,0.12)] hover:border-[rgba(15,23,42,0.20)] transition-colors duration-150 cursor-pointer',
+        'focus:outline-none focus:border-[#0071E3] focus:ring-[3px] focus:ring-[#0071E3]/20',
         'disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}
@@ -25,7 +25,7 @@ export function SelectTrigger({
     >
       <span className="truncate">{children}</span>
       <SelectPrimitive.Icon asChild>
-        <ChevronDown className="h-4 w-4 text-[#6E6E73] shrink-0" aria-hidden="true" />
+        <ChevronDown className="h-4 w-4 text-[#4E5563] shrink-0" aria-hidden="true" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
@@ -43,8 +43,8 @@ export function SelectContent({
         position={position}
         sideOffset={6}
         className={cn(
-          'z-50 min-w-[8rem] overflow-hidden rounded-[12px] bg-white/95 backdrop-blur-md p-1',
-          'border border-black/[0.08] shadow-[0_8px_28px_rgba(0,0,0,0.12)]',
+          'popover-glass z-50 min-w-[8rem] overflow-hidden rounded-[10px] p-1',
+          'border border-[rgba(15,23,42,0.08)] shadow-[var(--shadow-apple-elevated)]',
           className,
         )}
         {...props}
@@ -63,8 +63,8 @@ export function SelectItem({
   return (
     <SelectPrimitive.Item
       className={cn(
-        'relative flex w-full cursor-pointer select-none items-center rounded-[8px] py-1.5 pl-8 pr-3 text-sm text-[#1D1D1F]',
-        'outline-none data-[highlighted]:bg-[#0071E3]/[0.09] data-[highlighted]:text-[#0071E3]',
+        'relative flex w-full cursor-pointer select-none items-center rounded-[6px] py-1.5 pl-8 pr-3 text-[13px] text-[#16191F]',
+        'outline-none data-[highlighted]:bg-[#EEF5FF] data-[highlighted]:text-[#005EC4]',
         'data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         className,
       )}
@@ -72,7 +72,7 @@ export function SelectItem({
     >
       <span className="absolute left-2.5 flex h-4 w-4 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
-          <Check className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
+          <Check className="h-3.5 w-3.5 text-[#005EC4]" aria-hidden="true" />
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

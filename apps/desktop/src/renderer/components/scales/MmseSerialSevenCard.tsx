@@ -78,8 +78,8 @@ export function MmseSerialSevenCard({
     <div className={cn('flex flex-col gap-4', className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-[16px] font-semibold text-[#1D1D1F]">100 连续减 7 计算</h3>
-          <p className="text-[13px] text-[#6E6E73]">
+          <h3 className="text-[15px] font-semibold text-[#16191F]">100 连续减 7 计算</h3>
+          <p className="text-[13px] text-[#4E5563]">
             直接输入老人实际口答数字，系统按「上一步答案减 7」链式自动判分（如错一次后续减对仍给分）
           </p>
         </div>
@@ -89,7 +89,7 @@ export function MmseSerialSevenCard({
       </div>
 
       {/* 5 步链式输入条 */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
         {normalized.map((val, idx) => {
           const stepEval = steps[idx];
           const isCorrect = stepEval?.correct === true;
@@ -99,20 +99,20 @@ export function MmseSerialSevenCard({
             <div
               key={idx}
               className={cn(
-                'flex flex-col gap-1.5 rounded-[12px] border p-3 transition-colors',
+                'flex flex-col gap-1.5 rounded-[10px] border p-3 transition-colors',
                 isCorrect
-                  ? 'border-[#248A3D]/30 bg-[#EAF7EE]/55'
+                  ? 'border-[#16793B]/25 bg-[#ECF8F0]/60'
                   : isWrong
-                    ? 'border-[#B25000]/30 bg-[#FFF4E5]/65'
-                    : 'border-black/[0.08] bg-[#F5F5F7]/70',
+                    ? 'border-[#9A4800]/25 bg-[#FFF5E6]/65'
+                    : 'border-[rgba(15,23,42,0.08)] bg-[#F3F5F8]',
               )}
             >
-              <div className="flex items-center justify-between text-[12px] text-[#6E6E73]">
+              <div className="flex items-center justify-between text-[12px] text-[#4E5563]">
                 <span>第 {idx + 1} 次</span>
                 {isCorrect ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#248A3D]" aria-hidden="true" />
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#16793B]" aria-hidden="true" />
                 ) : isWrong ? (
-                  <XCircle className="h-3.5 w-3.5 text-[#B25000]" aria-hidden="true" />
+                  <XCircle className="h-3.5 w-3.5 text-[#9A4800]" aria-hidden="true" />
                 ) : null}
               </div>
 
@@ -129,7 +129,7 @@ export function MmseSerialSevenCard({
                 className="h-10 text-center text-[16px] font-semibold tabular-nums"
               />
 
-              <span className="text-center text-[11px] text-[#6E6E73] tabular-nums">
+              <span className="text-center text-[12px] text-[#4E5563] tabular-nums">
                 {isCorrect
                   ? '计 1 分'
                   : isWrong
@@ -143,9 +143,9 @@ export function MmseSerialSevenCard({
 
       {/* 双五边形画板快捷入口 */}
       {onOpenPentagonsCanvas ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-black/[0.08] bg-[#F5F5F7]/70 px-4 py-3">
-          <div className="flex items-center gap-2 text-[13px] text-[#1D1D1F]">
-            <PenTool className="h-4 w-4 text-[#0071E3]" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[rgba(15,23,42,0.08)] bg-[#F3F5F8] px-4 py-3">
+          <div className="flex items-center gap-2 text-[13px] text-[#16191F]">
+            <PenTool className="h-4 w-4 text-[#005EC4]" aria-hidden="true" />
             <span>交叉双五边形临摹（支持推送患者副屏画板或改纸笔拍照）</span>
             {pentagonsCompleted ? <Badge tone="success">已记录</Badge> : null}
           </div>

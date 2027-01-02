@@ -77,20 +77,20 @@ export function PatientQueueList({
     activeTab === 'all' ? items : items.filter((item) => item.queueStatus === activeTab);
 
   return (
-    <section aria-label="今日待评患者队列" className={cn('flex flex-col gap-4', className)}>
+    <section aria-label="今日待评患者队列" className={cn('flex flex-col gap-3.5', className)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-[#16191F]">
             今日待评队列
           </h2>
-          <p className="text-[13px] text-[#6E6E73]">点击「继续评估」直接回到上次停下的那一题</p>
+          <p className="text-[13px] text-[#4E5563]">点击「继续评估」直接回到上次停下的那一题</p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <div
             role="group"
             aria-label="队列状态筛选"
-            className="inline-flex items-center gap-1 rounded-[10px] bg-black/[0.05] p-1 text-[#6E6E73]"
+            className="inline-flex items-center gap-1 rounded-[8px] bg-[#EEF0F4] p-[3px] text-[#4E5563]"
           >
             {QUEUE_FILTER_OPTIONS.map((opt) => {
               const active = activeTab === opt.value;
@@ -101,11 +101,11 @@ export function PatientQueueList({
                   aria-pressed={active}
                   onClick={() => onTabChange(opt.value)}
                   className={cn(
-                    'inline-flex items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[13px] font-medium',
+                    'inline-flex items-center justify-center whitespace-nowrap rounded-[6px] px-3 py-1 text-[13px] font-medium',
                     'transition-[background-color,color,box-shadow] duration-150 cursor-pointer select-none',
                     active
-                      ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6E6E73] hover:text-[#1D1D1F]',
+                      ? 'bg-white text-[#16191F] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                      : 'text-[#4E5563] hover:text-[#16191F]',
                   )}
                 >
                   {opt.label}
@@ -124,14 +124,14 @@ export function PatientQueueList({
       </div>
 
       {filtered.length === 0 ? (
-        <Card className="flex flex-col items-center justify-center gap-3 py-14 text-center">
-          <p className="text-[15px] font-medium text-[#1D1D1F]">当前分组暂无待评估患者</p>
-          <p className="text-[13px] text-[#6E6E73]">
+        <Card className="flex flex-col items-center justify-center gap-2.5 py-12 text-center">
+          <p className="text-[15px] font-medium text-[#16191F]">当前分组暂无待评估患者</p>
+          <p className="text-[13px] text-[#4E5563]">
             可点击顶部「新建患者」建档，或按 Ctrl+K 快速调出历史随访档案
           </p>
         </Card>
       ) : (
-        <div className="flex flex-col gap-3">
+        <Card className="p-0 overflow-hidden divide-y divide-[rgba(15,23,42,0.06)]">
           {filtered.map((item) => {
             const pct =
               item.totalScaleCount > 0
@@ -142,18 +142,17 @@ export function PatientQueueList({
               : '自选量表';
 
             return (
-              <Card
+              <div
                 key={item.visitId}
-                interactive
-                className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between"
+                className="grid grid-cols-1 md:grid-cols-[minmax(280px,1.35fr)_minmax(240px,1fr)_auto] items-center gap-4 px-5 py-3.5 transition-colors hover:bg-[#F8FAFC]"
               >
-                <div className="flex flex-col gap-2 min-w-0 flex-1">
-                  {/* 第一行：姓名 + 人口学 + 病案号 + 套餐进度 */}
+                {/* 列 1：患者主档摘要 + 知情者与保存时间 */}
+                <div className="flex flex-col gap-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[16px] font-semibold text-[#1D1D1F]">
+                    <span className="text-[15px] font-semibold text-[#16191F]">
                       {item.displayName}
                     </span>
-                    <span className="text-[13px] text-[#6E6E73]">
+                    <span className="text-[13px] text-[#4E5563]">
                       {GENDER_LABELS[item.gender]} ·{' '}
                       <span className="tabular-nums">{item.age}</span>岁 ·{' '}
                       {EDU_LABELS[item.eduLevel]}
@@ -161,6 +160,25 @@ export function PatientQueueList({
                     <Badge tone="neutral" className="tabular-nums">
                       病案号 {item.localMrn}
                     </Badge>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] text-[#4E5563]">
+                    <span className="inline-flex items-center gap-1">
+                      <UserCheck className="h-3.5 w-3.5 text-[#16793B]" aria-hidden="true" />
+                      知情者：{item.informantRelation ?? '待确认'}
+                    </span>
+                    {item.lastSyncedLabel ? (
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Clock className="h-3.5 w-3.5 text-[#646C79]" aria-hidden="true" />
+                        最近保存 {item.lastSyncedLabel}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* 列 2：中部承重 — 套餐状态、4px 纤细进度条与断点定位 */}
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="info" className="tabular-nums">
                       <Layers className="h-3 w-3" aria-hidden="true" />
                       {bundleShort} {item.completedScaleCount}/{item.totalScaleCount}
@@ -174,45 +192,31 @@ export function PatientQueueList({
                     ) : null}
                   </div>
 
-                  {/* 第二行：知情者 + 断点定位 + 同步时间 */}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#6E6E73]">
-                    <span className="inline-flex items-center gap-1">
-                      <UserCheck className="h-3.5 w-3.5 text-[#248A3D]" aria-hidden="true" />
-                      知情者：{item.informantRelation ?? '待确认'}
-                    </span>
-
-                    {item.resumeBreakpointLabel ? (
-                      <span className="inline-flex items-center gap-1 font-medium text-[#0071E3]">
-                        <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        上次停在：{item.resumeBreakpointLabel}
-                      </span>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {item.totalScaleCount > 0 ? (
+                      <div className="flex items-center gap-2">
+                        <Progress
+                          value={pct}
+                          tone={pct === 100 ? 'success' : 'brand'}
+                          className="h-1 w-[136px]"
+                        />
+                        <span className="tabular-nums text-[12px] font-medium text-[#4E5563]">
+                          {pct}%
+                        </span>
+                      </div>
                     ) : null}
 
-                    {item.lastSyncedLabel ? (
-                      <span className="inline-flex items-center gap-1 tabular-nums">
-                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        最近保存 {item.lastSyncedLabel}
+                    {item.resumeBreakpointLabel ? (
+                      <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#005EC4] truncate">
+                        <PauseCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">上次停在：{item.resumeBreakpointLabel}</span>
                       </span>
                     ) : null}
                   </div>
-
-                  {/* 柔和细进度条 */}
-                  {item.totalScaleCount > 0 ? (
-                    <div className="flex items-center gap-3 max-w-[340px]">
-                      <Progress
-                        value={pct}
-                        tone={pct === 100 ? 'success' : 'brand'}
-                        className="h-1.5"
-                      />
-                      <span className="tabular-nums text-[11px] font-medium text-[#6E6E73] w-9">
-                        {pct}%
-                      </span>
-                    </div>
-                  ) : null}
                 </div>
 
-                {/* 右侧动作区 */}
-                <div className="flex items-center gap-2 shrink-0">
+                {/* 列 3：右对齐动作区 */}
+                <div className="flex items-center justify-end gap-2 shrink-0">
                   {onChooseBundle && item.queueStatus === 'scheduled' ? (
                     <Button variant="secondary" size="sm" onClick={() => onChooseBundle(item)}>
                       切换套餐
@@ -220,7 +224,7 @@ export function PatientQueueList({
                   ) : null}
                   <Button
                     variant={item.queueStatus === 'scheduled' ? 'primary' : 'subtle'}
-                    size="md"
+                    size="sm"
                     onClick={() => onResumeOrStart(item)}
                   >
                     <span>
@@ -233,10 +237,10 @@ export function PatientQueueList({
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </div>
-              </Card>
+              </div>
             );
           })}
-        </div>
+        </Card>
       )}
     </section>
   );
@@ -273,13 +277,13 @@ export function DashboardView({
   quickActionsSlot,
 }: DashboardViewProps): React.JSX.Element {
   return (
-    <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#16191F]">
             {greetingTitle}
           </h1>
-          <p className="mt-1 text-[13px] text-[#6E6E73]">{greetingSubtitle}</p>
+          <p className="mt-1 text-[13px] text-[#4E5563]">{greetingSubtitle}</p>
         </div>
         {quickActionsSlot ? (
           <div className="flex items-center gap-2">{quickActionsSlot}</div>

@@ -133,40 +133,41 @@ export function PatientsFeature({
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#16191F]">
             患者档案管理
           </h1>
-          <p className="mt-1 text-[13px] text-[#6E6E73]">
+          <p className="mt-1 text-[13px] text-[#4E5563]">
             基本信息只填一次，26 张量表自动带入；隐私信息加密保存
           </p>
         </div>
 
-        <Button variant="primary" size="md" onClick={() => onCreateModalOpenChange(true)}>
-          <UserPlus className="h-4 w-4" aria-hidden="true" />
-          <span>新建患者档案</span>
-        </Button>
-      </div>
-
-      <div className="relative max-w-[360px]">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E6E73]"
-          aria-hidden="true"
-        />
-        <Input
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          placeholder="搜索患者姓名或院内病案号..."
-          className="pl-9"
-        />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative w-[260px]">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#646C79]"
+              aria-hidden="true"
+            />
+            <Input
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="搜索姓名或院内病案号..."
+              className="h-9 pl-9"
+            />
+          </div>
+          <Button variant="primary" size="md" onClick={() => onCreateModalOpenChange(true)}>
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
+            <span>新建患者档案</span>
+          </Button>
+        </div>
       </div>
 
       {filtered.length === 0 ? (
         <Card className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-          <p className="text-[15px] font-medium text-[#1D1D1F]">暂无匹配患者档案</p>
-          <p className="text-[13px] text-[#6E6E73]">
+          <p className="text-[15px] font-medium text-[#16191F]">暂无匹配患者档案</p>
+          <p className="text-[13px] text-[#4E5563]">
             点击右上角「新建患者档案」，建档后可直接选择 3 套临床预设套餐开始评估
           </p>
         </Card>
@@ -176,7 +177,7 @@ export function PatientsFeature({
             <Card key={p.id} interactive className="flex items-center justify-between gap-4 p-5">
               <div className="flex flex-col gap-1.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-[16px] font-semibold text-[#1D1D1F] truncate">
+                  <span className="text-[15px] font-semibold text-[#16191F] truncate">
                     {patientNames[p.id] ?? `患者 ${p.localMrn}`}
                   </span>
                   <Badge tone="neutral" className="tabular-nums">

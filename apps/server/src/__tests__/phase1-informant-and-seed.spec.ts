@@ -77,7 +77,10 @@ describe('Phase 1 server enhancements: /informant portal, WS firewall, and 1,000
 
     const cssRes = await api().get('/informant/styles.css').expect(200);
     expect(cssRes.headers['content-type']).toContain('text/css');
-    expect(cssRes.text).toContain('#f5f5f7');
+    expect(cssRes.text).toContain('#f5f6f8');
+    expect(cssRes.text).toContain('#145c2e');
+    expect(cssRes.text).toContain('border-radius: 8px;');
+    expect(cssRes.text).toContain('border-radius: 6px;');
 
     const jsRes = await api().get('/informant/app.js').expect(200);
     expect(jsRes.headers['content-type']).toContain('application/javascript');

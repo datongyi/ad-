@@ -67,7 +67,7 @@ const EDU_TEXT: Record<EduLevelCode, string> = {
 };
 
 /**
- * Apple Health 风格 A4 临床评估摘要单卡片（含一键复制进病历、分模块得分条与参考界值）
+ * Apple Health 风格 A4 临床评估摘要单卡片（单行压缩页头 + 扁平细线量表列表 + 一键复制进病历）
  */
 export function ClinicalReportCard({
   hospitalName,
@@ -91,6 +91,8 @@ export function ClinicalReportCard({
   className,
 }: ClinicalReportCardProps): React.JSX.Element {
   const [copied, setCopied] = React.useState(false);
+  const formattedVisitCode =
+    visitCode.trim().toLowerCase() === 'bl' ? '基线 (BL)' : visitCode.trim().toUpperCase();
 
   const handleCopy = async (): Promise<void> => {
     if (onCopyEmrSummary) {
@@ -103,20 +105,19 @@ export function ClinicalReportCard({
   };
 
   return (
-    <Card className={cn('print-sheet flex flex-col gap-5 p-6', className)}>
-      {/* 头部标题与操作按钮 */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/[0.08] pb-4">
-        <div>
-          <p className="text-[12px] font-medium text-[#6E6E73]">{hospitalName}</p>
-          <h2 className="mt-0.5 text-[20px] font-semibold tracking-[-0.015em] text-[#1D1D1F]">
+    <Card className={cn('print-sheet flex flex-col gap-4 p-5', className)}>
+      {/* 紧凑单行页头：标题与操作按钮同行对齐 */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(15,23,42,0.07)] pb-3.5">
+        <div className="min-w-0">
+          <h2 className="text-[19px] font-semibold tracking-[-0.015em] text-[#16191F] leading-[1.3]">
             神经内科认知评估临床摘要单
           </h2>
-          <p className="mt-1 text-[12px] text-[#6E6E73] tabular-nums">
-            访视日期：{visitDate} · 访视编号：{visitCode}
+          <p className="mt-1 text-[12px] text-[#4E5563] tabular-nums truncate">
+            {hospitalName} · 访视日期 {visitDate} · 访视 {formattedVisitCode}
           </p>
         </div>
 
-        <div className="no-print flex flex-wrap items-center gap-2">
+        <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
           <Button
             variant={copied ? 'subtle' : 'primary'}
             size="sm"
@@ -151,34 +152,34 @@ export function ClinicalReportCard({
         </div>
       </div>
 
-      {/* 患者信息摘要条 */}
-      <div className="grid grid-cols-2 gap-3 rounded-[12px] bg-[#F5F5F7] p-4 text-[13px] sm:grid-cols-4">
+      {/* 患者信息摘要条（10px 同心凹槽，全部汉字 >=12px） */}
+      <div className="grid grid-cols-2 gap-3 rounded-[10px] bg-[#F3F5F8] px-4 py-3 text-[13px] sm:grid-cols-4">
         <div>
-          <span className="text-[11px] text-[#6E6E73]">受试者</span>
-          <p className="font-semibold text-[#1D1D1F]">{patientName}</p>
+          <span className="text-[12px] text-[#4E5563]">受试者</span>
+          <p className="mt-0.5 font-semibold text-[#16191F]">{patientName}</p>
         </div>
         <div>
-          <span className="text-[11px] text-[#6E6E73]">病案号</span>
-          <p className="font-medium tabular-nums text-[#1D1D1F]">{localMrn}</p>
+          <span className="text-[12px] text-[#4E5563]">病案号</span>
+          <p className="mt-0.5 font-medium tabular-nums text-[#16191F]">{localMrn}</p>
         </div>
         <div>
-          <span className="text-[11px] text-[#6E6E73]">性别 / 年龄 / 教育</span>
-          <p className="font-medium text-[#1D1D1F] tabular-nums">
+          <span className="text-[12px] text-[#4E5563]">性别 / 年龄 / 教育</span>
+          <p className="mt-0.5 font-medium text-[#16191F] tabular-nums">
             {GENDER_TEXT[gender]} · {age}岁 · {EDU_TEXT[eduLevel]}
             {typeof eduYears === 'number' ? `(${eduYears}年)` : ''}
           </p>
         </div>
         <div>
-          <span className="text-[11px] text-[#6E6E73]">知情者来源</span>
-          <p className="font-medium text-[#1D1D1F]">{informantRelation ?? '无知情者'}</p>
+          <span className="text-[12px] text-[#4E5563]">知情者来源</span>
+          <p className="mt-0.5 font-medium text-[#16191F]">{informantRelation ?? '无知情者'}</p>
         </div>
       </div>
 
-      {/* Apple Health 风格量表分项得分卡 */}
-      <div className="flex flex-col gap-3">
-        <h3 className="text-[13px] font-semibold text-[#6E6E73]">本次量表评估结果</h3>
+      {/* 扁平化单一细线量表结果列表（终结 6 层子卡套盒，首屏全览） */}
+      <div className="flex flex-col gap-2">
+        <h3 className="text-[13px] font-semibold text-[#4E5563]">本次量表评估结果</h3>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="rounded-[10px] border border-[rgba(15,23,42,0.07)] bg-white divide-y divide-[rgba(15,23,42,0.06)]">
           {scaleRows.map((row) => {
             const numericScore =
               typeof row.totalScore === 'number'
@@ -194,11 +195,11 @@ export function ClinicalReportCard({
             return (
               <div
                 key={row.scaleCode}
-                className="print-avoid-break flex flex-col gap-2 rounded-[12px] border border-black/[0.08] bg-white px-4 py-3"
+                className="print-avoid-break flex flex-col gap-1.5 px-4 py-2.5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[14px] font-semibold text-[#1D1D1F]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                    <span className="text-[14px] font-semibold text-[#16191F] truncate">
                       {row.scaleName}
                     </span>
                     {row.cutoffLabel ? (
@@ -207,45 +208,47 @@ export function ClinicalReportCard({
                     {row.needsReview ? <StatusPill status="warning" label="待医师裁决" /> : null}
                   </div>
 
-                  <div className="flex items-baseline gap-2">
-                    <span className="tabular-nums text-[20px] font-semibold text-[#1D1D1F] leading-none">
-                      {row.totalScore ?? '—'}
-                    </span>
-                    {row.maxScore ? (
-                      <span className="tabular-nums text-[12px] text-[#6E6E73]">
-                        / {row.maxScore}
-                      </span>
+                  <div className="flex items-center gap-3 shrink-0">
+                    {ratio !== null ? (
+                      <Progress
+                        value={ratio}
+                        tone={
+                          row.tone === 'attention'
+                            ? 'warning'
+                            : row.tone === 'review'
+                              ? 'danger'
+                              : 'brand'
+                        }
+                        className="hidden sm:block h-1.5 w-[112px]"
+                      />
                     ) : null}
-                    {row.exactFraction ? (
-                      <span className="tabular-nums text-[12px] text-[#6E6E73]">
-                        ({row.exactFraction})
+
+                    <div className="flex items-baseline justify-end gap-1.5 min-w-[84px] text-right">
+                      <span className="tabular-nums text-[17px] font-semibold text-[#16191F] leading-none">
+                        {row.totalScore ?? '—'}
                       </span>
-                    ) : null}
+                      {row.maxScore ? (
+                        <span className="tabular-nums text-[12px] text-[#4E5563]">
+                          / {row.maxScore}
+                        </span>
+                      ) : null}
+                      {row.exactFraction ? (
+                        <span className="tabular-nums text-[12px] text-[#4E5563]">
+                          ({row.exactFraction})
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
 
-                {ratio !== null ? (
-                  <Progress
-                    value={ratio}
-                    tone={
-                      row.tone === 'attention'
-                        ? 'warning'
-                        : row.tone === 'review'
-                          ? 'danger'
-                          : 'brand'
-                    }
-                    className="h-2"
-                  />
-                ) : null}
-
                 {row.previousScoreLabel || row.note ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6E6E73]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#4E5563]">
                     {row.previousScoreLabel ? (
                       <span className="inline-flex items-center gap-1 tabular-nums">
                         {row.deltaDirection === 'up' ? (
-                          <TrendingUp className="h-3.5 w-3.5 text-[#248A3D]" aria-hidden="true" />
+                          <TrendingUp className="h-3.5 w-3.5 text-[#16793B]" aria-hidden="true" />
                         ) : row.deltaDirection === 'down' ? (
-                          <TrendingDown className="h-3.5 w-3.5 text-[#B25000]" aria-hidden="true" />
+                          <TrendingDown className="h-3.5 w-3.5 text-[#9A4800]" aria-hidden="true" />
                         ) : null}
                         上次随访：{row.previousScoreLabel}
                       </span>
@@ -261,26 +264,26 @@ export function ClinicalReportCard({
         </div>
       </div>
 
-      {/* 可直接贴入医院 HIS / EMR 的结构化文本预览 */}
-      <div className="no-print rounded-[12px] bg-[#F5F5F7] p-3.5">
-        <div className="mb-1 text-[11px] font-semibold text-[#6E6E73]">
+      {/* HIS / 电子病历一键粘贴文本预览 */}
+      <div className="no-print rounded-[10px] bg-[#F3F5F8] px-3.5 py-2.5">
+        <div className="mb-1 text-[12px] font-semibold text-[#4E5563]">
           HIS / 电子病历一键粘贴文本预览
         </div>
-        <p className="font-mono text-[12px] leading-relaxed text-[#1D1D1F] select-all">
+        <p className="font-mono text-[12px] leading-relaxed text-[#16191F] select-all">
           {emrPlainSummary}
         </p>
       </div>
 
       {/* 复核签名与合规注脚 */}
-      <div className="print-avoid-break flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.08] pt-4 text-[12px] text-[#6E6E73]">
+      <div className="print-avoid-break flex flex-wrap items-center justify-between gap-3 border-t border-[rgba(15,23,42,0.07)] pt-3.5 text-[12px] text-[#4E5563]">
         <div className="flex flex-wrap items-center gap-4">
           <span>施测评估员：{raterName ?? '—'}</span>
           <span>复核医师：{reviewerName ?? '待签核'}</span>
           {signedAt ? <span className="tabular-nums">签核时间：{signedAt}</span> : null}
         </div>
 
-        <span className="inline-flex items-center gap-1 text-[11px]">
-          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 text-[12px]">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           本摘要仅供临床医师综合判读，不替代正式医学诊断
         </span>
       </div>

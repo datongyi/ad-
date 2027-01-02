@@ -10,14 +10,14 @@ export function Input({ className, hasError = false, ...props }: InputProps): Re
     <input
       aria-invalid={hasError || undefined}
       className={cn(
-        'flex h-9 w-full rounded-[10px] bg-white px-3 py-1.5 text-sm text-[#1D1D1F]',
+        'flex h-9 w-full rounded-[8px] bg-white px-3 py-1.5 text-[14px] text-[#16191F]',
         'border transition-[border-color,box-shadow] duration-150',
-        'placeholder:text-[#AEAEB2]',
-        'focus:outline-none focus:ring-3',
+        'placeholder:text-[#646C79]',
+        'focus:outline-none focus:ring-[3px]',
         hasError
-          ? 'border-[#D70015] focus:border-[#D70015] focus:ring-[#D70015]/20'
-          : 'border-black/[0.12] hover:border-black/[0.2] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
-        'disabled:cursor-not-allowed disabled:bg-[#F5F5F7] disabled:text-[#6E6E73]',
+          ? 'border-[#C81020] focus:border-[#C81020] focus:ring-[#C81020]/20'
+          : 'border-[rgba(15,23,42,0.12)] hover:border-[rgba(15,23,42,0.20)] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
+        'disabled:cursor-not-allowed disabled:bg-[#F3F5F8] disabled:text-[#4E5563]',
         className,
       )}
       {...props}
@@ -38,14 +38,14 @@ export function Textarea({
     <textarea
       aria-invalid={hasError || undefined}
       className={cn(
-        'flex min-h-[84px] w-full rounded-[10px] bg-white px-3 py-2 text-sm text-[#1D1D1F]',
+        'flex min-h-[84px] w-full rounded-[8px] bg-white px-3 py-2 text-[14px] text-[#16191F]',
         'border transition-[border-color,box-shadow] duration-150 resize-y',
-        'placeholder:text-[#AEAEB2]',
-        'focus:outline-none focus:ring-3',
+        'placeholder:text-[#646C79]',
+        'focus:outline-none focus:ring-[3px]',
         hasError
-          ? 'border-[#D70015] focus:border-[#D70015] focus:ring-[#D70015]/20'
-          : 'border-black/[0.12] hover:border-black/[0.2] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
-        'disabled:cursor-not-allowed disabled:bg-[#F5F5F7] disabled:text-[#6E6E73]',
+          ? 'border-[#C81020] focus:border-[#C81020] focus:ring-[#C81020]/20'
+          : 'border-[rgba(15,23,42,0.12)] hover:border-[rgba(15,23,42,0.20)] focus:border-[#0071E3] focus:ring-[#0071E3]/20',
+        'disabled:cursor-not-allowed disabled:bg-[#F3F5F8] disabled:text-[#4E5563]',
         className,
       )}
       {...props}
@@ -65,12 +65,12 @@ export function Label({
 }: LabelProps): React.JSX.Element {
   return (
     <label
-      className={cn('text-[13px] font-medium text-[#1D1D1F] leading-snug select-none', className)}
+      className={cn('text-[13px] font-medium text-[#16191F] leading-snug select-none', className)}
       {...props}
     >
       {children}
       {required ? (
-        <span className="ml-1 text-[#D70015]" aria-hidden="true">
+        <span className="ml-1 text-[#C81020]" aria-hidden="true">
           *
         </span>
       ) : null}

@@ -5,7 +5,7 @@ import { cn } from './cn';
 export const Tabs = TabsPrimitive.Root;
 
 /**
- * Apple 分段控制风格 TabsList
+ * Apple 同心分段控制 TabsList（8px 外槽 + 6px 激活滑块）
  */
 export function TabsList({
   className,
@@ -14,7 +14,7 @@ export function TabsList({
   return (
     <TabsPrimitive.List
       className={cn(
-        'inline-flex items-center gap-1 rounded-[10px] bg-black/[0.05] p-1 text-[#6E6E73]',
+        'inline-flex items-center gap-1 rounded-[8px] bg-[#EEF0F4] p-[3px] text-[#4E5563]',
         className,
       )}
       {...props}
@@ -29,10 +29,10 @@ export function TabsTrigger({
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[13px] font-medium',
+        'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-3 py-1 text-[13px] font-medium',
         'transition-[background-color,color,box-shadow] duration-150 cursor-pointer select-none',
-        'hover:text-[#1D1D1F]',
-        'data-[state=active]:bg-white data-[state=active]:text-[#1D1D1F] data-[state=active]:shadow-[0_1px_3px_rgba(0,0,0,0.08)]',
+        'hover:text-[#16191F]',
+        'data-[state=active]:bg-white data-[state=active]:text-[#16191F] data-[state=active]:shadow-[0_1px_2px_rgba(15,23,42,0.08)]',
         'disabled:pointer-events-none disabled:opacity-45',
         className,
       )}

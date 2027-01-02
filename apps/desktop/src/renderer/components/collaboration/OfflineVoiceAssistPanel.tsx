@@ -1,16 +1,5 @@
 import * as React from 'react';
-import {
-  Check,
-  Download,
-  Keyboard,
-  Mic,
-  MicOff,
-  Play,
-  RotateCcw,
-  ShieldCheck,
-  Sparkles,
-  Square,
-} from 'lucide-react';
+import { Check, Keyboard, Mic, Play, RotateCcw, ShieldCheck, Sparkles, Square } from 'lucide-react';
 import type { IpcAsrResult, IpcAsrStatus } from '@ad/shared-types';
 import { Badge, StatusPill } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -22,12 +11,11 @@ export interface OfflineVoiceAssistPanelProps {
   isTranscribing?: boolean;
   recordingSeconds?: number;
   draftResult?: IpcAsrResult | null;
-  /** 支持按住说话或点击开关两种流畅手势 */
   onStartRecording: () => void;
   onStopRecording: () => void;
   onConfirmFillItem: (confirmedText: string) => void;
   onDiscardDraft: () => void;
-  /** 尚未安装 160MB 模型时，支持使用本机离线示例音频跑通转写审核流程 */
+  /** 尚未安装 160MB 模型时，支持使用本机离线示例音频体验转写审核流程 */
   onRunOfflineSampleTest?: () => void;
   /** 回放本机加密录音 */
   canPlaybackAudio?: boolean;
@@ -38,10 +26,9 @@ export interface OfflineVoiceAssistPanelProps {
 }
 
 /**
- * 本地离线中文语音辅助面板：
- * - 按住说话 / 点击录音 + 浅蓝可编辑转写草稿区
- * - 低置信词点选修改 + 「确认填入本题」人工审核闭环（绝不自动判分）
- * - 离线模型就绪状态、未下载时通俗引导 + 一键回退手动录入
+ * 扁平 2 层结构本地离线中文语音辅助条：
+ * - 单行紧凑控台（去 5 层套盒，移除工程师 CLI 路径）
+ * - 有转写草稿时再展开纯白审校抽屉，保留低置信词点击快改与人工确认闭环
  */
 export function OfflineVoiceAssistPanel({
   asrStatus,
@@ -81,88 +68,54 @@ export function OfflineVoiceAssistPanel({
   return (
     <div
       className={cn(
-        'flex flex-col gap-3.5 rounded-[14px] border border-[#0071E3]/20 bg-[#EEF6FF]/65 p-4',
+        'flex flex-col gap-3 rounded-[10px] border border-[rgba(15,23,42,0.07)] bg-[#F3F5F8] p-3.5',
         className,
       )}
     >
-      {/* 顶部标题 + 离线就绪状态 */}
+      {/* 紧凑单行控台栏 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[14px] font-semibold text-[#1D1D1F]">本机离线语音辅助</span>
-          <Badge tone="info">
-            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-            断网可用 · 音频不出院
-          </Badge>
-          {asrStatus.available ? (
-            <StatusPill
-              status="completed"
-              label={asrStatus.modelName ? `离线模型就绪 · ${asrStatus.modelName}` : '离线模型就绪'}
-            />
-          ) : (
-            <StatusPill status="warning" label="尚未下载离线语音包" />
-          )}
-        </div>
-
-        {onFallbackManual ? (
-          <Button variant="ghost" size="xs" onClick={onFallbackManual}>
-            <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>方言重 · 改手动点选</span>
-          </Button>
-        ) : null}
-      </div>
-
-      {/* 情况 A：本机尚未安装离线模型时的通俗友好提示 + 示例验真 */}
-      {!asrStatus.available ? (
-        <div className="flex flex-col gap-2.5 rounded-[12px] border border-[#B25000]/20 bg-[#FFF4E5] p-3.5 text-[13px] text-[#B25000]">
-          <div className="flex items-start gap-2">
-            <MicOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p className="leading-relaxed">
-              {asrStatus.fallbackMessage ??
-                '本机暂未安装离线中文语音包（约 160MB），不影响正常评估，您可以随时用鼠标或小键盘录入。如需开启离线语音，请运行配套下载脚本安装到本地。'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {onRunOfflineSampleTest ? (
-              <Button variant="secondary" size="xs" onClick={onRunOfflineSampleTest}>
-                <Sparkles className="h-3.5 w-3.5 text-[#0071E3]" aria-hidden="true" />
-                <span>用本机示例音频体验转写审核</span>
-              </Button>
-            ) : null}
-            <span className="inline-flex items-center gap-1 text-[12px] text-[#6E6E73]">
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              安装命令：scripts/download-asr-model.ps1
-            </span>
-          </div>
-        </div>
-      ) : null}
-
-      {/* 录音主控栏（支持点击切换或按住说话） */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
           {isRecording ? (
-            <Button variant="destructive" size="sm" onClick={onStopRecording}>
-              <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            <Button variant="destructive" size="xs" onClick={onStopRecording}>
+              <Square className="h-3 w-3 fill-current" aria-hidden="true" />
               <span>停止录音并转文字</span>
             </Button>
           ) : (
             <Button
-              variant="primary"
-              size="sm"
+              variant={asrStatus.available ? 'primary' : 'secondary'}
+              size="xs"
               loading={isTranscribing}
               disabled={!asrStatus.available && !onRunOfflineSampleTest}
               onClick={onStartRecording}
             >
-              <Mic className="h-4 w-4" aria-hidden="true" />
+              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{draftResult ? '重新录音' : '点击开始说话'}</span>
             </Button>
           )}
 
           {isRecording ? (
-            <span className="tabular-nums text-[13px] font-semibold text-[#D70015]">
+            <span className="tabular-nums text-[12px] font-semibold text-[#C81020]">
               录音中 {String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}:
               {String(recordingSeconds % 60).padStart(2, '0')}
             </span>
           ) : null}
+
+          {asrStatus.available ? (
+            <StatusPill
+              status="completed"
+              label={asrStatus.modelName ? `离线就绪 · ${asrStatus.modelName}` : '离线就绪'}
+            />
+          ) : (
+            <>
+              <StatusPill status="warning" label="未装语音包 · 可直接键入" />
+              {onRunOfflineSampleTest ? (
+                <Button variant="subtle" size="xs" onClick={onRunOfflineSampleTest}>
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>用本机示例音频体验转写审核</span>
+                </Button>
+              ) : null}
+            </>
+          )}
 
           {canPlaybackAudio && onPlaybackAudio && !isRecording ? (
             <Button variant="secondary" size="xs" onClick={onPlaybackAudio}>
@@ -172,16 +125,28 @@ export function OfflineVoiceAssistPanel({
           ) : null}
         </div>
 
-        <span className="text-[12px] text-[#6E6E73]">转写结果仅作草稿，必须由医护核对后再填入</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="info">
+            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+            离线仅作草稿 · 核对后填入
+          </Badge>
+
+          {onFallbackManual ? (
+            <Button variant="ghost" size="xs" onClick={onFallbackManual}>
+              <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>方言重 · 改手动点选</span>
+            </Button>
+          ) : null}
+        </div>
       </div>
 
-      {/* 浅蓝可编辑草稿区 + 低置信词点选修改 */}
+      {/* 有转写草稿时展开唯一纯白审校抽屉 */}
       {draftResult ? (
-        <div className="flex flex-col gap-2.5 rounded-[12px] border border-[#0071E3]/25 bg-white p-3.5">
+        <div className="flex flex-col gap-2.5 rounded-[8px] border border-[#0071E3]/25 bg-white p-3">
           {draftResult.lowConfidenceTokens.length > 0 ? (
             <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-[#B25000]">
-                <span>以下词句识别把握较低，点击可快速改词：</span>
+              <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-[#9A4800]">
+                <span>以下词句把握较低，点击可快速改词：</span>
                 {draftResult.lowConfidenceTokens.map((token, idx) => {
                   const selected = activeToken === token;
                   return (
@@ -197,7 +162,7 @@ export function OfflineVoiceAssistPanel({
                         'rounded-[6px] border px-2 py-0.5 text-[12px] font-medium transition-colors cursor-pointer',
                         selected
                           ? 'border-[#0071E3] bg-[#0071E3] text-white'
-                          : 'border-[#B25000]/30 bg-[#FFF4E5] text-[#B25000] hover:bg-[#FFE9CC]',
+                          : 'border-[#9A4800]/25 bg-[#FFF5E6] text-[#9A4800] hover:bg-[#FFEBD0]',
                       )}
                     >
                       {token}
@@ -207,8 +172,8 @@ export function OfflineVoiceAssistPanel({
               </div>
 
               {activeToken ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-[8px] bg-[#F5F5F7] p-2">
-                  <span className="text-[12px] text-[#6E6E73]">将「{activeToken}」改为：</span>
+                <div className="flex flex-wrap items-center gap-2 rounded-[8px] bg-[#F3F5F8] p-2">
+                  <span className="text-[12px] text-[#4E5563]">将「{activeToken}」改为：</span>
                   <input
                     type="text"
                     aria-label="修改识别词句"
@@ -220,7 +185,7 @@ export function OfflineVoiceAssistPanel({
                         handleReplaceToken();
                       }
                     }}
-                    className="h-7 w-36 rounded-[7px] border border-black/[0.15] bg-white px-2 text-[13px] text-[#1D1D1F] focus:border-[#0071E3] focus:outline-none"
+                    className="h-7 w-36 rounded-[6px] border border-[rgba(15,23,42,0.14)] bg-white px-2 text-[13px] text-[#16191F] focus:border-[#0071E3] focus:outline-none"
                   />
                   <Button variant="primary" size="xs" onClick={handleReplaceToken}>
                     替换
@@ -239,7 +204,7 @@ export function OfflineVoiceAssistPanel({
             value={draftText}
             onChange={(e) => setDraftText(e.target.value)}
             rows={2}
-            className="w-full rounded-[10px] border border-black/[0.1] bg-[#EEF6FF]/40 px-3 py-2 text-[14px] text-[#1D1D1F] focus:border-[#0071E3] focus:bg-white focus:outline-none"
+            className="w-full rounded-[8px] border border-[rgba(15,23,42,0.12)] bg-[#F5F6F8]/60 px-3 py-2 text-[14px] text-[#16191F] focus:border-[#0071E3] focus:bg-white focus:outline-none"
           />
 
           <div className="flex flex-wrap items-center justify-end gap-2">

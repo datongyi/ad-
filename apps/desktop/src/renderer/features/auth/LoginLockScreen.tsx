@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Activity, Lock, ShieldCheck } from 'lucide-react';
 import type { IpcSessionState } from '@ad/shared-types';
-import { Badge, Button, Card, Input, Label } from '../../components';
+import { Button, Card, Input, Label } from '../../components';
 import { formatUserError } from '../../lib/clinical-labels';
 import { getElectronClient } from '../../lib/electron-client';
 
@@ -63,30 +63,26 @@ export function LoginLockScreen({
   };
 
   return (
-    <div className="flex min-h-screen w-screen flex-col items-center justify-center bg-[#F5F5F7] px-6 py-10">
-      <Card className="w-full max-w-[440px] p-8 flex flex-col gap-6">
+    <div className="flex min-h-screen w-screen flex-col items-center justify-center bg-[#F5F6F8] px-6 pb-[6vh] pt-8">
+      <Card className="w-full max-w-[408px] p-8 flex flex-col gap-6">
         <div className="flex flex-col items-center text-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-[#0071E3] text-white shadow-[0_4px_12px_rgba(0,113,227,0.28)]">
+          <div className="flex h-11 w-11 items-center justify-center rounded-[10px] bg-gradient-to-b from-[#0074E8] to-[#0064CC] text-white ring-1 ring-inset ring-white/25 shadow-[0_4px_12px_rgba(0,113,227,0.24)]">
             {isLockedExisting ? (
-              <Lock className="h-6 w-6" aria-hidden="true" />
+              <Lock className="h-5 w-5" aria-hidden="true" />
             ) : (
-              <Activity className="h-6 w-6" aria-hidden="true" />
+              <Activity className="h-5 w-5" aria-hidden="true" />
             )}
           </div>
           <div>
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#16191F]">
               {isLockedExisting ? '终端已锁定' : '知衡 AD 认知评估系统'}
             </h1>
-            <p className="mt-1 text-[13px] text-[#6E6E73]">
+            <p className="mt-1 text-[13px] text-[#4E5563]">
               {isLockedExisting
                 ? '请输入您的登录密码，继续刚才的工作'
                 : '记忆门诊认知评估工作台 · 离线可用'}
             </p>
           </div>
-          <Badge tone="info">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            本机加密保护 · 病历不出院
-          </Badge>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
@@ -99,6 +95,7 @@ export function LoginLockScreen({
               disabled={isLockedExisting}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="例如：dr.li"
+              className="h-10"
             />
           </div>
 
@@ -111,13 +108,14 @@ export function LoginLockScreen({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="请输入个人登录口令"
+              className="h-10"
             />
           </div>
 
           {errorMsg ? (
             <div
               role="alert"
-              className="rounded-[10px] border border-[#D70015]/20 bg-[#FFEBEA] px-3.5 py-2.5 text-[13px] text-[#D70015]"
+              className="rounded-[8px] border border-[#C81020]/20 bg-[#FEECEE] px-3.5 py-2.5 text-[13px] text-[#C81020]"
             >
               {errorMsg}
             </div>
@@ -133,11 +131,12 @@ export function LoginLockScreen({
             {loading ? '正在验证登录...' : isLockedExisting ? '解锁继续' : '登录进入工作台'}
           </Button>
         </form>
-
-        <p className="text-center text-[12px] text-[#6E6E73]">
-          需凭个人密码查看本机病历 · 断网也可正常使用 7 天
-        </p>
       </Card>
+
+      <p className="mt-5 inline-flex items-center gap-1.5 text-center text-[12px] text-[#4E5563]">
+        <ShieldCheck className="h-3.5 w-3.5 text-[#16793B] shrink-0" aria-hidden="true" />
+        <span>本机加密保护 · 病历不出院 · 断网可用 7 天</span>
+      </p>
     </div>
   );
 }

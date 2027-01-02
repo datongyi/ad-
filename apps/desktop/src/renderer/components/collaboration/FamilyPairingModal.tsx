@@ -49,8 +49,7 @@ function formatSixDigitCode(code: string): string {
 }
 
 /**
- * 家属独立填写配对弹窗：
- * 展示高清二维码、6 位数字码、一键复制链接、隔离安心提示与「家属已提交」实时绿标
+ * 家属独立填写配对弹窗（500px 均衡构图、AAA 绿底隐私条、无嵌套外框浅底配对区）
  */
 export function FamilyPairingModal({
   open,
@@ -80,7 +79,7 @@ export function FamilyPairingModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[540px]">
+      <DialogContent className="max-w-[500px]">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2">
             <DialogTitle>家属独立填写问卷</DialogTitle>
@@ -105,24 +104,24 @@ export function FamilyPairingModal({
           </DialogDescription>
         </DialogHeader>
 
-        {/* 安心单向隔离提示 */}
-        <div className="flex items-start gap-2.5 rounded-[12px] bg-[#EAF7EE] border border-[#248A3D]/20 px-4 py-3 text-[13px] text-[#248A3D]">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        {/* AAA 对比度安心单向隔离提示 */}
+        <div className="flex items-start gap-2.5 rounded-[8px] bg-[#ECF8F0] border border-[#16793B]/20 px-3.5 py-2.5 text-[12.5px] text-[#145C2E]">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#16793B]" aria-hidden="true" />
           <p className="leading-relaxed">
             不用装软件、不用注册账号；家属填完后只会发给医生参考，
             <strong>绝不会出现在老人的屏幕上</strong>，交卷后链接自动失效。
           </p>
         </div>
 
-        {/* 实时提交状态 */}
-        <div className="mt-4 flex flex-col items-center gap-4 rounded-[14px] border border-black/[0.08] bg-[#F5F5F7]/75 p-5">
+        {/* 无外描边浅冷底配对区 */}
+        <div className="mt-3.5 flex flex-col items-center gap-4 rounded-[10px] bg-[#F3F5F8] p-4">
           {submitted ? (
-            <div className="flex flex-col items-center gap-2 text-center py-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#EAF7EE] text-[#248A3D]">
+            <div className="flex flex-col items-center gap-2 text-center py-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#ECF8F0] text-[#16793B]">
                 <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
               </div>
               <StatusPill status="completed" label="家属已提交" />
-              <p className="text-[14px] font-medium text-[#1D1D1F]">
+              <p className="text-[14px] font-medium text-[#16191F]">
                 知情者观察记录已实时同步到医生端
                 {submittedAtLabel ? `（${submittedAtLabel}）` : ''}
               </p>
@@ -138,9 +137,9 @@ export function FamilyPairingModal({
             </div>
           ) : (
             <>
-              {/* 二维码 + 6 位数字码 */}
-              <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-6">
-                <div className="flex h-[156px] w-[156px] items-center justify-center rounded-[14px] border border-black/[0.08] bg-white p-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+              {/* 等高居中二维码 + 6 位配对码 */}
+              <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-5">
+                <div className="flex h-[144px] w-[144px] shrink-0 items-center justify-center rounded-[10px] border border-[rgba(15,23,42,0.08)] bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                   {qrCodeDataUrl ? (
                     <img
                       src={qrCodeDataUrl}
@@ -148,33 +147,33 @@ export function FamilyPairingModal({
                       className="h-full w-full object-contain"
                     />
                   ) : (
-                    <div className="flex flex-col items-center gap-1 text-[#6E6E73]">
-                      <QrCode className="h-12 w-12 opacity-60" aria-hidden="true" />
-                      <span className="text-[11px]">正在生成二维码</span>
+                    <div className="flex flex-col items-center gap-1 text-[#4E5563]">
+                      <QrCode className="h-11 w-11 opacity-60" aria-hidden="true" />
+                      <span className="text-[12px]">正在生成二维码</span>
                     </div>
                   )}
                 </div>
 
                 <div className="flex flex-col items-center sm:items-start gap-2">
-                  <span className="text-[12px] font-medium text-[#6E6E73]">
+                  <span className="text-[12px] font-medium text-[#4E5563]">
                     或直接在浏览器输入 6 位配对码
                   </span>
                   <div
                     data-testid="family-pair-code"
-                    className="rounded-[12px] bg-white border border-black/[0.1] px-4 py-2 text-[28px] font-semibold tracking-[0.14em] text-[#1D1D1F] tabular-nums"
+                    className="rounded-[8px] bg-white border border-[rgba(15,23,42,0.10)] px-4 py-2 text-[26px] font-semibold tracking-[0.14em] text-[#16191F] tabular-nums"
                   >
                     {formatSixDigitCode(pairCode)}
                   </div>
-                  <span className="inline-flex items-center gap-1.5 text-[12px] text-[#0071E3]">
+                  <span className="inline-flex items-center gap-1.5 text-[12px] text-[#005EC4]">
                     <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                     等待家属扫码填写中...（30 分钟有效）
                   </span>
                 </div>
               </div>
 
-              {/* 一键复制链接 */}
-              <div className="flex w-full items-center gap-2 rounded-[10px] border border-black/[0.08] bg-white px-3 py-2">
-                <span className="flex-1 truncate font-mono text-[12px] text-[#6E6E73]">
+              {/* 36px 紧凑复制链接行 */}
+              <div className="flex h-9 w-full items-center gap-2 rounded-[8px] border border-[rgba(15,23,42,0.08)] bg-white px-3">
+                <span className="flex-1 truncate font-mono text-[12px] text-[#4E5563]">
                   {shareUrl}
                 </span>
                 <Button

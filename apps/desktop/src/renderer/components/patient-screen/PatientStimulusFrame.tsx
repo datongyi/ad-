@@ -22,7 +22,7 @@ export interface PatientStimulusFrameProps {
 }
 
 /**
- * 患者屏高清视觉刺激与画布承载框（严格区分练习模式与正式测验模式，正式测验隐藏撤销/清空）
+ * 患者屏高清视觉刺激与画布承载框（纯图 660px 画廊比例 / 画布 840px 全宽，正式测验严格禁撤销）
  */
 export function PatientStimulusFrame({
   title,
@@ -36,6 +36,8 @@ export function PatientStimulusFrame({
   onFinishDrawing,
   className,
 }: PatientStimulusFrameProps): React.JSX.Element {
+  const isCanvasMode = Boolean(canvasSlot);
+
   return (
     <div
       data-stimulus-mode={mode}
@@ -49,37 +51,44 @@ export function PatientStimulusFrame({
             </Badge>
           ) : null}
           {title ? (
-            <h1 className="text-[26px] sm:text-[30px] font-semibold text-[#111111] leading-snug">
+            <h1 className="text-[28px] sm:text-[32px] font-semibold text-[#111111] leading-snug">
               {title}
             </h1>
           ) : null}
           {instruction ? (
-            <p className="text-[20px] text-[#6E6E73] leading-relaxed max-w-[700px]">
+            <p className="text-[20px] text-[#4A505C] leading-relaxed max-w-[700px]">
               {instruction}
             </p>
           ) : null}
         </div>
       ) : null}
 
-      {/* 纯白高对比图形/画布主舞台 */}
-      <div className="flex w-full min-h-[340px] items-center justify-center rounded-[18px] border-2 border-black/[0.12] bg-white p-4">
+      {/* 纯白高对比图形/画布主舞台（纯图 660px 3:2 画廊画卡；画布 840px 宽舒作画） */}
+      <div
+        className={cn(
+          'flex w-full items-center justify-center rounded-[14px] border-[1.5px] border-[rgba(15,23,42,0.15)] bg-white',
+          isCanvasMode
+            ? 'max-w-[840px] min-h-[360px] p-4'
+            : 'max-w-[660px] min-h-[360px] max-h-[450px] p-8',
+        )}
+      >
         {canvasSlot ? (
           canvasSlot
         ) : stimulusAssetId && hasStimulusAsset(stimulusAssetId) ? (
           <StimulusSvg
             assetId={stimulusAssetId}
             showClinicianCaption={false}
-            className="w-full max-w-[460px]"
+            className="w-full max-w-[380px]"
           />
         ) : imageSrc ? (
           <img
             src={imageSrc}
             alt={imageAlt}
-            className="max-h-[460px] max-w-full object-contain select-none"
+            className="max-h-[390px] max-w-full object-contain select-none"
             draggable={false}
           />
         ) : (
-          <span className="text-[20px] text-[#6E6E73]">请稍候，马上为您显示下一张图片</span>
+          <span className="text-[20px] text-[#4A505C]">请稍候，马上为您显示下一张图片</span>
         )}
       </div>
 
@@ -90,7 +99,7 @@ export function PatientStimulusFrame({
             variant="secondary"
             size="elderly"
             onClick={onResetPracticeCanvas}
-            className="border-2 border-black/[0.2]"
+            className="border-[1.5px] border-[rgba(15,23,42,0.20)]"
           >
             <Eraser className="h-6 w-6 shrink-0" aria-hidden="true" />
             <span>擦除重试</span>
